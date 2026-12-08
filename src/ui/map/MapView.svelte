@@ -21,8 +21,7 @@
     { id: 'cpu', view: CpuBlock, zoomable: true },
   ];
 
-  const BUILD_VIEW_COLORS = { augmentation: '#f472b6', 'native-image': '#fb7185' } as const;
-  const isBuildView = (b: BlockId): b is keyof typeof BUILD_VIEW_COLORS => b in BUILD_VIEW_COLORS;
+  const isBuildView = (b: BlockId): b is 'augmentation' | 'native-image' => b === 'augmentation' || b === 'native-image';
 </script>
 
 <script lang="ts">
@@ -30,10 +29,12 @@
   import { t } from '../../i18n/i18n';
   import { getJv } from '../context';
   import Icon from '../Icon.svelte';
-  import Panel from '../panels/Panel.svelte';
   import Breadcrumb from './Breadcrumb.svelte';
   import LaneSelector from './LaneSelector.svelte';
   import MovedToBuild from './MovedToBuild.svelte';
+  import { motionAllowed } from '../motion';
+  import AugmentationView from './build/AugmentationView.svelte';
+  import NativeImageView from './build/NativeImageView.svelte';
 
   const jv = getJv();
   const lang = $derived(jv.lang);
@@ -44,8 +45,7 @@
   const hot = $derived(jv.state.lanes[lane].activeSegment?.block ?? null);
 
   /** Transitions are cut with reduced motion (and where Web Animations are missing). */
-  const motion = typeof matchMedia === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches
-    && typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.animate === 'function';
+  const motion = motionAllowed() && typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.animate === 'function';
   const duration = motion ? 250 : 0;
 
   let grid = $state<HTMLDivElement>();
@@ -66,7 +66,8 @@
   let shownZoom: BlockId | null = jv.config.zoom;
   /**
    * Keeps keyboard focus when a zoom change destroys the focused control (tile button, breadcrumb,
-   * moved-to-build button): zooming in focuses the new region, going back focuses the originating tile.
+   * moved-to-build button): zooming in focuses the new region, going back focuses the originating tile
+   * (or the first tile, coming back from a build view, which has none).
    */
   $effect(() => {
     const z = zoom;
@@ -76,7 +77,7 @@
     const focused = document.activeElement;
     if (focused && focused !== document.body) return;   // focus survived (e.g. the lane selector)
     const target = z === null
-      ? stage.querySelector<HTMLElement>(`[data-testid="block-${from}"] button`)
+      ? stage.querySelector<HTMLElement>(`[data-testid="block-${from}"] button`) ?? stage.querySelector<HTMLElement>('.grid button')
       : stage.querySelector<HTMLElement>('[data-zoom-region]');
     target?.focus();
   });
@@ -109,11 +110,12 @@
         {/each}
       </div>
     {:else if isBuildView(zoom)}
-      <!-- Task 14 replaces these placeholders with AugmentationView / NativeImageView. -->
       <div data-zoom-region tabindex="-1" in:scale={{ duration, start: 0.85 }}>
-        <Panel title={t(`block.${zoom}`, lang)} color={BUILD_VIEW_COLORS[zoom]} icon="build" testid="build-view-{zoom}">
-          <p class="placeholder">{t('map.buildView', lang)} · {t(`lane.${lane}`, lang)}</p>
-        </Panel>
+        {#if zoom === 'augmentation'}
+          <AugmentationView {lane} />
+        {:else}
+          <NativeImageView {lane} />
+        {/if}
       </div>
     {:else if lane === 'native' && (zoom === 'classloading' || zoom === 'engine')}
       <div data-zoom-region tabindex="-1" in:scale={{ duration, start: 0.85 }}>
@@ -155,7 +157,6 @@
   .zoom:focus-visible { outline: none; }
   .tile:has(.zoom:focus-visible) { outline: 2px solid #93c5fd; outline-offset: 1px; }
   .tile.zoomed { padding: 12px 14px; }
-  .placeholder { margin: 0; color: #9ca3af; }
   [data-zoom-region]:focus { outline: none; }
   [data-zoom-region]:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; border-radius: 8px; }
   @container map (max-width: 720px) {

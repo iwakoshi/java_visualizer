@@ -1,4 +1,4 @@
-import { render, within } from '@testing-library/svelte';
+import { fireEvent, render, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PARAMS, type ViewConfig } from '../../src/embed/params';
@@ -150,6 +150,33 @@ describe('class loading zoom', () => {
     const { queryByTestId, getByTestId } = mk({ zoom: 'classloading' });
     expect(queryByTestId('cl-runtime-cost')).toBeNull();
     expect(text(getByTestId('block-classloading'))).toContain('Bootstrap');
+  });
+});
+
+describe('build views', () => {
+  it('AugmentationView lists at least one di item, with the startup note', () => {
+    const { getByTestId } = mk({ zoom: 'augmentation' });
+    const di = getByTestId('aug-group-di');
+    expect(di.hasAttribute('open')).toBe(true);
+    expect(within(di).getAllByTestId('aug-item').length).toBeGreaterThanOrEqual(1);
+    expect(getByTestId('aug-group-config').hasAttribute('open')).toBe(false);
+    expect(text(getByTestId('build-view-augmentation'))).toContain('this would run at startup in the traditional lane');
+    expect(getByTestId('build-view-augmentation').querySelectorAll('pre')).toHaveLength(3);
+  });
+
+  it('NativeImageView explains reachability, build-time init and the missing PGO', () => {
+    const { getByTestId } = mk({ lane: 'native', zoom: 'native-image' });
+    const v = text(getByTestId('build-view-native-image'));
+    expect(v).toContain('main');
+    expect(v).toContain('no PGO in GraalVM Community');
+  });
+
+  it('going back from a build view focuses the first tile button', async () => {
+    const { getByTestId } = mk({ zoom: 'augmentation' });
+    const back = within(getByTestId('breadcrumb')).getByRole('button', { name: 'JVM' });
+    back.focus();
+    await fireEvent.click(back);
+    expect(document.activeElement).toBe(within(getByTestId('block-source')).getByRole('button'));
   });
 });
 

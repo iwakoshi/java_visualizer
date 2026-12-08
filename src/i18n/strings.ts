@@ -62,7 +62,6 @@ export const UI_STRINGS = {
   'map.nav': { pt: 'Navegação do mapa', en: 'Map navigation' },
   'map.zoomHint': { pt: 'clique para ampliar', en: 'click to zoom in' },
   'map.buildTime': { pt: 'nesta pista, isso foi feito no build', en: 'in this lane, this was done at build time' },
-  'map.buildView': { pt: 'Visão de build', en: 'Build view' },
   'map.loaded': { pt: 'carregadas', en: 'loaded' },
   'map.loader.bootstrap': { pt: 'Bootstrap', en: 'Bootstrap' },
   'map.loader.platform': { pt: 'Platform', en: 'Platform' },
