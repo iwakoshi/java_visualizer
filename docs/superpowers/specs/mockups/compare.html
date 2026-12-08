@@ -1,0 +1,43 @@
+<h2>Modo comparação: onde o trabalho acontece?</h2>
+<p class="subtitle">Mesmo programa, três "pistas" rodando em paralelo. A régua de tempo começa no build, não no startup — é isso que mostra o Quarkus "empurrando" trabalho para a compilação.</p>
+
+<style>
+  .cmp{font-family:ui-monospace,Menlo,monospace;font-size:11px;color:#e5e7eb;background:#0b1120;border-radius:10px;padding:10px}
+  .hdr{display:grid;grid-template-columns:150px 1fr 1fr;gap:6px;color:#9ca3af;text-transform:uppercase;font-size:10px;margin-bottom:4px}
+  .ln{display:grid;grid-template-columns:150px 1fr 1fr;gap:6px;margin-bottom:8px;align-items:center}
+  .ln b{font-weight:normal}
+  .seg{display:flex;height:22px;border-radius:4px;overflow:hidden}
+  .seg div{display:flex;align-items:center;justify-content:center;color:#111;font-size:10px;white-space:nowrap;overflow:hidden}
+  .jc{background:#93c5fd}.ap{background:#c4b5fd}.aug{background:#f472b6}.aot{background:#fb7185}
+  .scan{background:#fbbf24}.refl{background:#fcd34d}.di{background:#fde68a}.int{background:#9ca3af}.c1{background:#22d3ee}.c2{background:#a78bfa}.run{background:#34d399}
+  .chart{display:grid;grid-template-columns:150px 1fr;gap:6px;margin-top:10px}
+  .leg{margin-top:8px;color:#9ca3af}
+  .leg span{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 3px 0 8px;vertical-align:middle}
+</style>
+
+<div class="mockup">
+  <div class="mockup-header">Linha do tempo: build → startup → primeiros minutos</div>
+  <div class="mockup-body">
+  <div class="cmp">
+    <div class="hdr"><span></span><span>Build (mvn package)</span><span>Execução (startup → aquecido)</span></div>
+    <div class="ln"><b>JVM "tradicional"<br><small style="color:#9ca3af">scanning em runtime</small></b>
+      <div class="seg"><div class="jc" style="flex:3">javac</div><div class="ap" style="flex:1">AP</div></div>
+      <div class="seg"><div class="scan" style="flex:2">scan classpath</div><div class="refl" style="flex:2">reflection</div><div class="di" style="flex:1.5">monta DI</div><div class="int" style="flex:1.5">interp.</div><div class="c1" style="flex:1">C1</div><div class="c2" style="flex:1">C2</div><div class="run" style="flex:2">rápido 🔥</div></div></div>
+    <div class="ln"><b>Quarkus (JVM)<br><small style="color:#9ca3af">build-time augmentation</small></b>
+      <div class="seg"><div class="jc" style="flex:3">javac</div><div class="ap" style="flex:1">AP</div><div class="aug" style="flex:3">augmentation</div></div>
+      <div class="seg"><div class="int" style="flex:1.5">interp.</div><div class="c1" style="flex:1">C1</div><div class="c2" style="flex:1">C2</div><div class="run" style="flex:7.5">rápido 🔥</div></div></div>
+    <div class="ln"><b>Quarkus native<br><small style="color:#9ca3af">GraalVM AOT</small></b>
+      <div class="seg"><div class="jc" style="flex:3">javac</div><div class="ap" style="flex:1">AP</div><div class="aug" style="flex:3">augm.</div><div class="aot" style="flex:6">native-image (AOT)</div></div>
+      <div class="seg"><div class="run" style="flex:11">já é código de máquina (sem JIT, pico menor sem PGO)</div></div></div>
+
+    <div class="chart"><b style="color:#9ca3af">Requisições/s ao longo do tempo</b>
+      <svg viewBox="0 0 400 70" style="width:100%;height:70px;background:#111827;border-radius:4px">
+        <polyline fill="none" stroke="#fbbf24" stroke-width="2" points="0,68 80,68 110,55 150,35 200,15 400,12"/>
+        <polyline fill="none" stroke="#f472b6" stroke-width="2" points="0,68 15,68 40,50 80,28 130,14 400,12"/>
+        <polyline fill="none" stroke="#fb7185" stroke-width="2" stroke-dasharray="4 3" points="0,68 3,25 400,22"/>
+      </svg></div>
+    <div class="leg"><span class="scan"></span>tradicional <span class="aug"></span>Quarkus JVM <span class="aot"></span>native · <i>valores ilustrativos, não benchmark</i></div>
+  </div>
+  </div>
+</div>
+<p class="subtitle" style="margin-top:10px">Clicar em qualquer segmento faz zoom: "scan classpath" abre o class loading; "C1/C2" abre o execution engine; "augmentation" mostra o que o Quarkus gerou no build (bytecode de DI, config, proxies).</p>

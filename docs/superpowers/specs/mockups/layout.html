@@ -1,0 +1,81 @@
+<h2>Como a tela do visualizador deve ser organizada?</h2>
+<p class="subtitle">Mesmo conteúdo nas três opções: controles do cenário, heap, threads e flags da JVM. O que muda é a organização, e isso pesa quando o visualizador está embutido num post com largura de ~700px.</p>
+
+<style>
+  .vz{font-family:ui-monospace,Menlo,monospace;font-size:11px;color:#ddd;background:#111827;border-radius:8px;padding:8px}
+  .vz .bar{display:flex;gap:6px;align-items:center;background:#1f2937;padding:6px;border-radius:6px;margin-bottom:6px;flex-wrap:wrap}
+  .vz .pill{background:#374151;padding:2px 6px;border-radius:4px}
+  .vz .pill.on{background:#2563eb;color:#fff}
+  .vz .panel{background:#1f2937;border-radius:6px;padding:6px;margin-bottom:6px}
+  .vz .t{color:#9ca3af;font-size:10px;text-transform:uppercase;margin-bottom:4px}
+  .heap{display:flex;gap:3px;height:34px}
+  .heap div{border-radius:3px;display:flex;align-items:center;justify-content:center;color:#111;font-weight:bold}
+  .eden{background:#34d399;flex:4}.s0{background:#a7f3d0;flex:1}.s1{background:#a7f3d0;flex:1;opacity:.4}.old{background:#fbbf24;flex:6}
+  .regions{display:grid;grid-template-columns:repeat(16,1fr);gap:2px}
+  .regions span{height:10px;border-radius:2px;background:#374151}
+  .e{background:#34d399!important}.o{background:#fbbf24!important}.h{background:#f472b6!important}.s{background:#a7f3d0!important}
+  .lane{display:flex;align-items:center;gap:4px;margin:2px 0}
+  .lane b{width:70px;color:#9ca3af;font-weight:normal}
+  .lane i{flex:1;height:8px;border-radius:3px;background:linear-gradient(90deg,#60a5fa 0 30%,#ef4444 30% 34%,#60a5fa 34% 70%,#ef4444 70% 73%,#60a5fa 73%)}
+  .lane i.gc{background:linear-gradient(90deg,transparent 0 30%,#f97316 30% 34%,transparent 34% 70%,#f97316 70% 73%,transparent 73%)}
+  .flags{color:#a5b4fc;line-height:1.5}
+  .tabs{display:flex;gap:4px;margin-bottom:6px}
+  .tabs span{padding:3px 8px;border-radius:4px 4px 0 0;background:#374151}
+  .tabs span.on{background:#2563eb;color:#fff}
+  .note{color:#fca5a5}
+</style>
+
+<div class="options">
+  <div class="option" data-choice="a" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>Painel completo (tudo visível)</h3>
+      <p>Todos os painéis lado a lado. Ótimo em tela cheia e em sala de aula; fica apertado num embed estreito.</p>
+      <div class="vz">
+        <div class="bar"><span class="pill on">▶</span><span class="pill">⏸</span><span class="pill">⏭ passo</span><span class="pill">1x</span> | Cenário: <span class="pill">Objetos de vida curta</span> GC: <span class="pill on">G1</span><span class="pill">Serial</span><span class="pill">Parallel</span><span class="pill">ZGC</span></div>
+        <div style="display:flex;gap:6px">
+          <div style="width:30%">
+            <div class="panel"><div class="t">Ajustes</div>Cores: 4 ▮▮▮▮<br>Heap: 512 MB<br>Alocação: 50 MB/s<br>Threads app: 8<br>Tam. objeto: 1 KB</div>
+            <div class="panel flags"><div class="t">Flags efetivas</div>-XX:+UseG1GC<br>-Xmx512m<br>-XX:ParallelGCThreads=4<br>-XX:ConcGCThreads=1</div>
+          </div>
+          <div style="flex:1">
+            <div class="panel"><div class="t">Heap (regiões G1)</div>
+              <div class="regions"><span class="e"></span><span class="e"></span><span class="o"></span><span class="e"></span><span class="s"></span><span></span><span class="o"></span><span class="o"></span><span class="h"></span><span class="h"></span><span class="e"></span><span></span><span class="o"></span><span class="e"></span><span></span><span class="e"></span><span class="o"></span><span></span><span class="e"></span><span class="e"></span><span class="o"></span><span></span><span class="s"></span><span class="e"></span><span class="o"></span><span class="o"></span><span></span><span class="e"></span><span></span><span class="o"></span><span class="e"></span><span></span></div>
+            </div>
+            <div class="panel"><div class="t">Threads (azul = rodando, vermelho = pausa STW)</div>
+              <div class="lane"><b>main</b><i></i></div><div class="lane"><b>worker-1</b><i></i></div><div class="lane"><b>worker-2</b><i></i></div><div class="lane"><b>GC ×4</b><i class="gc"></i></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="option" data-choice="b" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>Abas por foco (Heap / Threads / Flags)</h3>
+      <p>Um painel grande por vez, controles fixos no topo. Cabe bem em embed estreito; o post pode abrir já na aba certa (<code>?view=threads</code>). Perde a visão "tudo ao mesmo tempo".</p>
+      <div class="vz" style="max-width:420px">
+        <div class="bar"><span class="pill on">▶</span><span class="pill">⏭</span><span class="pill">1x</span> GC: <span class="pill">Serial</span><span class="pill on">Parallel</span><span class="pill">G1</span><span class="pill">ZGC</span> ⚙</div>
+        <div class="tabs"><span class="on">Heap</span><span>Threads</span><span>Flags</span><span>Ciclo de vida</span></div>
+        <div class="panel"><div class="t">Heap geracional</div>
+          <div class="heap"><div class="eden">Eden</div><div class="s0">S0</div><div class="s1">S1</div><div class="old">Old</div></div>
+          <div style="margin-top:6px;color:#9ca3af">● Minor GC #12 — 3 objetos sobreviveram → S0</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="option" data-choice="c" onclick="toggleSelect(this)">
+    <div class="letter">C</div>
+    <div class="content">
+      <h3>Responsivo: completo quando largo, abas quando estreito</h3>
+      <p>Mesmo componente; o layout se adapta à largura do iframe. Em tela cheia vira o A, num post vira o B. Mais trabalho de layout, mas atende aula e blog.</p>
+      <div style="display:flex;gap:8px;align-items:flex-start">
+        <div class="vz" style="flex:2"><div class="t">≥ 900px</div><div style="display:flex;gap:4px"><div class="panel" style="width:30%">Ajustes<br>Flags</div><div style="flex:1"><div class="panel">Heap</div><div class="panel">Threads</div></div></div></div>
+        <div class="vz" style="flex:1"><div class="t">&lt; 900px</div><div class="tabs"><span class="on">Heap</span><span>Thr</span><span>Flags</span></div><div class="panel">Heap</div></div>
+      </div>
+    </div>
+  </div>
+</div>
