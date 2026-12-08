@@ -71,6 +71,13 @@ describe('stateAt', () => {
       expect(end.lanes[l].rps).toBeGreaterThan(0);
     }
   });
+  it('shows run sample 0 methods during build', () => {
+    const atRunStart = stateAt(tl, s, STORY_BUILD_MS);
+    for (const x of [0, 4000, 7999]) {
+      const st = stateAt(tl, s, x);
+      for (const l of lanes) expect(st.lanes[l].methods).toEqual(atRunStart.lanes[l].methods);
+    }
+  });
   it('lastEvents are at most 5, ascending in t within a phase', () => {
     for (const x of [100, 5000, 9000, 12000, 20000, 38000]) {
       const st = stateAt(tl, s, x);

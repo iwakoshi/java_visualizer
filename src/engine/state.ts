@@ -35,6 +35,7 @@ function threadsFor(lane: LaneId, tl: Timeline, busy: number): Thread[] {
     for (let i = 0; i < c2; i++) jit.push({ name: `C2 CompilerThread${i}`, kind: 'jit-c2', core: null });
   }
   let core = 0;
+  // samples only carry a count of busy compiler threads: take the first N of [C1..., C2...]
   jit.slice(0, busy).forEach((t) => { if (core < apc) t.core = core++; });
   const app: Thread[] = Array.from({ length: workers }, (_, i) => {
     const t: Thread = { name: `worker-${i + 1}`, kind: 'app', core: null };
@@ -53,7 +54,8 @@ export function stateAt(tl: Timeline, s: Scenario, storyMs: number): SimState {
 
   const lanes = {} as SimState['lanes'];
   for (const lane of tl.lanes) {
-    const si = Math.max(0, countWhile(lane.samples, (x) => x.t <= simMs) - 1);
+    const sampleMs = phase === 'build' ? 0 : simMs;   // samples are on the run clock
+    const si = Math.max(0, countWhile(lane.samples, (x) => x.t <= sampleMs) - 1);
     const sample = lane.samples[si];
     const reached = countWhile(lane.events, (e) => rank(e) < now || (rank(e) === now && e.t <= simMs));
     const running = phase === 'run';
