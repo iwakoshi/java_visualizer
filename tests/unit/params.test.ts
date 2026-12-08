@@ -1,0 +1,62 @@
+import { describe, it, expect, vi } from 'vitest';
+import { parseConfig, toQuery, startHeightReporter, DEFAULT_PARAMS } from '../../src/embed/params';
+import { startHeightReporter as reporter } from '../../src/embed/resize';
+
+const known = ['orders'];
+const parse = (s: string) => parseConfig(new URLSearchParams(s), known);
+
+describe('parseConfig', () => {
+  it('defaults', () => {
+    const c = parse('');
+    expect(c).toMatchObject({ scenario: 'orders', mode: 'compare', lane: 'quarkus-jvm', zoom: null, t: 0,
+      autoplay: false, speed: 1, lang: null, params: DEFAULT_PARAMS });
+    expect(c.lanes).toEqual(['traditional', 'quarkus-jvm', 'native']);
+  });
+  it('round-trips', () => {
+    const q = 'mode=map&lane=native&zoom=engine&t=12&lang=en&cores=8';
+    const c = parse(q);
+    expect(c.t).toBe(12000);
+    expect(new URLSearchParams(toQuery(c))).toEqual(new URLSearchParams(q));
+    expect(toQuery(c).startsWith('?')).toBe(false);
+    expect(toQuery(parse(''))).toBe('');
+  });
+  it('falls back on invalid values', () => {
+    const c = parse('zoom=foo&t=-5&lanes=&lang=fr&cores=abc&speed=3&scenario=nope&stopAt=2');
+    expect(c.zoom).toBeNull();
+    expect(c.t).toBe(0);
+    expect(c.lanes).toEqual(['traditional', 'quarkus-jvm', 'native']);
+    expect(c.lang).toBeNull();
+    expect(c.params.cores).toBe(4);
+    expect(c.speed).toBe(1);
+    expect(c.scenario).toBe('orders');
+    expect(c.params.tieredStopAtLevel).toBe(4);
+  });
+  it('clamps and normalizes', () => {
+    expect(parse('cores=999').params.cores).toBe(256);
+    expect(parse('cpuLimit=0').params.containerCpuLimit).toBeNull();
+    expect(parse('cpuLimit=-1').params.containerCpuLimit).toBeNull();
+    expect(parse('cpuLimit=x').params.containerCpuLimit).toBeNull();
+    expect(parse('cpuLimit=0.5').params.containerCpuLimit).toBe(0.5);
+    expect(parse('lanes=native,native,foo').lanes).toEqual(['native']);
+    expect(parse('lanes=native,traditional').lanes).toEqual(['traditional', 'native']);
+    expect(parse('t=99999999').t).toBeLessThan(1e9);
+    expect(parse('tiered=0&stopAt=1&autoplay=1&speed=4').params).toMatchObject({ tieredCompilation: false, tieredStopAtLevel: 1 });
+  });
+});
+
+describe('startHeightReporter', () => {
+  it('posts height and disconnects', () => {
+    let cb: () => void = () => {};
+    const disconnect = vi.fn();
+    (globalThis as any).ResizeObserver = class { constructor(f: () => void) { cb = f; } observe() {} disconnect = disconnect; };
+    const el = document.createElement('div');
+    Object.defineProperty(el, 'scrollHeight', { value: 321 });
+    const target = { postMessage: vi.fn() } as unknown as Window;
+    const stop = startHeightReporter(el, target);
+    cb();
+    expect(target.postMessage).toHaveBeenLastCalledWith({ type: 'jvm-visualizer:height', height: 321 }, '*');
+    stop();
+    expect(disconnect).toHaveBeenCalled();
+    expect(reporter).toBe(startHeightReporter);
+  });
+});

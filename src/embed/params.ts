@@ -1,0 +1,82 @@
+import type { BlockId, LaneId, Params } from '../engine/types';
+import type { Lang } from '../i18n/types';
+import { STORY_TOTAL_MS } from '../engine/timescale';
+export { startHeightReporter } from './resize';
+
+export type Mode = 'map' | 'compare';
+export type Speed = 0.25 | 0.5 | 1 | 2 | 4;
+export interface ViewConfig {
+  scenario: string; mode: Mode; lanes: LaneId[]; lane: LaneId; zoom: BlockId | null;
+  t: number; autoplay: boolean; speed: Speed; lang: Lang | null; params: Params;
+}
+
+export const DEFAULT_PARAMS: Params = {
+  cores: 4, containerCpuLimit: null, beans: 50, load: 1000, tieredCompilation: true, tieredStopAtLevel: 4,
+};
+
+const ALL_LANES: LaneId[] = ['traditional', 'quarkus-jvm', 'native'];
+const BLOCKS: BlockId[] = ['source', 'javac', 'classloading', 'memory', 'engine', 'cpu', 'augmentation', 'native-image'];
+const SPEEDS: Speed[] = [0.25, 0.5, 1, 2, 4];
+const DEFAULT_SCENARIO = 'orders';
+
+function num(v: string | null): number | null {
+  if (v === null || v.trim() === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+function int(v: string | null, def: number, min: number, max: number): number {
+  const n = num(v);
+  return n === null ? def : Math.min(max, Math.max(min, Math.round(n)));
+}
+
+export function parseConfig(q: URLSearchParams, knownScenarios: string[]): ViewConfig {
+  const sc = q.get('scenario');
+  const scenario = sc !== null && knownScenarios.includes(sc) ? sc : DEFAULT_SCENARIO;
+  const mode: Mode = q.get('mode') === 'map' ? 'map' : 'compare';
+  const requested = (q.get('lanes') ?? '').split(',').map(s => s.trim());
+  const picked = ALL_LANES.filter(l => requested.includes(l));
+  const lanes = picked.length ? picked : [...ALL_LANES];
+  const ln = q.get('lane');
+  const lane = ALL_LANES.find(l => l === ln) ?? 'quarkus-jvm';
+  const z = q.get('zoom');
+  const zoom = BLOCKS.find(b => b === z) ?? null;
+  const tSec = num(q.get('t'));
+  const t = tSec === null ? 0 : Math.min(STORY_TOTAL_MS, Math.max(0, tSec * 1000));
+  const sp = num(q.get('speed'));
+  const speed = SPEEDS.find(s => s === sp) ?? 1;
+  const lg = q.get('lang');
+  const lang: Lang | null = lg === 'pt' || lg === 'en' ? lg : null;
+  const cpu = num(q.get('cpuLimit'));
+  const params: Params = {
+    cores: int(q.get('cores'), DEFAULT_PARAMS.cores, 1, 256),
+    containerCpuLimit: cpu !== null && cpu > 0 ? cpu : null,
+    beans: int(q.get('beans'), DEFAULT_PARAMS.beans, 1, 2000),
+    load: int(q.get('load'), DEFAULT_PARAMS.load, 1, 100000),
+    tieredCompilation: q.get('tiered') === '0' ? false : true,
+    tieredStopAtLevel: q.get('stopAt') === '1' ? 1 : 4,
+  };
+  return { scenario, mode, lanes, lane, zoom, t, autoplay: q.get('autoplay') === '1', speed, lang, params };
+}
+
+/** Serializes only non-default fields; no leading '?'. */
+export function toQuery(c: ViewConfig): string {
+  const q = new URLSearchParams();
+  const p = c.params, d = DEFAULT_PARAMS;
+  if (c.scenario !== DEFAULT_SCENARIO) q.set('scenario', c.scenario);
+  if (c.mode !== 'compare') q.set('mode', c.mode);
+  const lanes = ALL_LANES.filter(l => c.lanes.includes(l));
+  if (lanes.length && lanes.length !== ALL_LANES.length) q.set('lanes', lanes.join(','));
+  if (c.lane !== 'quarkus-jvm') q.set('lane', c.lane);
+  if (c.zoom) q.set('zoom', c.zoom);
+  if (c.t !== 0) q.set('t', String(Math.round(c.t) / 1000));
+  if (c.autoplay) q.set('autoplay', '1');
+  if (c.speed !== 1) q.set('speed', String(c.speed));
+  if (c.lang) q.set('lang', c.lang);
+  if (p.cores !== d.cores) q.set('cores', String(p.cores));
+  if (p.containerCpuLimit !== null) q.set('cpuLimit', String(p.containerCpuLimit));
+  if (p.beans !== d.beans) q.set('beans', String(p.beans));
+  if (p.load !== d.load) q.set('load', String(p.load));
+  if (!p.tieredCompilation) q.set('tiered', '0');
+  if (p.tieredStopAtLevel !== d.tieredStopAtLevel) q.set('stopAt', String(p.tieredStopAtLevel));
+  return q.toString();
+}
