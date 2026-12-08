@@ -1,0 +1,106 @@
+import { fireEvent, render, within } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import App from '../../src/ui/App.svelte';
+
+/** ResizeObserver stand-in: reports `width` as the observed element's content width. */
+let width = 1200;
+class FakeResizeObserver {
+  constructor(private cb: ResizeObserverCallback) {}
+  observe(target: Element) {
+    this.cb([{ target, contentRect: { width } } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver);
+  }
+  unobserve() {}
+  disconnect() {}
+}
+
+beforeEach(() => {
+  width = 1200;
+  vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const mk = () => render(App, { embed: false, config: { lang: 'pt' } });
+
+describe('UI shell', () => {
+  it('wide container shows settings and the main view together', () => {
+    const { getByTestId, queryByRole } = mk();
+    expect(getByTestId('settings-panel')).toBeTruthy();
+    expect(getByTestId('main-view')).toBeTruthy();
+    expect(queryByRole('tablist')).toBeNull();
+  });
+
+  it('narrow container shows a tablist and only one tab panel', async () => {
+    width = 400;
+    const { getByRole, getAllByRole, queryByTestId, getByTestId } = mk();
+    expect(getByRole('tablist')).toBeTruthy();
+    expect(getAllByRole('tabpanel')).toHaveLength(1);
+    expect(getByTestId('main-view')).toBeTruthy();
+    expect(queryByTestId('settings-panel')).toBeNull();
+    const tabs = getAllByRole('tab');
+    await fireEvent.click(tabs[1]);
+    expect(getAllByRole('tabpanel')).toHaveLength(1);
+    expect(queryByTestId('main-view')).toBeNull();
+    expect(getByTestId('settings-panel')).toBeTruthy();
+  });
+
+  it('Run toggles to Pause; Step changes the displayed time', async () => {
+    const { getByRole, getByTestId } = mk();
+    await fireEvent.click(getByRole('button', { name: 'Executar' }));
+    expect(getByRole('button', { name: 'Pausar' })).toBeTruthy();
+    await fireEvent.click(getByRole('button', { name: 'Pausar' }));
+    const before = getByTestId('clock-time').textContent;
+    await fireEvent.click(getByRole('button', { name: 'Passo' }));
+    expect(getByTestId('clock-time').textContent).not.toBe(before);
+    expect(getByRole('button', { name: 'Executar' })).toBeTruthy();
+  });
+
+  it('changing cores from 4 to 8 shows CICompilerCount 4 in the flags panel', async () => {
+    const { getByLabelText, getByTestId } = mk();
+    const flags = getByTestId('flags-panel');
+    expect(within(flags).getByTestId('flag-CICompilerCount').textContent).toContain('-XX:CICompilerCount=3');
+    await fireEvent.input(getByLabelText('Núcleos de CPU'), { target: { value: '8' } });
+    expect(within(flags).getByTestId('flag-CICompilerCount').textContent).toContain('-XX:CICompilerCount=4');
+  });
+
+  it('switching to EN translates the traditional lane title', async () => {
+    const { getByRole, getByText, queryByText } = mk();
+    expect(getByText('Framework tradicional (reflection em runtime)')).toBeTruthy();
+    await fireEvent.click(getByRole('button', { name: 'EN' }));
+    expect(getByText('Traditional framework (runtime reflection)')).toBeTruthy();
+    expect(queryByText('Framework tradicional (reflection em runtime)')).toBeNull();
+    expect(document.documentElement.lang).toBe('en');
+  });
+
+  it('shows the disclaimer and model version', () => {
+    const { getByText } = mk();
+    expect(getByText(/valores ilustrativos, não benchmark/)).toBeTruthy();
+    expect(getByText(/modelo: JDK 25/)).toBeTruthy();
+  });
+
+  it('View menu hides and restores the Flags panel', async () => {
+    const { getByRole, getByTestId, queryByTestId } = mk();
+    await fireEvent.click(getByRole('button', { name: 'Visão' }));
+    const flagsToggle = getByRole('menuitemcheckbox', { name: 'Flags efetivas' });
+    await fireEvent.click(flagsToggle);
+    expect(queryByTestId('flags-panel')).toBeNull();
+    await fireEvent.click(flagsToggle);
+    expect(getByTestId('flags-panel')).toBeTruthy();
+  });
+
+  it('explanation shows the caption of the latest event of the lane in focus', async () => {
+    const { getByRole, getByTestId } = mk();
+    await fireEvent.click(getByRole('button', { name: 'Passo' }));
+    const panel = getByTestId('explanation-panel');
+    expect(within(panel).getByRole('link').getAttribute('href')).toMatch(/^https:\/\//);
+  });
+
+  it('changing a setting keeps the story time', async () => {
+    const { getByRole, getByTestId, getByLabelText } = mk();
+    await fireEvent.click(getByRole('button', { name: 'Passo' }));
+    await fireEvent.click(getByRole('button', { name: 'Passo' }));
+    const before = getByTestId('clock-time').getAttribute('data-story-ms');
+    expect(before).not.toBe('0');
+    await fireEvent.input(getByLabelText('Núcleos de CPU'), { target: { value: '8' } });
+    expect(getByTestId('clock-time').getAttribute('data-story-ms')).toBe(before);
+  });
+});
