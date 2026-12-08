@@ -71,7 +71,9 @@ export interface LaneTimeline {
   segments: Segment[];                     // barras do modo comparação
   events: TimelineEvent[];                 // ordenados por (phase, t)
   throughput: { t: number; rps: number }[];// amostras de run, passo SIM_STEP_MS
+  samples: LaneSample[];                   // amostras completas de run (alimentam stateAt)
 }
+export interface LaneSample { t: number; rps: number; methods: MethodState[]; compilingThreads: number }
 export interface Timeline { scenarioId: string; params: Params; lanes: LaneTimeline[]; runEndMs: number; maxBuildMs: number }
 
 export interface MethodState { id: string; tier: Tier | NativeTier; invocations: number; compiling: boolean }
