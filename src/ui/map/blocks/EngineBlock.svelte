@@ -124,7 +124,7 @@
       {#each (['c1', 'c2'] as const) as c (c)}
         {#if ci[c] > 0}
           <div class="queue {c}" data-testid="jit-queue-{c}">
-            <div class="qh">{c.toUpperCase()} · {ci[c]} {t('zoom.jit.threads', lang)} · {t('zoom.jit.queue', lang)}: <b>{queues[c].named.length + queues[c].others}</b></div>
+            <div class="qh">{c.toUpperCase()} · {ci[c]} {t(ci[c] === 1 ? 'zoom.jit.thread' : 'zoom.jit.threads', lang)} · {t('zoom.jit.queue', lang)}: <b>{queues[c].named.length + queues[c].others}</b></div>
             <div class="chips">
               {#each queues[c].named as id (id)}<code class="chip">{id}()</code>{/each}
               {#if queues[c].others}<span class="chip more">+{queues[c].others} {t('zoom.jit.others', lang)}</span>{/if}

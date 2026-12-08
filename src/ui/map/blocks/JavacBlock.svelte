@@ -48,7 +48,10 @@
   const steps = $derived(javacSegs.map((seg) => ({ seg, ...stepStatus(seg, jv.state.phase, jv.state.simMs) })));
   /** Index (into apRounds) of the latest round that has started, or -1. */
   const roundIdx = $derived(steps.filter((x) => x.seg.kind === 'ap.round' && x.status !== 'pending').length - 1);
-  const round = $derived(roundIdx >= 0 ? rounds[roundIdx] : null);
+  /** Every AP round with its state: done rounds keep their annotations and generated code on screen. */
+  const apRounds = $derived(rounds.map((r, i) => ({
+    ...r, status: steps.filter((x) => x.seg.kind === 'ap.round')[i]?.status ?? 'pending',
+  })));
   const generatedSoFar = $derived(rounds.slice(0, roundIdx + 1).flatMap((r) => r.generated.map((g) => ({
     name: g.path.split('/').at(-1) ?? g.path, round: r.round,
   }))));
@@ -76,28 +79,34 @@
 
     <div class="cols">
       <section class="ap" data-testid="javac-ap" aria-label={t('zoom.ap.title', lang)}>
-        <h4>{t('zoom.ap.title', lang)}{#if round} · {t('zoom.javac.round', lang)} {round.round}{/if}</h4>
-        {#if !round}
-          <p class="dim">{t('zoom.ap.waiting', lang)}</p>
-        {:else}
-          <p class="dim">{t(round.round === rounds[0].round ? 'zoom.ap.input1' : 'zoom.ap.inputN', lang)}</p>
-          <div class="lbl">{t('zoom.ap.annotations', lang)}</div>
-          {#if round.annotations.length}
-            <div class="chips">{#each round.annotations as a (a)}<code class="chip">@{a}</code>{/each}</div>
-          {:else}
-            <p class="dim">{t('zoom.ap.noAnnotations', lang)}</p>
-          {/if}
-          <div class="lbl">{t('zoom.ap.generated', lang)}</div>
-          {#each round.generated as g (g.path)}
-            <div class="gen">
-              <code class="gname">+ {fileName(g.path)}</code>
-              <pre>{g.code}</pre>
-            </div>
-          {:else}
-            <p class="dim">{t('zoom.ap.none', lang)}</p>
+        <h4>{t('zoom.ap.title', lang)}</h4>
+        {#if roundIdx < 0}<p class="dim">{t('zoom.ap.waiting', lang)}</p>{/if}
+        <ol class="rounds">
+          {#each apRounds as r, i (r.round)}
+            <li class="round {r.status}" class:current={i === roundIdx} data-testid="ap-round" data-status={r.status}>
+              <div class="rh">{t('zoom.javac.round', lang)} {r.round} · {t(`zoom.status.${r.status}`, lang)}</div>
+              {#if r.status !== 'pending'}
+                <p class="dim">{t(i === 0 ? 'zoom.ap.input1' : 'zoom.ap.inputN', lang)}</p>
+                <div class="lbl">{t('zoom.ap.annotations', lang)}</div>
+                {#if r.annotations.length}
+                  <div class="chips">{#each r.annotations as a (a)}<code class="chip">@{a}</code>{/each}</div>
+                {:else}
+                  <p class="dim">{t('zoom.ap.noAnnotations', lang)}</p>
+                {/if}
+                <div class="lbl">{t('zoom.ap.generated', lang)}</div>
+                {#each r.generated as g (g.path)}
+                  <div class="gen">
+                    <code class="gname">+ {fileName(g.path)}</code>
+                    <pre>{g.code}</pre>
+                  </div>
+                {:else}
+                  <p class="dim">{t('zoom.ap.none', lang)}</p>
+                {/each}
+                {#if i === apRounds.length - 1}<p class="final">{t('zoom.ap.final', lang)}</p>{/if}
+              {/if}
+            </li>
           {/each}
-          {#if round === rounds.at(-1)}<p class="final">{t('zoom.ap.final', lang)}</p>{/if}
-        {/if}
+        </ol>
       </section>
 
       <section class="files" aria-label={t('zoom.javac.files', lang)}>
@@ -175,6 +184,11 @@
   .lbl { margin: 6px 0 3px; color: #9ca3af; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
   .chips { display: flex; flex-wrap: wrap; gap: 4px; }
   .chip { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; background: #1f2937; border-radius: 4px; padding: 1px 6px; color: #c4b5fd; }
+  .rounds { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .round { border: 1px solid #374151; border-radius: 6px; padding: 4px 8px; }
+  .round.pending { opacity: .5; }
+  .round.current { border-color: #c4b5fd; box-shadow: 0 0 0 1px #c4b5fd55; }
+  .rh { font-size: 12px; font-weight: 600; color: #c4b5fd; }
   .gen { border-left: 3px solid #c4b5fd; padding-left: 8px; margin-top: 2px; }
   .gname { font-family: ui-monospace, Menlo, monospace; color: #c4b5fd; font-weight: 600; }
   pre { margin: 4px 0 0; max-height: 180px; overflow: auto; font-size: 11.5px; line-height: 1.45; color: #d1d5db; background: #0b1120; border-radius: 6px; padding: 6px 8px; }

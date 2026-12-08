@@ -27,7 +27,7 @@
   });
 
   // ---- zoom: timeline-static data, derived once per timeline ----
-  const PHASES = ['load', 'verify', 'link', 'init'] as const;
+  const PHASES = ['load', 'verify', 'prepare', 'init'] as const;
   const laneTl = $derived(jv.timeline.lanes.find((l) => l.lane === lane) ?? null);
   /** Run ms of each cl.load, in load order. */
   const loadTimes = $derived(laneTl?.events.filter((e) => e.kind === 'cl.load').map((e) => e.t) ?? []);
@@ -40,7 +40,7 @@
   const short = (name: string) => name.split('.').at(-1) ?? name;
 
   // ---- zoom: clock-dependent bits ----
-  /** Phase the latest loaded class is in: it walks load → verify → link → init until the next class loads. */
+  /** Phase the latest loaded class is in: it walks load → link (verify, prepare/resolve) → init until the next class loads. */
   const phaseIdx = $derived.by(() => {
     const i = st.loadedClasses.length - 1;
     if (i < 0 || jv.state.phase !== 'run') return -1;
@@ -112,7 +112,7 @@
 
     {#if runtimeSegs.length}
       <section class="box cost" data-testid="cl-runtime-cost">
-        <h4>{t('zoom.cl.runtimeCost', lang)} · {jv.timeline.params.beans} beans · {fmt(runtimeTotal)} ms</h4>
+        <h4>{t('zoom.cl.runtimeCost', lang)} · {jv.timeline.params.beans} {t('zoom.cl.beans', lang)} · {fmt(runtimeTotal)} ms</h4>
         {#each runtime as r (r.seg.kind)}
           <div class="crow {r.status}">
             <span class="cl">{t(`seg.${r.seg.kind as 'cl.scan' | 'reflection' | 'di.wire'}.full`, lang)}</span>

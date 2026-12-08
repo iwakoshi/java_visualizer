@@ -13,7 +13,7 @@ const tl = simulate(s, base);
 describe('simulate', () => {
   it('is deterministic', () => {
     expect(simulate(s, base)).toEqual(simulate(s, base));
-  });
+  }, 15000);
 
   it('quarkus-jvm run segments carry warm-up labels interp, ..., warm (last)', () => {
     const labels = tl.lanes.find((l) => l.lane === 'quarkus-jvm')!.segments

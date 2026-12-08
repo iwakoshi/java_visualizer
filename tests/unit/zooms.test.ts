@@ -41,6 +41,17 @@ describe('javac zoom', () => {
     expect(text(ap)).toContain('com.example.accessors.GenerateAccessors');
   });
 
+  it('keeps every AP round, with round 1 generated file and code, after the build is over', async () => {
+    const { getByTestId, ctx } = mk({ zoom: 'javac' });
+    await seek(ctx, 'run', 1000);
+    const ap = getByTestId('javac-ap');
+    const rounds = within(ap).getAllByTestId('ap-round');
+    expect(rounds).toHaveLength(ctx.scenario.apRounds.length);
+    expect(rounds.every((r) => r.dataset.status === 'done')).toBe(true);
+    expect(text(rounds[0])).toContain('ItemAccessors.java');
+    expect(text(rounds[0])).toContain('public final class ItemAccessors');
+  });
+
   it('highlights the source line together with its bytecode instructions', () => {
     const { getByTestId } = mk({ zoom: 'javac' });
     const zoom = getByTestId('block-javac');
@@ -117,6 +128,8 @@ describe('engine zoom', () => {
     await seek(ctx, 'run', enq.t);
     expect(text(getByTestId('jit-queue-c1'))).toContain('Item.price');
     expect(text(getByTestId('jit-queue-c1'))).toContain('queued / compiling');
+    expect(text(getByTestId('jit-queue-c1'))).toContain('C1 · 1 thread ·');
+    expect(text(getByTestId('jit-queue-c2'))).toContain('C2 · 2 threads ·');
   });
 });
 
@@ -144,6 +157,14 @@ describe('class loading zoom', () => {
     };
     expect(cost(50)).toContain('600 ms');    // scan: 12 ms/bean
     expect(cost(500)).toContain('6,000 ms');
+  });
+
+  it('shows the phases as load → link (verify, prepare/resolve) → init', async () => {
+    const { getByTestId, ctx } = mk({ zoom: 'classloading' });
+    await seek(ctx, 'run', 1000);
+    const z = text(getByTestId('block-classloading'));
+    expect(z).toContain('link: verify');
+    expect(z).toContain('link: prepare/resolve');
   });
 
   it('quarkus-jvm lane has no runtime scan strip', () => {
