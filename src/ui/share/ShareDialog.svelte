@@ -13,8 +13,10 @@
 
   // The clock owns "now": config.t does not follow playback.
   const query = $derived(toQuery({ ...$state.snapshot(jv.config), t: jv.clock.storyMs }));
-  const embedUrl = $derived(`${new URL('embed.html', location.href).href}${query ? `?${query}` : ''}`);
-  const scriptUrl = $derived(new URL('wc/jvm-visualizer.js', location.href).href);
+  // A web component on a third-party page passes its own base; the app and embed pages use theirs.
+  const base = jv.shareBase ?? location.href;
+  const embedUrl = $derived(`${new URL('embed.html', base).href}${query ? `?${query}` : ''}`);
+  const scriptUrl = new URL('wc/jvm-visualizer.js', base).href;
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
   const iframeSnippet = $derived([
@@ -22,6 +24,7 @@
     '<script>',
     "addEventListener('message', function (e) {",
     "  if (!e.data || e.data.type !== 'jvm-visualizer:height') return;",
+    "  if (typeof e.data.height !== 'number' || !isFinite(e.data.height) || e.data.height <= 0) return;",
     "  var f = document.querySelectorAll('iframe');",
     "  for (var i = 0; i < f.length; i++) if (f[i].contentWindow === e.source) f[i].style.height = e.data.height + 'px';",
     '});',

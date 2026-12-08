@@ -1,0 +1,111 @@
+# Java Visualizer — o que a JVM faz antes e depois do `main`
+
+Visualizador didático e embutível do caminho de uma aplicação Java: `javac`, annotation
+processing, carga de classes, memória, interpretador, JIT (C1/C2) e CPU, comparando três pistas —
+framework tradicional (reflection em runtime), Quarkus em modo JVM e executável nativo.
+Os números são **ilustrativos, não benchmark** (modelo: JDK 25).
+
+*English below.*
+
+## Rodar localmente
+
+Requer Node 22+.
+
+```sh
+npm ci
+npm run dev          # app em http://localhost:5173 (embed em /embed.html)
+npm test             # testes unitários (vitest)
+npm run check        # svelte-check / TypeScript
+npm run build        # dist/ (app + embed) e dist/wc/jvm-visualizer.js (web component)
+npx playwright install chromium   # uma vez
+npx playwright test  # ponta a ponta contra o build (sobe `vite preview` sozinho)
+```
+
+O deploy no GitHub Pages é feito por `.github/workflows/pages.yml` a cada push na `main`
+(Settings → Pages → Source: *GitHub Actions*).
+
+## Embutir
+
+Troque `https://SEU-SITE/` pelo endereço publicado. O botão **Compartilhar** do app gera os
+trechos abaixo já com a visão atual.
+
+### `<iframe>`
+
+```html
+<iframe src="https://SEU-SITE/embed.html?zoom=engine&lang=pt" style="width:100%;border:0" loading="lazy"></iframe>
+<script>
+addEventListener('message', function (e) {
+  if (!e.data || e.data.type !== 'jvm-visualizer:height') return;
+  if (typeof e.data.height !== 'number' || !isFinite(e.data.height) || e.data.height <= 0) return;
+  var f = document.querySelectorAll('iframe');
+  for (var i = 0; i < f.length; i++) if (f[i].contentWindow === e.source) f[i].style.height = e.data.height + 'px';
+});
+</script>
+```
+
+O embed envia `{ type: 'jvm-visualizer:height', height }` ao pai sempre que muda de altura; o
+script acima ajusta o iframe. Com `autoplay=1`, a animação só começa quando o iframe fica visível
+na tela, e nunca com `prefers-reduced-motion: reduce`.
+
+### Web component
+
+```html
+<script type="module" src="https://SEU-SITE/wc/jvm-visualizer.js"></script>
+<jvm-visualizer zoom="engine" lang="pt"></jvm-visualizer>
+```
+
+Os atributos são os mesmos parâmetros da URL (maiúsculas/minúsculas tanto faz: `cpuLimit` ou
+`cpulimit`). Cada elemento tem seu próprio estado e relógio, dentro de um Shadow DOM com estilos
+próprios; vários na mesma página não interferem entre si. Mudar um atributo redesenha o elemento.
+
+### Parâmetros
+
+| Parâmetro | Valores | Padrão | Efeito |
+| --- | --- | --- | --- |
+| `scenario` | `orders` | `orders` | Cenário (programa Java de exemplo) |
+| `mode` | `compare`, `map` | `compare` | Comparar pistas ou mapa de uma pista |
+| `lanes` | lista de `traditional`, `quarkus-jvm`, `native` | as três | Pistas exibidas no modo comparar |
+| `lane` | `traditional`, `quarkus-jvm`, `native` | `quarkus-jvm` | Pista do mapa |
+| `zoom` | `source`, `javac`, `classloading`, `memory`, `engine`, `cpu`, `augmentation`, `native-image` | nenhum | Bloco do mapa aberto em detalhe |
+| `t` | segundos (≥ 0) | `0` | Instante inicial da animação |
+| `autoplay` | `1` | desligado | Toca sozinho ao ficar visível |
+| `speed` | `0.25`, `0.5`, `1`, `2`, `4` | `1` | Velocidade |
+| `lang` | `pt`, `en` | idioma do navegador | Idioma |
+| `cores` | 1–256 | `4` | Núcleos da máquina |
+| `cpuLimit` | número > 0 | sem limite | Limite de CPU do contêiner |
+| `beans` | 1–2000 | `50` | Quantidade de beans |
+| `load` | 1–100000 | `1000` | Requisições por segundo |
+| `tiered` | `0` | ligado | `0` = `-XX:-TieredCompilation` |
+| `stopAt` | `1` | `4` | `1` = `-XX:TieredStopAtLevel=1` |
+
+Valores inválidos são ignorados (cai no padrão).
+
+## Regenerar o conteúdo
+
+O código Java, o bytecode e os artefatos exibidos vêm de um projeto Quarkus real em
+`content-src/`; veja [`content-src/README.md`](content-src/README.md)
+(`node content-src/scripts/extract.mjs`).
+
+---
+
+## English
+
+A didactic, embeddable visualizer of what a Java application goes through: `javac`, annotation
+processing, class loading, memory, interpreter, JIT (C1/C2) and CPU, comparing three lanes —
+traditional framework (runtime reflection), Quarkus in JVM mode and a native executable.
+Numbers are **illustrative values, not a benchmark** (model: JDK 25). The UI is available in
+Portuguese and English (`lang=pt|en`).
+
+**Run:** `npm ci`, then `npm run dev`; `npm test` (unit), `npm run build` (writes `dist/` and
+`dist/wc/jvm-visualizer.js`), `npx playwright install chromium` once and `npx playwright test`
+(end-to-end, against the build). GitHub Pages deploys from `.github/workflows/pages.yml` on
+every push to `main` (Settings → Pages → Source: *GitHub Actions*).
+
+**Embed** with the `<iframe>` or the `<jvm-visualizer>` web component shown above (the app's
+**Share** button generates both for the current view). The iframe posts
+`{ type: 'jvm-visualizer:height', height }` to its parent so the host can resize it. Autoplay
+starts only once the embed is visible, and never under `prefers-reduced-motion: reduce`.
+Web-component attributes are the URL parameters in the table above (any case); each element has
+its own state and clock in a styled Shadow DOM.
+
+**Regenerating content:** see [`content-src/README.md`](content-src/README.md).

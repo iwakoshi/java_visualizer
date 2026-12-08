@@ -3,3 +3,5 @@ node_modules/
 dist/
 .DS_Store
 content-src/**/target/
+test-results/
+playwright-report/

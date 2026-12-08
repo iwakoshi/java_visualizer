@@ -19,14 +19,23 @@
   import Tour from './onboarding/Tour.svelte';
   import ShareDialog from './share/ShareDialog.svelte';
 
-  /** `config` comes from the web component's attributes; pages read `location.search` instead. */
-  let { embed, config: initial }: { embed: boolean; config?: Partial<ViewConfig> } = $props();
+  let { embed, config: initial, autoplayGate, shareBase }: {
+    embed: boolean;
+    /** From the embedding page or web component; without it the app reads `location.search`. */
+    config?: Partial<ViewConfig>;
+    /** Defers autoplay until it calls `start` (e.g. once visible); returns a cancel function. */
+    autoplayGate?: (el: HTMLElement, start: () => void) => () => void;
+    /** Base URL for share snippets (`embed.html`, `wc/jvm-visualizer.js`); defaults to this page. */
+    shareBase?: string;
+  } = $props();
 
   const known = Object.keys(SCENARIOS);
   // Initial values only: later prop changes do not reset the user's view.
   const start = (() => {
     const fromUrl = initial === undefined && typeof location !== 'undefined' ? location.search : '';
-    return { ...parseConfig(new URLSearchParams(fromUrl), known), ...initial };
+    // An explicit `undefined` must not override a parsed default.
+    const given = Object.fromEntries(Object.entries(initial ?? {}).filter(([, v]) => v !== undefined));
+    return { ...parseConfig(new URLSearchParams(fromUrl), known), ...given } as ViewConfig;
   })();
   const config: ViewConfig = $state(start);
 
@@ -34,6 +43,9 @@
   const lang: Lang = $derived(config.lang ?? detected);
 
   const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const wantsAutoplay = start.autoplay && !reducedMotion;
+  // svelte-ignore state_referenced_locally
+  const gate = autoplayGate;
 
   const scenario = $derived(SCENARIOS[config.scenario] ?? SCENARIOS[DEFAULT_SCENARIO_ID]);
   // Re-simulates whenever any param changes; the clock (and its storyMs) is untouched.
@@ -43,7 +55,7 @@
     totalMs: STORY_TOTAL_MS,
     eventStoryTimes: () => timeline.lanes.flatMap((l) => l.events.map((e) => toStory(e.phase, e.t, timeline))),
     initialMs: start.t,
-    autoplay: start.autoplay && !reducedMotion,
+    autoplay: wantsAutoplay && !gate,
   });
   clock.setSpeed(start.speed);
   $effect(() => () => clock.destroy());
@@ -57,6 +69,8 @@
     get timeline() { return timeline; },
     get state() { return simState; },
     get lang() { return lang; },
+    // svelte-ignore state_referenced_locally
+    shareBase,
     zoomTo(lane: LaneId, block: BlockId | null) {
       config.mode = 'map';
       config.lane = lane;
@@ -83,6 +97,12 @@
   }
 
   let root = $state<HTMLDivElement>();
+  let gated = false;
+  $effect(() => {
+    if (!wantsAutoplay || !gate || !root || gated) return;
+    gated = true;
+    return gate(root, () => clock.play());
+  });
   $effect(() => {
     // Inside a web component the host page owns <html lang>; elsewhere this document is ours.
     if (root && !(root.getRootNode() instanceof ShadowRoot)) document.documentElement.lang = lang;

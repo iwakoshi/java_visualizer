@@ -58,6 +58,26 @@ export function parseConfig(q: URLSearchParams, knownScenarios: string[]): ViewC
   return { scenario, mode, lanes, lane, zoom, t, autoplay: q.get('autoplay') === '1', speed, lang, params };
 }
 
+/** Every URL query key, in its canonical case. */
+export const CONFIG_KEYS = [
+  'scenario', 'mode', 'lanes', 'lane', 'zoom', 't', 'autoplay', 'speed', 'lang',
+  'cores', 'cpuLimit', 'beans', 'load', 'tiered', 'stopAt',
+] as const;
+
+/**
+ * Element attributes → the URL query parseConfig reads. HTML lowercases attribute names
+ * (`cpulimit`, `stopat`), so names match the keys in any case; unknown attributes are dropped.
+ */
+export function queryFromAttributes(attrs: Iterable<{ name: string; value: string }>): URLSearchParams {
+  const byLower = new Map<string, string>(CONFIG_KEYS.map((k) => [k.toLowerCase(), k]));
+  const q = new URLSearchParams();
+  for (const { name, value } of attrs) {
+    const key = byLower.get(name.toLowerCase());
+    if (key) q.set(key, value);
+  }
+  return q;
+}
+
 /** Serializes only non-default fields; no leading '?'. */
 export function toQuery(c: ViewConfig): string {
   const q = new URLSearchParams();

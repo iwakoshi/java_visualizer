@@ -13,6 +13,8 @@ export interface JvContext {
   readonly timeline: Timeline;
   readonly state: SimState;
   readonly lang: Lang;
+  /** Base URL for share snippets; absent → the current page (`location.href`). */
+  readonly shareBase?: string;
   /** Opens the map zoomed into `block` of `lane`. */
   zoomTo(lane: LaneId, block: BlockId | null): void;
 }

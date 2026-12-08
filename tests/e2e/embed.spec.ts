@@ -1,0 +1,104 @@
+import { expect, test, type Frame, type Page } from '@playwright/test';
+
+/** Serves the test-only host page (path relative to the repo root) from the preview origin, so it never ships in dist. */
+async function openHost(page: Page, query: Record<string, string> = {}): Promise<void> {
+  await page.route('**/__host.html*', (route) => route.fulfill({ contentType: 'text/html', path: 'tests/e2e/host.html' }));
+  await page.goto(`/blog/__host.html?${new URLSearchParams(query)}`);
+}
+
+async function embedFrame(page: Page): Promise<Frame> {
+  const handle = await page.locator('#embed').elementHandle();
+  const frame = await handle!.contentFrame();
+  await frame!.getByTestId('app-root').waitFor();
+  return frame!;
+}
+
+const storyMs = async (frame: Frame | Page, scope?: string): Promise<number> => {
+  const loc = scope ? frame.locator(scope).getByTestId('clock-time') : frame.getByTestId('clock-time');
+  return Number(await loc.getAttribute('data-story-ms'));
+};
+
+test('RF4: at 360px the iframe has no horizontal overflow and shows the tabs', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await openHost(page);
+  const frame = await embedFrame(page);
+  await expect(frame.getByRole('tablist')).toBeVisible();
+  const { scrollWidth, clientWidth } = await frame.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+});
+
+test('RF4: autoplay waits until the iframe is scrolled into view', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await openHost(page, { embed: 'autoplay=1&lang=en', gap: '3000' });
+  const frame = await embedFrame(page);
+  await page.waitForTimeout(1000);
+  expect(await storyMs(frame)).toBe(0);
+  // Not merely throttled by the browser: the clock itself is not playing yet.
+  await expect(frame.getByRole('button', { name: 'Run', exact: true })).toBeVisible();
+  await page.locator('#embed').scrollIntoViewIfNeeded();
+  await expect.poll(() => storyMs(frame)).toBeGreaterThan(0);
+});
+
+test('RF4: with reduced motion autoplay stays paused', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openHost(page, { embed: 'autoplay=1&lang=en' });
+  const frame = await embedFrame(page);
+  await page.waitForTimeout(1000);
+  expect(await storyMs(frame)).toBe(0);
+  await expect(frame.getByRole('button', { name: 'Run', exact: true })).toBeVisible();
+});
+
+test('RF5: two web components on one page keep independent clocks', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await openHost(page);
+  const first = page.locator('#wc1');
+  const second = page.locator('#wc2');
+  await expect(first.getByTestId('app-root')).toBeVisible();
+  await expect(second.getByTestId('app-root')).toBeAttached();
+  await first.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect.poll(() => storyMs(page, '#wc1')).toBeGreaterThan(0);
+  await page.waitForTimeout(300);
+  expect(await storyMs(page, '#wc2')).toBe(0);
+});
+
+test('the host receives jvm-visualizer:height and resizes the iframe', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await openHost(page);
+  await embedFrame(page);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { heightMessages: number }).heightMessages)).toBeGreaterThan(0);
+  await expect.poll(async () => (await page.locator('#embed').boundingBox())!.height).toBeGreaterThan(400);
+});
+
+test('RF1: invalid parameters still render without console errors', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/embed.html?zoom=foo&t=-5&lang=fr');
+  await expect(page.getByTestId('app-root')).toBeVisible();
+  expect(await storyMs(page)).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('web component attributes (any case) configure it and changes re-render it', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await openHost(page);
+  const wc = page.locator('#wc1');
+  await expect(wc.getByTestId('main-view')).toHaveAttribute('data-mode', 'compare');
+  await page.evaluate(() => {
+    const el = document.getElementById('wc1')!;
+    el.setAttribute('mode', 'map');
+    el.setAttribute('cpuLimit', '2');
+  });
+  await expect(wc.getByTestId('main-view')).toHaveAttribute('data-mode', 'map');
+  // HTML stored `cpulimit`; the element still read it as cpuLimit. Share links point at the
+  // script's own site (here the preview root), not at the host page.
+  await wc.getByTestId('share-button').click();
+  const link = await wc.getByLabel('Link to this view').inputValue();
+  expect(link).toMatch(/^http:\/\/localhost:\d+\/embed\.html\?/);
+  expect(link).toContain('mode=map');
+  expect(link).toContain('cpuLimit=2');
+  expect(await wc.getByLabel('Embed as a web component').inputValue()).toMatch(/src="http:\/\/localhost:\d+\/wc\/jvm-visualizer\.js"/);
+});

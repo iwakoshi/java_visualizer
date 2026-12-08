@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Host blog (e2e)</title>
+    <style>
+      body { margin: 0 auto; max-width: 760px; padding: 0 12px; font: 16px/1.6 Georgia, serif; }
+      iframe { display: block; width: 100%; border: 0; }
+    </style>
+  </head>
+  <body>
+    <!--
+      A third-party "blog post" embedding the visualizer twice over: an <iframe> and two web components.
+      Test-only: served by Playwright (page.route), never part of dist.
+      Served at /blog/__host.html (a different directory from the visualizer). Query: ?embed=<query for embed.html>&gap=<px of text before the iframe>
+    -->
+    <h1>Why does my Java app start slowly?</h1>
+    <p>Some prose before the visualizer.</p>
+    <div id="gap"></div>
+    <iframe id="embed" title="JVM visualizer"></iframe>
+    <p>Two independent web components:</p>
+    <script type="module" src="/wc/jvm-visualizer.js"></script>
+    <jvm-visualizer id="wc1" lang="en"></jvm-visualizer>
+    <jvm-visualizer id="wc2" lang="en"></jvm-visualizer>
+    <script>
+      var q = new URLSearchParams(location.search);
+      document.getElementById('gap').style.height = (Number(q.get('gap')) || 0) + 'px';
+      var src = '/embed.html' + (q.get('embed') ? '?' + q.get('embed') : '');
+      document.getElementById('embed').src = src;
+      window.heightMessages = 0;
+      addEventListener('message', function (e) {
+        if (!e.data || e.data.type !== 'jvm-visualizer:height') return;
+        var h = e.data.height;
+        if (typeof h !== 'number' || !isFinite(h) || h <= 0) return;
+        window.heightMessages++;
+        var f = document.querySelectorAll('iframe');
+        for (var i = 0; i < f.length; i++) if (f[i].contentWindow === e.source) f[i].style.height = h + 'px';
+      });
+    </script>
+  </body>
+</html>
