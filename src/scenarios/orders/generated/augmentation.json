@@ -1,0 +1,402 @@
+[
+  {
+    "name": "com.example.orders.OrderService_Bean",
+    "kind": "di",
+    "code": "public class com.example.orders.OrderService_Bean implements io.quarkus.arc.InjectableBean,java.util.function.Supplier {\n  public com.example.orders.OrderService_Bean(java.util.function.Supplier);\n    Code:\n         0: aload_0\n         1: invokespecial Method java/lang/Object.\"<init>\":()V\n         4: invokestatic Method java/lang/Thread.currentThread:()Ljava/lang/Thread;\n         7: invokevirtual Method java/lang/Thread.getContextClassLoader:()Ljava/lang/ClassLoader;\n        10: astore_2\n        11: aconst_null\n        12: astore_3\n        13: ldc String com.example.orders.OrderService\n        15: iconst_0\n        16: aload_2\n        17: invokestatic Method java/lang/Class.forName:(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;\n        20: astore_3\n        21: aconst_null\n        22: astore 4\n        24: ldc class java/lang/Object\n        26: astore 4\n        28: aload_0\n        29: aload_3\n        30: aload 4\n        32: invokestatic InterfaceMethod java/util/Set.of:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/Set;\n        35: putfield Field types:Ljava/util/Set;\n        38: aload_0\n        39: aload_1\n        40: putfield Field injectProviderSupplier1:Ljava/util/function/Supplier;\n         …\n\n  public com.example.orders.OrderService create(jakarta.enterprise.context.spi.CreationalContext);\n    Code:\n         0: new class com/example/orders/OrderService\n         3: dup\n         4: invokespecial Method com/example/orders/OrderService.\"<init>\":()V\n         7: astore_2\n         8: aload_0\n         9: getfield Field injectProviderSupplier1:Ljava/util/function/Supplier;\n        12: invokeinterface InterfaceMethod java/util/function/Supplier.get:()Ljava/lang/Object;\n        17: astore_3\n        18: aload_3\n        19: checkcast class io/quarkus/arc/InjectableReferenceProvider\n        22: aload_3\n        23: checkcast class io/quarkus/arc/InjectableReferenceProvider\n        26: aload_1\n        27: invokestatic Method io/quarkus/arc/impl/CreationalContextImpl.child:(Lio/quarkus/arc/InjectableReferenceProvider;Ljakarta/enterprise/context/spi/CreationalContext;)Lio/quarkus/arc/impl/CreationalContextImpl;\n        30: invokeinterface InterfaceMethod io/quarkus/arc/InjectableReferenceProvider.get:(Ljakarta/enterprise/context/spi/CreationalContext;)Ljava/lang/Object;\n        35: astore 4\n        37: aload_2\n        38: aload 4\n        40: checkcast class com/example/orders/PriceCalculator\n        43: putfield Field com/example/orders/OrderService.calculator:Lcom/example/orders/PriceCalculator;\n        46: goto 61\n        49: astore_3\n        50: new class java/lang/RuntimeException\n        53: dup\n         …\n  public java.lang.Object create(jakarta.enterprise.context.spi.CreationalContext);\n    Code:\n         0: aload_0\n         1: aload_1\n         2: invokevirtual Method create:(Ljakarta/enterprise/context/spi/CreationalContext;)Lcom/example/orders/OrderService;\n         5: areturn\n\n  public java.lang.Object get();\n    Code:\n         0: aload_0\n         1: areturn\n\n  public com.example.orders.OrderService get(jakarta.enterprise.context.spi.CreationalContext);\n    Code:\n         0: aload_0\n         1: invokevirtual Method proxy:()Lcom/example/orders/OrderService_ClientProxy;\n         4: areturn\n\n  public java.lang.Object get(jakarta.enterprise.context.spi.CreationalContext);\n    Code:\n         0: aload_0\n         1: aload_1\n         2: invokevirtual Method get:(Ljakarta/enterprise/context/spi/CreationalContext;)Lcom/example/orders/OrderService;\n         5: areturn\n\n  public java.lang.String getIdentifier();\n    Code:\n         0: ldc String vDmoTTnKzfAwrXnZxaz48cALjzs\n         2: areturn\n\n  public java.util.Set getTypes();\n    Code:\n         0: aload_0\n         1: getfield Field types:Ljava/util/Set;\n         4: areturn\n\n  public java.lang.Class getScope();\n    Code:\n         0: ldc class jakarta/enterprise/context/ApplicationScoped\n         2: areturn\n\n  public java.lang.Class getBeanClass();\n    Code:\n         0: ldc class com/example/orders/OrderService\n         2: areturn\n\n  public boolean isSuppressed();\n    Code:\n         0: iconst_0\n         1: ireturn\n}\n"
+  },
+  {
+    "name": "com.example.orders.OrderService_ClientProxy",
+    "kind": "proxy",
+    "code": "public class com.example.orders.OrderService_ClientProxy extends com.example.orders.OrderService implements io.quarkus.arc.ClientProxy {\n  public com.example.orders.OrderService_ClientProxy(java.lang.String);\n    Code:\n         0: aload_0\n         1: invokespecial Method com/example/orders/OrderService.\"<init>\":()V\n         4: invokestatic Method io/quarkus/arc/Arc.requireContainer:()Lio/quarkus/arc/ArcContainer;\n         7: astore_2\n         8: aload_2\n         9: aload_1\n        10: invokeinterface InterfaceMethod io/quarkus/arc/ArcContainer.bean:(Ljava/lang/String;)Lio/quarkus/arc/InjectableBean;\n        15: astore_3\n        16: aload_0\n        17: aload_3\n        18: putfield Field bean:Lio/quarkus/arc/InjectableBean;\n        21: aload_0\n        22: aload_2\n        23: aload_3\n        24: invokeinterface InterfaceMethod io/quarkus/arc/InjectableBean.getScope:()Ljava/lang/Class;\n        29: invokeinterface InterfaceMethod io/quarkus/arc/ArcContainer.getContexts:(Ljava/lang/Class;)Ljava/util/List;\n        34: iconst_0\n        35: invokeinterface InterfaceMethod java/util/List.get:(I)Ljava/lang/Object;\n        40: checkcast class io/quarkus/arc/InjectableContext\n        43: putfield Field context:Lio/quarkus/arc/InjectableContext;\n        46: return\n\n  public java.lang.Object arc_contextualInstance();\n    Code:\n         0: aload_0\n         1: invokevirtual Method arc$delegate:()Lcom/example/orders/OrderService;\n         4: areturn\n\n  public io.quarkus.arc.InjectableBean arc_bean();\n    Code:\n         0: aload_0\n         1: getfield Field bean:Lio/quarkus/arc/InjectableBean;\n         4: areturn\n\n  public long process(com.example.orders.Order);\n    Code:\n         0: aload_0\n         1: getfield Field bean:Lio/quarkus/arc/InjectableBean;\n         4: ifnonnull 13\n         7: aload_0\n         8: aload_1\n         9: invokespecial Method com/example/orders/OrderService.process:(Lcom/example/orders/Order;)J\n        12: lreturn\n        13: aload_0\n        14: invokevirtual Method arc$delegate:()Lcom/example/orders/OrderService;\n        17: aload_1\n        18: invokevirtual Method com/example/orders/OrderService.process:(Lcom/example/orders/Order;)J\n        21: lreturn\n}\n"
+  },
+  {
+    "name": "com.example.orders.OrderService_Observer_Synthetic_DxCyqiH_sSKWc98LwxrUDNznF6E",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "com.example.orders.PriceCalculator_Bean",
+    "kind": "di",
+    "code": ""
+  },
+  {
+    "name": "com.example.orders.PriceCalculator_ClientProxy",
+    "kind": "proxy",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.arc.generator.Default_jakarta_enterprise_context_ApplicationScoped_ContextInstances",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.arc.generator.Default_jakarta_enterprise_context_RequestScoped_ContextInstances",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.arc.generator.Object_nGQSPoU0mrMYWLu586fbJU5BNwI_Synthetic_Bean",
+    "kind": "di",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.arc.impl.DefaultAsyncObserverExceptionHandler_Bean",
+    "kind": "di",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.arc.log.LoggerName_ArcAnnotationLiteral",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.arc.runtime.ConfigStaticInitValues_Bean",
+    "kind": "di",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.arc.runtime.ConfigStaticInitValues_Observer_onStart_fdhd3Q2CPu5KfpwUMYn5Ol6axJU",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.arc.setup.Default_ComponentsProvider",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.arc.setup.Default_ComponentsProvider$0",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.arc.setup.Default_ComponentsProvider$1",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.arc.setup.Default_ComponentsProvider$2",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.arc.setup.Default_ComponentsProvider_addBeans0",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.arc.setup.Default_ComponentsProvider_addObservers0",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.arc.setup.Default_ComponentsProvider_addRemovedBeans0",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runner.ApplicationImpl",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runner.GeneratedMain",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runner.recorded.ArcProcessor$initializeContainer643029769",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runner.recorded.ArcProcessor$notifyBeanContainerListeners1304312071",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runner.recorded.ArcProcessor$setupExecutor1831044820",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runner.recorded.BannerProcessor$recordBanner921118789",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runner.recorded.BlockingOperationControlBuildStep$blockingOP558072755",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runner.recorded.ConfigBuildStep$validateRuntimeConfigProperty1282080724",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runner.recorded.ConfigBuildStep$validateStaticInitConfigProperty682828288",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runner.recorded.ConfigGenerationBuildStep$checkForBuildTimeConfigChange1532146938",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runner.recorded.ConfigGenerationBuildStep$releaseConfigOnShutdown561040398",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runner.recorded.ConfigGenerationBuildStep$reportDeprecatedMappingProperties145829896",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runner.recorded.ConfigGenerationBuildStep$unknownConfigFiles604069353",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runner.recorded.InitializationTaskProcessor$startApplicationInitializer180820092",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runner.recorded.LifecycleEventsBuildStep$startupEvent1144526294",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runner.recorded.LoggingResourceProcessor$setupLoggingRuntimeInit449118732",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runner.recorded.LoggingResourceProcessor$setupLoggingStaticInit784670591",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runner.recorded.NativeImageConfigBuildStep$build725611212",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runner.recorded.ShutdownListenerBuildStep$setupShutdown1533204416",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runner.recorded.SyntheticBeansProcessor$initRuntime975230615",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runner.recorded.SyntheticBeansProcessor$initStatic1190120725",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runner.recorded.ThreadPoolSetup$createExecutor2117483448",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runner.recorded.ValueRegistryProcessor$valueRegistry295811999",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.ApplicationConfig$$CMImpl",
+    "kind": "config",
+    "code": "public class io.quarkus.runtime.ApplicationConfig$$CMImpl implements io.quarkus.runtime.ApplicationConfig {\n  public io.quarkus.runtime.ApplicationConfig$$CMImpl();\n    Code:\n         0: aload_0\n         1: invokespecial Method java/lang/Object.\"<init>\":()V\n         4: return\n\n  public io.quarkus.runtime.ApplicationConfig$$CMImpl(io.smallrye.config.ConfigMappingContext);\n    Code:\n         0: aload_0\n         1: invokespecial Method java/lang/Object.\"<init>\":()V\n         4: aload_1\n         5: getstatic Field io/smallrye/config/ConfigMapping$NamingStrategy.KEBAB_CASE:Lio/smallrye/config/ConfigMapping$NamingStrategy;\n         8: invokevirtual Method io/smallrye/config/ConfigMappingContext.applyNamingStrategy:(Lio/smallrye/config/ConfigMapping$NamingStrategy;)V\n        11: aload_1\n        12: getstatic Field io/smallrye/config/ConfigMapping$BeanStyleGetters.DISABLED:Lio/smallrye/config/ConfigMapping$BeanStyleGetters;\n        15: invokevirtual Method io/smallrye/config/ConfigMappingContext.applyBeanStyleGetters:(Lio/smallrye/config/ConfigMapping$BeanStyleGetters;)V\n        18: aload_0\n        19: aload_1\n        20: iconst_1\n        21: ldc String name\n        23: invokestatic Method io/smallrye/config/ConfigMappingContext$ObjectCreator.optionalStringValue:(Lio/smallrye/config/ConfigMappingContext;ZLjava/lang/String;)Ljava/util/Optional;\n        26: checkcast class java/util/Optional\n        29: putfield Field name:Ljava/util/Optional;\n        32: goto 43\n        35: aload_1\n        36: swap\n        37: invokevirtual Method io/smallrye/config/ConfigMappingContext.problem:(Ljava/lang/RuntimeException;)V\n        40: goto 43\n        43: aload_0\n        44: aload_1\n        45: iconst_1\n        46: ldc String uiHeader\n         …\n  public java.util.Optional name();\n    Code:\n         0: aload_0\n         1: getfield Field name:Ljava/util/Optional;\n         4: areturn\n\n  public java.util.Optional uiHeader();\n    Code:\n         0: aload_0\n         1: getfield Field uiHeader:Ljava/util/Optional;\n         4: areturn\n\n  public java.util.Optional version();\n    Code:\n         0: aload_0\n         1: getfield Field version:Ljava/util/Optional;\n         4: areturn\n\n  public static java.util.Map<java.lang.String, java.lang.String> getProperties();\n    Code:\n         0: getstatic Field PROPERTIES:Ljava/util/Map;\n         3: areturn\n\n  public static java.util.Set<java.lang.String> getSecrets();\n    Code:\n         0: getstatic Field SECRETS:Ljava/util/Set;\n         3: areturn\n}\n"
+  },
+  {
+    "name": "io.quarkus.runtime.BannerRuntimeConfig$$CMImpl",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.BuildAnalyticsConfig$$CMImpl",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.BuilderConfig$$CMImpl",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.BuilderConfig$Metrics$$CMImpl",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.CommandLineRuntimeConfig$$CMImpl",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.ConfigConfig$$CMImpl",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.DebugRuntimeConfig$$CMImpl",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.LaunchConfig$$CMImpl",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.LiveReloadConfig$$CMImpl",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.LocalesBuildTimeConfig$$CMImpl",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.ThreadPoolConfig$$CMImpl",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.annotations.CommandLineArguments_ArcAnnotationLiteral",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.console.ConsoleRuntimeConfig$$CMImpl",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.generated.BuildTimeRunTimeFixedConfigSourceBuilder",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.generated.Config",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.generated.RunTimeConfig",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.generated.RunTimeConfigCustomizer",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.generated.SharedConfig",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.generated.StaticInitConfig",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.generated.StaticInitConfigCustomizer",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.init.InitRuntimeConfig$$CMImpl",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.logging.LogBuildTimeConfig$$CMImpl",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.logging.LogBuildTimeConfig$CategoryBuildTimeConfig$$CMImpl",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.logging.LogRuntimeConfig$$CMImpl",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.logging.LogRuntimeConfig$AsyncConfig$$CMImpl",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.logging.LogRuntimeConfig$CategoryConfig$$CMImpl",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.logging.LogRuntimeConfig$CleanupFilterConfig$$CMImpl",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.logging.LogRuntimeConfig$ConsoleConfig$$CMImpl",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.logging.LogRuntimeConfig$FileConfig$$CMImpl",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.logging.LogRuntimeConfig$FileConfig$RotationConfig$$CMImpl",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.logging.LogRuntimeConfig$SocketConfig$$CMImpl",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.logging.LogRuntimeConfig$SyslogConfig$$CMImpl",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.runtime.shutdown.ShutdownConfig$$CMImpl",
+    "kind": "config",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.value.registry.ValueRegistry_Observer_Synthetic_i8SkhdhAV_w_PxAJmk32fKwyL0I",
+    "kind": "other",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.value.registry.ValueRegistry_Vjm2hphPTUShgv9MdpQ7IxocVcI_Synthetic_Bean",
+    "kind": "di",
+    "code": ""
+  },
+  {
+    "name": "io.quarkus.value.registry.ValueRegistry_Vjm2hphPTUShgv9MdpQ7IxocVcI_Synthetic_ClientProxy",
+    "kind": "proxy",
+    "code": ""
+  },
+  {
+    "name": "org.eclipse.microprofile.config.inject.ConfigProperty_ArcAnnotationLiteral",
+    "kind": "config",
+    "code": ""
+  }
+]

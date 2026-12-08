@@ -1,0 +1,22 @@
+[
+  {
+    "path": "com/example/orders/Order.java",
+    "code": "package com.example.orders;\n\nimport java.util.ArrayList;\nimport java.util.List;\n\npublic class Order {\n\n    private final List<Item> items = new ArrayList<>();\n\n    public Order add(Item item) {\n        items.add(item);\n        return this;\n    }\n\n    public List<Item> items() {\n        return items;\n    }\n}\n"
+  },
+  {
+    "path": "com/example/orders/Item.java",
+    "code": "package com.example.orders;\n\nimport com.example.accessors.GenerateAccessors;\n\n@GenerateAccessors\npublic class Item {\n\n    String name;\n    long unitPriceCents;\n    int quantity;\n\n    public Item(String name, long unitPriceCents, int quantity) {\n        this.name = name;\n        this.unitPriceCents = unitPriceCents;\n        this.quantity = quantity;\n    }\n\n    public long price() {\n        return unitPriceCents * quantity;\n    }\n}\n"
+  },
+  {
+    "path": "com/example/orders/DiscountedItem.java",
+    "code": "package com.example.orders;\n\npublic class DiscountedItem extends Item {\n\n    int discountPercent;\n\n    public DiscountedItem(String name, long unitPriceCents, int quantity, int discountPercent) {\n        super(name, unitPriceCents, quantity);\n        this.discountPercent = discountPercent;\n    }\n\n    @Override\n    public long price() {\n        long full = super.price();\n        return full - full * discountPercent / 100;\n    }\n}\n"
+  },
+  {
+    "path": "com/example/orders/OrderService.java",
+    "code": "package com.example.orders;\n\nimport io.quarkus.runtime.Startup;\nimport jakarta.enterprise.context.ApplicationScoped;\nimport jakarta.inject.Inject;\n\n@Startup\n@ApplicationScoped\npublic class OrderService {\n\n    @Inject\n    PriceCalculator calculator;\n\n    public long process(Order order) {\n        return calculator.total(order);\n    }\n}\n"
+  },
+  {
+    "path": "com/example/orders/PriceCalculator.java",
+    "code": "package com.example.orders;\n\nimport jakarta.enterprise.context.ApplicationScoped;\n\n@ApplicationScoped\npublic class PriceCalculator {\n\n    public long total(Order order) {\n        long sum = 0;\n        for (Item item : order.items()) {\n            sum += item.price();\n        }\n        return sum;\n    }\n}\n"
+  }
+]

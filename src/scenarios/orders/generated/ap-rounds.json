@@ -1,0 +1,28 @@
+[
+  {
+    "round": 1,
+    "annotations": [
+      "java.lang.Override",
+      "com.example.accessors.GenerateAccessors",
+      "io.quarkus.runtime.Startup",
+      "jakarta.enterprise.context.ApplicationScoped",
+      "jakarta.inject.Inject"
+    ],
+    "generated": [
+      {
+        "path": "com/example/orders/ItemAccessors.java",
+        "code": "// Gerado por AccessorsProcessor a partir de @GenerateAccessors. Não edite.\npackage com.example.orders;\n\npublic final class ItemAccessors {\n\n    private ItemAccessors() {\n    }\n\n    public static java.lang.String getName(Item target) {\n        return target.name;\n    }\n\n    public static void setName(Item target, java.lang.String value) {\n        target.name = value;\n    }\n\n    public static long getUnitPriceCents(Item target) {\n        return target.unitPriceCents;\n    }\n\n    public static void setUnitPriceCents(Item target, long value) {\n        target.unitPriceCents = value;\n    }\n\n    public static int getQuantity(Item target) {\n        return target.quantity;\n    }\n\n    public static void setQuantity(Item target, int value) {\n        target.quantity = value;\n    }\n}\n"
+      }
+    ]
+  },
+  {
+    "round": 2,
+    "annotations": [],
+    "generated": []
+  },
+  {
+    "round": 3,
+    "annotations": [],
+    "generated": []
+  }
+]

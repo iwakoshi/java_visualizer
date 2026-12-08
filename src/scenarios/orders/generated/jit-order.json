@@ -1,0 +1,176 @@
+[
+  {
+    "method": "Item.price",
+    "tier": 3,
+    "atMs": 66,
+    "event": "compiled"
+  },
+  {
+    "method": "Item.<init>",
+    "tier": 3,
+    "atMs": 66,
+    "event": "compiled"
+  },
+  {
+    "method": "PriceCalculator.total",
+    "tier": 3,
+    "atMs": 66,
+    "event": "compiled"
+  },
+  {
+    "method": "Item.price",
+    "tier": 4,
+    "atMs": 66,
+    "event": "compiled"
+  },
+  {
+    "method": "Order.add",
+    "tier": 3,
+    "atMs": 66,
+    "event": "compiled"
+  },
+  {
+    "method": "Order.items",
+    "tier": 1,
+    "atMs": 66,
+    "event": "compiled"
+  },
+  {
+    "method": "Item.price",
+    "tier": 3,
+    "atMs": 66,
+    "event": "made-not-entrant"
+  },
+  {
+    "method": "Order.<init>",
+    "tier": 3,
+    "atMs": 67,
+    "event": "compiled"
+  },
+  {
+    "method": "OrderService.process",
+    "tier": 3,
+    "atMs": 68,
+    "event": "compiled"
+  },
+  {
+    "method": "Item.<init>",
+    "tier": 4,
+    "atMs": 70,
+    "event": "compiled"
+  },
+  {
+    "method": "Order.add",
+    "tier": 4,
+    "atMs": 70,
+    "event": "compiled"
+  },
+  {
+    "method": "Item.<init>",
+    "tier": 3,
+    "atMs": 70,
+    "event": "made-not-entrant"
+  },
+  {
+    "method": "PriceCalculator.total",
+    "tier": 4,
+    "atMs": 70,
+    "event": "compiled"
+  },
+  {
+    "method": "Order.add",
+    "tier": 3,
+    "atMs": 72,
+    "event": "made-not-entrant"
+  },
+  {
+    "method": "Order.<init>",
+    "tier": 4,
+    "atMs": 73,
+    "event": "compiled"
+  },
+  {
+    "method": "Order.<init>",
+    "tier": 3,
+    "atMs": 74,
+    "event": "made-not-entrant"
+  },
+  {
+    "method": "OrderService.process",
+    "tier": 4,
+    "atMs": 74,
+    "event": "compiled"
+  },
+  {
+    "method": "PriceCalculator.total",
+    "tier": 3,
+    "atMs": 76,
+    "event": "made-not-entrant"
+  },
+  {
+    "method": "OrderService.process",
+    "tier": 3,
+    "atMs": 79,
+    "event": "made-not-entrant"
+  },
+  {
+    "method": "PriceCalculator.total",
+    "tier": 4,
+    "atMs": 5065,
+    "event": "made-not-entrant"
+  },
+  {
+    "method": "OrderService.process",
+    "tier": 4,
+    "atMs": 5065,
+    "event": "made-not-entrant"
+  },
+  {
+    "method": "DiscountedItem.price",
+    "tier": 3,
+    "atMs": 5066,
+    "event": "compiled"
+  },
+  {
+    "method": "DiscountedItem.<init>",
+    "tier": 3,
+    "atMs": 5066,
+    "event": "compiled"
+  },
+  {
+    "method": "OrderService.process",
+    "tier": 4,
+    "atMs": 5068,
+    "event": "compiled"
+  },
+  {
+    "method": "PriceCalculator.total",
+    "tier": 4,
+    "atMs": 5075,
+    "event": "compiled"
+  },
+  {
+    "method": "DiscountedItem.<init>",
+    "tier": 4,
+    "atMs": 5099,
+    "event": "compiled"
+  },
+  {
+    "method": "DiscountedItem.<init>",
+    "tier": 3,
+    "atMs": 5099,
+    "event": "made-not-entrant"
+  },
+  {
+    "method": "DiscountedItem.price",
+    "tier": 4,
+    "atMs": 5099,
+    "event": "compiled"
+  },
+  {
+    "method": "DiscountedItem.price",
+    "tier": 3,
+    "atMs": 5099,
+    "event": "made-not-entrant"
+  }
+]
