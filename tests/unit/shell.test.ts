@@ -63,17 +63,19 @@ describe('UI shell', () => {
   });
 
   it('switching to EN translates the traditional lane title', async () => {
-    const { getByRole, getByText, queryByText } = mk();
-    expect(getByText('Framework tradicional (reflection em runtime)')).toBeTruthy();
+    // The lane name appears in several places (settings, compare rows, lane toggles).
+    const { getByRole, getAllByText, queryAllByText } = mk();
+    expect(getAllByText('Framework tradicional (reflection em runtime)').length).toBeGreaterThan(0);
     await fireEvent.click(getByRole('button', { name: 'EN' }));
-    expect(getByText('Traditional framework (runtime reflection)')).toBeTruthy();
-    expect(queryByText('Framework tradicional (reflection em runtime)')).toBeNull();
+    expect(getAllByText('Traditional framework (runtime reflection)').length).toBeGreaterThan(0);
+    expect(queryAllByText('Framework tradicional (reflection em runtime)')).toHaveLength(0);
     expect(document.documentElement.lang).toBe('en');
   });
 
   it('shows the disclaimer and model version', () => {
-    const { getByText } = mk();
-    expect(getByText(/valores ilustrativos, não benchmark/)).toBeTruthy();
+    // Footer and compare legend both carry the disclaimer.
+    const { getByText, getAllByText } = mk();
+    expect(getAllByText(/valores ilustrativos, não benchmark/).length).toBeGreaterThan(0);
     expect(getByText(/modelo: JDK 25/)).toBeTruthy();
   });
 

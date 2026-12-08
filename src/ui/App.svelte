@@ -9,6 +9,7 @@
   import { createClock } from '../player/clock.svelte';
   import { DEFAULT_SCENARIO_ID, SCENARIOS } from '../scenarios';
   import { setJv } from './context';
+  import CompareView from './compare/CompareView.svelte';
   import Icon from './Icon.svelte';
   import ResponsiveShell from './ResponsiveShell.svelte';
   import Toolbar, { type PanelId } from './Toolbar.svelte';
@@ -47,7 +48,7 @@
 
   const simState = $derived(stateAt(timeline, scenario, clock.storyMs));
 
-  setJv({
+  const jv = setJv({
     clock,
     config,
     get scenario() { return scenario; },
@@ -98,11 +99,7 @@
             <span>{t('map.zoom', lang)}: {config.zoom ? t(`block.${config.zoom}` as const, lang) : t('map.overview', lang)}</span>
           </div>
         {:else}
-          <!-- Task 12 replaces this placeholder with CompareView. -->
-          <div class="placeholder" data-testid="compare-placeholder">
-            <Icon name="compare" size={20} />
-            <strong>{t('compare.title', lang)}</strong>
-          </div>
+          <CompareView onZoom={({ lane, block }) => jv.zoomTo(lane, block)} />
         {/if}
       </div>
     {/snippet}
