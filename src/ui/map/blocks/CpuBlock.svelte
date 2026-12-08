@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { LaneId } from '../../../engine/types';
-  import { activeProcessorCount } from '../../../flags/rules';
+  import { activeProcessorCount, computeFlags } from '../../../flags/rules';
   import { t } from '../../../i18n/i18n';
   import { getJv } from '../../context';
-  import { THREAD_COLORS, shortThread } from '../threads';
+  import { THREAD_COLORS, busyCompilerThreads, shortThread, splitWaiting } from '../threads';
 
   let { lane, zoomed = false }: { lane: LaneId; zoomed?: boolean } = $props();
 
@@ -15,8 +15,18 @@
   const st = $derived(jv.state.lanes[lane]);
   const apc = $derived(activeProcessorCount(jv.timeline.params));
   const cores = $derived(Array.from({ length: apc }, (_, i) => ({ i, thread: st.threads.find((th) => th.core === i) ?? null })));
-  const waiting = $derived(st.threads.filter((th) => th.core === null));
+  const laneTl = $derived(jv.timeline.lanes.find((l) => l.lane === lane));
+  const busy = $derived(busyCompilerThreads(laneTl, jv.state.phase, jv.state.simMs));
+  /** Runnable threads without a core; compiler threads idle on an empty queue are not waiting for one. */
+  const split = $derived(splitWaiting(st.threads, busy));
+  const waiting = $derived(split.waiting);
   const compact = $derived(apc > LABELLED_MAX);
+  const params = $derived(jv.timeline.params);
+  const flags = $derived(computeFlags(params));
+  const apcFlag = $derived(flags.find((f) => f.flag === 'ActiveProcessorCount')?.value ?? '');
+  const ciFlag = $derived(flags.find((f) => f.flag === 'CICompilerCount')?.value ?? '');
+  const fmtCpu = (n: number) => n.toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US');
+  const LEGEND = [['app', 'zoom.cpu.app'], ['jit-c1', 'zoom.cpu.c1'], ['jit-c2', 'zoom.cpu.c2']] as const;
 </script>
 
 {#snippet mini()}
@@ -44,8 +54,39 @@
 {/snippet}
 
 {#if zoomed}
-  <!-- Task 14: detailed zoom content replaces this scaled-up miniature. -->
-  <div class="zoomed">{@render mini()}</div>
+  <div class="zoom">
+    <p class="apc">
+      {t('zoom.cpu.machine', lang)}: <b>{params.cores}</b> {t('zoom.cpu.cores', lang)}
+      × {params.containerCpuLimit === null ? t('zoom.cpu.noContainer', lang) : `${t('zoom.cpu.container', lang)}: ${fmtCpu(params.containerCpuLimit)}`}
+      → <code>-XX:ActiveProcessorCount={apcFlag}</code> · <code>-XX:CICompilerCount={ciFlag}</code>
+    </p>
+    <div class="legend">
+      {#each LEGEND as [kind, key] (kind)}<span><i style:background={THREAD_COLORS[kind]}></i>{t(key, lang)}</span>{/each}
+    </div>
+    <ol class="lanes" class:compact>
+      {#each cores as c (c.i)}
+        <li class="lane" data-testid="core-lane">
+          <span class="cn">{t('map.core', lang)} {c.i}</span>
+          {#if c.thread}
+            <span class="run" style:background={THREAD_COLORS[c.thread.kind]}>{c.thread.name}</span>
+          {:else}
+            <span class="run idle">{t('map.idle', lang)}</span>
+          {/if}
+        </li>
+      {/each}
+    </ol>
+    <div class="queue" data-testid="cpu-waiting">
+      <span class="qh">{t('zoom.cpu.queue', lang)}: <b>{waiting.length}</b></span>
+      <div class="chips">
+        {#each waiting as th (th.name)}<span class="chip" style:border-color={THREAD_COLORS[th.kind]}>{th.name}</span>{/each}
+        {#if !waiting.length}<span class="none">{st.threads.length ? t('zoom.cpu.queueEmpty', lang) : t('zoom.cpu.notRunning', lang)}</span>{/if}
+      </div>
+    </div>
+    {#if split.idleJit.length}
+      <p class="idle">{t('zoom.cpu.idleJit', lang)}: {split.idleJit.map((th) => th.name).join(', ')}</p>
+    {/if}
+    <p class="note">{t('zoom.cpu.note', lang)}</p>
+  </div>
 {:else}
   {@render mini()}
 {/if}
@@ -64,7 +105,25 @@
   .foot b { color: #e5e7eb; }
   .chip { display: inline-block; margin-left: 2px; padding: 0 4px; border-left: 3px solid; border-radius: 3px; background: #111827; color: #e5e7eb; }
   .more { margin-left: 2px; }
-  .zoomed { font-size: 1.3em; }
-  .zoomed .cn, .zoomed .th, .zoomed .foot { font-size: 12px; }
-  .zoomed .cores:not(.compact) { grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); }
+  .zoom { display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: #e5e7eb; }
+  .apc { margin: 0; color: #9ca3af; }
+  .apc b { color: #e5e7eb; }
+  .apc code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: #c4b5fd; }
+  .legend { display: flex; gap: 12px; color: #9ca3af; font-size: 12px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .lanes { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+  .lanes.compact { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .lane { display: flex; align-items: center; gap: 8px; background: #111827; border: 1px solid #374151; border-radius: 6px; padding: 3px 6px; min-width: 0; }
+  .lane .cn { flex: none; width: 7ch; font-size: 12px; }
+  .run { flex: 1; min-width: 0; border-radius: 4px; padding: 1px 8px; color: #0b1120; font-weight: 600; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background-color .2s; }
+  .run.idle { background: repeating-linear-gradient(90deg, #1f2937 0 6px, #111827 6px 12px); color: #6b7280; font-weight: 400; }
+  .queue { background: #111827; border: 1px dashed #4b5563; border-radius: 6px; padding: 5px 8px; }
+  .qh { color: #9ca3af; font-size: 12px; }
+  .qh b { color: #e5e7eb; }
+  .queue .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+  .queue .chip { margin: 0; font-size: 12px; }
+  .none { color: #6b7280; font-size: 12px; }
+  .idle { margin: 0; color: #9ca3af; font-size: 12px; }
+  .note { margin: 0; color: #6b7280; font-size: 11.5px; line-height: 1.4; max-width: 80ch; }
+  @media (prefers-reduced-motion: reduce) { .th, .run { transition: none; } }
 </style>

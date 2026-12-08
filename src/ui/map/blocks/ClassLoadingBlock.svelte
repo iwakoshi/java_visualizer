@@ -2,6 +2,7 @@
   import type { LaneId, Scenario } from '../../../engine/types';
   import { t } from '../../../i18n/i18n';
   import { getJv } from '../../context';
+  import { stepStatus } from '../progress';
 
   let { lane, zoomed = false }: { lane: LaneId; zoomed?: boolean } = $props();
 
@@ -24,6 +25,31 @@
     const k = st.activeSegment?.kind;
     return k === 'cl.scan' || k === 'reflection' ? k : null;
   });
+
+  // ---- zoom: timeline-static data, derived once per timeline ----
+  const PHASES = ['load', 'verify', 'link', 'init'] as const;
+  const laneTl = $derived(jv.timeline.lanes.find((l) => l.lane === lane) ?? null);
+  /** Run ms of each cl.load, in load order. */
+  const loadTimes = $derived(laneTl?.events.filter((e) => e.kind === 'cl.load').map((e) => e.t) ?? []);
+  const loaderOf = $derived(new Map(jv.scenario.classes.map((c) => [c.name, c.loader])));
+  /** Startup work of a traditional framework, whose cost grows with the number of beans. */
+  const runtimeSegs = $derived(laneTl?.segments.filter((x) => x.phase === 'run' && x.block === 'classloading'
+    && (x.kind === 'cl.scan' || x.kind === 'reflection' || x.kind === 'di.wire')) ?? []);
+  const runtimeTotal = $derived(runtimeSegs.reduce((a, x) => a + (x.end - x.start), 0));
+  const fmt = (n: number) => Math.round(n).toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US');
+  const short = (name: string) => name.split('.').at(-1) ?? name;
+
+  // ---- zoom: clock-dependent bits ----
+  /** Phase the latest loaded class is in: it walks load → verify → link → init until the next class loads. */
+  const phaseIdx = $derived.by(() => {
+    const i = st.loadedClasses.length - 1;
+    if (i < 0 || jv.state.phase !== 'run') return -1;
+    const from = loadTimes[i];
+    const to = loadTimes[i + 1] ?? from + (from - (loadTimes[i - 1] ?? 0));
+    const p = to > from ? (jv.state.simMs - from) / (to - from) : 1;
+    return Math.min(PHASES.length - 1, Math.max(0, Math.floor(p * PHASES.length)));
+  });
+  const runtime = $derived(runtimeSegs.map((seg) => ({ seg, ...stepStatus(seg, jv.state.phase, jv.state.simMs) })));
 </script>
 
 {#snippet mini()}
@@ -46,8 +72,61 @@
 {/snippet}
 
 {#if zoomed}
-  <!-- Task 14: detailed zoom content replaces this scaled-up miniature. -->
-  <div class="zoomed">{@render mini()}</div>
+  <div class="zoom">
+    <section class="box">
+      <h4>{t('zoom.cl.tree', lang)}</h4>
+      <ol class="tree">
+        {#each counts as c, depth (c.loader)}
+          <li style:margin-left="{depth * 16}px" class:busy={c.loaded > 0 && c.loaded < c.total} class:done={c.total > 0 && c.loaded === c.total}>
+            <div class="lh"><span>{depth > 0 ? '└ ' : ''}{t(`map.loader.${c.loader}`, lang)}</span><span class="n">{c.loaded}/{c.total}</span></div>
+            <div class="names">
+              {#each st.loadedClasses.filter((n) => loaderOf.get(n) === c.loader) as n (n)}<code title={n}>{short(n)}</code>{/each}
+            </div>
+          </li>
+        {/each}
+      </ol>
+      <p class="note">{t('zoom.cl.delegation', lang)}</p>
+    </section>
+
+    <section class="box">
+      <h4>{t('zoom.cl.order', lang)}</h4>
+      {#if st.loadedClasses.length}
+        <ol class="order">
+          {#each st.loadedClasses as n, i (n)}
+            {@const last = i === st.loadedClasses.length - 1}
+            <li class:last>
+              <span class="idx">{i + 1}</span><code title={n}>{n}</code>
+              <span class="phases">
+                {#each PHASES as ph, k (ph)}
+                  <span class="ph" class:on={!last || k <= phaseIdx} class:now={last && k === phaseIdx}>{t(`zoom.cl.phase.${ph}`, lang)}</span>
+                {/each}
+              </span>
+            </li>
+          {/each}
+        </ol>
+      {:else}
+        <p class="none">{t('zoom.cl.none', lang)}</p>
+      {/if}
+      <p class="note">{t('zoom.cl.phasesNote', lang)}</p>
+    </section>
+
+    {#if runtimeSegs.length}
+      <section class="box cost" data-testid="cl-runtime-cost">
+        <h4>{t('zoom.cl.runtimeCost', lang)} · {jv.timeline.params.beans} beans · {fmt(runtimeTotal)} ms</h4>
+        {#each runtime as r (r.seg.kind)}
+          <div class="crow {r.status}">
+            <span class="cl">{t(`seg.${r.seg.kind as 'cl.scan' | 'reflection' | 'di.wire'}.full`, lang)}</span>
+            <span class="cbar" style:flex-grow={(r.seg.end - r.seg.start) / runtimeTotal}>
+              <span class={r.seg.kind.replace('.', '-')} style:width="{Math.round(r.progress * 100)}%"></span>
+            </span>
+            <span class="ms">{fmt(r.seg.end - r.seg.start)} ms</span>
+          </div>
+        {/each}
+      </section>
+    {:else if lane === 'quarkus-jvm'}
+      <p class="note">{t('zoom.cl.noScan', lang)}</p>
+    {/if}
+  </div>
 {:else}
   {@render mini()}
 {/if}
@@ -64,5 +143,41 @@
   .step.refl { background: #fcd34d; }
   .latest { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; color: #e5e7eb; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .phases { color: #6b7280; font-size: 10px; }
-  .zoomed { font-size: 1.3em; }
+  .zoom { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 10px; font-size: 13px; color: #e5e7eb; }
+  .box { background: #111827; border: 1px solid #374151; border-radius: 8px; padding: 8px 10px; min-width: 0; }
+  h4 { margin: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #9ca3af; }
+  .zoom code { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; }
+  .tree { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .tree li { border-left: 3px solid #374151; padding-left: 6px; }
+  .tree li.busy { border-color: #60a5fa; }
+  .tree li.done { border-color: #34d399; }
+  .lh { display: flex; justify-content: space-between; gap: 6px; }
+  .names { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
+  .names code { background: #1f2937; border-radius: 3px; padding: 0 4px; color: #d1d5db; }
+  .order { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 300px; overflow: auto; }
+  .order li { display: flex; align-items: center; gap: 6px; min-width: 0; color: #9ca3af; }
+  .order li.last { color: #e5e7eb; }
+  .order code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .idx { flex: none; width: 2.5ch; text-align: right; color: #6b7280; font-size: 11px; }
+  .phases { flex: none; display: flex; gap: 2px; }
+  .ph { font-size: 10px; border-radius: 3px; padding: 0 4px; background: #1f2937; color: #6b7280; }
+  .ph.on { background: #34d39933; color: #34d399; }
+  .ph.now { background: #60a5fa; color: #0b1120; font-weight: 600; }
+  .order li:not(.last) .phases { opacity: .55; }
+  .none { margin: 0; color: #6b7280; }
+  .note { margin: 6px 0 0; color: #6b7280; font-size: 11.5px; line-height: 1.4; }
+  .zoom > .note { grid-column: 1 / -1; margin: 0; }
+  .cost { grid-column: 1 / -1; display: grid; gap: 4px; }
+  .crow { display: flex; align-items: center; gap: 8px; color: #9ca3af; }
+  .crow.active { color: #e5e7eb; }
+  .cl { flex: none; width: 34%; font-size: 12px; }
+  .cbar { flex-basis: 0; height: 10px; border-radius: 3px; background: #1f2937; overflow: hidden; }
+  .cbar span { display: block; height: 100%; }
+  .cbar .cl-scan { background: #fbbf24; }
+  .cbar .reflection { background: #fcd34d; }
+  .cbar .di-wire { background: #fde68a; }
+  .ms { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; font-size: 12px; }
+  @container map (max-width: 640px) {
+    .zoom { grid-template-columns: minmax(0, 1fr); }
+  }
 </style>

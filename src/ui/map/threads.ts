@@ -1,4 +1,4 @@
-import type { SimState } from '../../engine/types';
+import type { LaneTimeline, Phase, SimState } from '../../engine/types';
 
 export type ThreadKind = SimState['lanes'][keyof SimState['lanes']]['threads'][number]['kind'];
 
@@ -14,4 +14,31 @@ export function shortThread(name: string): string {
   const jit = /^(C[12]) CompilerThread(\d+)$/.exec(name);
   if (jit) return `${jit[1]}#${jit[2]}`;
   return name;
+}
+
+type Thread = SimState['lanes'][keyof SimState['lanes']]['threads'][number];
+
+/** Compiler threads with work at run ms `simMs`: the lane sample's busy count (0 outside the run). */
+export function busyCompilerThreads(lane: LaneTimeline | undefined, phase: Phase, simMs: number): number {
+  if (!lane || phase !== 'run') return 0;
+  let lo = 0;
+  let hi = lane.samples.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (lane.samples[mid].t <= simMs) lo = mid + 1; else hi = mid;
+  }
+  return lane.samples[Math.max(0, lo - 1)]?.compilingThreads ?? 0;
+}
+
+/**
+ * Threads that want a CPU but have none, and compiler threads idle on an empty queue (not runnable, so not
+ * waiting for a core). Busy compiler threads are the first `busy` of the C1…C2 list, as the engine assigns them.
+ */
+export function splitWaiting(threads: Thread[], busy: number): { waiting: Thread[]; idleJit: Thread[] } {
+  const jit = threads.filter((th) => th.kind === 'jit-c1' || th.kind === 'jit-c2');
+  const working = new Set(jit.slice(0, busy));
+  return {
+    waiting: threads.filter((th) => th.core === null && (th.kind === 'app' || working.has(th))),
+    idleJit: jit.filter((th) => !working.has(th)),
+  };
 }
