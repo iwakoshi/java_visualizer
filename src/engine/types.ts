@@ -1,0 +1,80 @@
+import type { Localized } from '../i18n/types';
+
+export type LaneId = 'traditional' | 'quarkus-jvm' | 'native';
+export type BlockId = 'source' | 'javac' | 'classloading' | 'memory' | 'engine' | 'cpu' | 'augmentation' | 'native-image';
+export type Phase = 'build' | 'run';
+export type Tier = 0 | 1 | 3 | 4;           // 0 interpretado, 1 C1 sem profiling, 3 C1 com profiling, 4 C2
+export type NativeTier = 'aot';
+
+export interface Params {
+  cores: number;                    // núcleos da máquina, 1..256
+  containerCpuLimit: number | null; // ex.: 2 ou 0.5; null = sem container
+  beans: number;                    // classes/beans da app, 1..2000
+  load: number;                     // req/s oferecidas, 1..100000
+  tieredCompilation: boolean;
+  tieredStopAtLevel: 1 | 4;
+}
+
+export interface SourceFile { path: string; code: string }
+export interface BytecodeInstr { offset: number; text: string; line: number }
+export interface MethodBytecode { className: string; method: string; instructions: BytecodeInstr[] }
+export interface HotMethod {
+  id: string; className: string; method: string;
+  callsPerRequest: number;
+  inlines?: string[];               // ids de HotMethod inlinados quando em tier 4
+  escapeAnalysis?: boolean;
+  polymorphicAfterMs?: number;      // simMs de run em que o call site vira polimórfico → deopt
+}
+export interface GeneratedArtifact { name: string; kind: 'di' | 'config' | 'proxy' | 'other'; code: string }
+export interface ApRound { round: number; annotations: string[]; generated: SourceFile[] }
+export interface Scenario {
+  id: string;
+  title: Localized;
+  sources: SourceFile[];
+  bytecode: MethodBytecode[];
+  apRounds: ApRound[];
+  augmentation: GeneratedArtifact[];
+  classes: { name: string; loader: 'bootstrap' | 'platform' | 'app' }[];
+  hotMethods: HotMethod[];
+  anonymousHotMethods: number;      // métodos "do resto da app" que entram na fila do JIT
+  captions: Partial<Record<EventKind, Localized>>;
+  refs: Partial<Record<EventKind, string>>;   // URL da fonte oficial
+}
+
+export type EventKind =
+  | 'javac.parse' | 'ap.round' | 'javac.emit' | 'augment.generate' | 'native.analysis' | 'native.compile'
+  | 'jvm.boot' | 'cl.load' | 'cl.scan' | 'reflection' | 'di.wire' | 'ready'
+  | 'jit.enqueue' | 'jit.compiled' | 'jit.inline' | 'jit.deopt';
+
+export interface TimelineEvent {
+  lane: LaneId; phase: Phase; t: number;   // ms simulados desde o início da fase
+  kind: EventKind; block: BlockId;
+  data: Record<string, string | number | boolean>;
+}
+export interface Segment {
+  lane: LaneId; phase: Phase; kind: EventKind; block: BlockId; start: number; end: number;
+  label?: 'interp' | 'c1' | 'c2' | 'warm' | 'aot';   // só nos segmentos de warm-up (Task 8)
+}
+export interface LaneTimeline {
+  lane: LaneId;
+  buildEndMs: number;
+  readyMs: number;                         // em ms de run
+  segments: Segment[];                     // barras do modo comparação
+  events: TimelineEvent[];                 // ordenados por (phase, t)
+  throughput: { t: number; rps: number }[];// amostras de run, passo SIM_STEP_MS
+}
+export interface Timeline { scenarioId: string; params: Params; lanes: LaneTimeline[]; runEndMs: number; maxBuildMs: number }
+
+export interface MethodState { id: string; tier: Tier | NativeTier; invocations: number; compiling: boolean }
+export interface SimState {
+  storyMs: number; phase: Phase; simMs: number;
+  lanes: Record<LaneId, {
+    activeSegment: Segment | null;
+    loadedClasses: string[];
+    methods: MethodState[];
+    rps: number;
+    ready: boolean;
+    threads: { name: string; kind: 'app' | 'jit-c1' | 'jit-c2' | 'gc'; core: number | null }[];
+    lastEvents: TimelineEvent[];   // até 5 mais recentes
+  }>;
+}
