@@ -33,10 +33,15 @@ const timeTo90 = (xs: Sample[]): number => {
   return hit ? hit.t : Infinity;
 };
 
-/** There is t where native beats quarkus-jvm and a later t' where quarkus-jvm beats native. */
+/**
+ * There is t where native beats quarkus-jvm and a later t' where quarkus-jvm beats native,
+ * comparing only once both lanes are ready (start-up order alone must not satisfy the rule).
+ */
 function crosses(p: Partial<Params> = {}): boolean {
+  const params = { ...base, ...p };
+  const bothReady = Math.max(buildLane('native', s, params).readyMs, buildLane('quarkus-jvm', s, params).readyMs);
   const n = samples('native', p), q = samples('quarkus-jvm', p);
-  const first = n.findIndex((x, i) => x.rps > q[i].rps);
+  const first = n.findIndex((x, i) => x.t >= bothReady && q[i].rps > 0 && x.rps > q[i].rps);
   if (first < 0) return false;
   return q.some((x, i) => i > first && x.rps > n[i].rps);
 }
