@@ -37,7 +37,8 @@ const hotMethods: HotMethod[] = [
 ];
 
 const JVMS5 = 'https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-5.html';
-const JEP197 = 'https://openjdk.org/jeps/197';
+const JAVA_CMD = 'https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html';
+const HOTSPOT_PERF = 'https://docs.oracle.com/en/java/javase/21/vm/java-hotspot-virtual-machine-performance-enhancements.html';
 const NATIVE = 'https://www.graalvm.org/latest/reference-manual/native-image/';
 
 const c = (pt: string, en: string): Localized => ({ pt, en });
@@ -106,10 +107,10 @@ const refs: Record<EventKind, string> = {
   'reflection': 'https://docs.oracle.com/javase/tutorial/reflect/',
   'di.wire': 'https://quarkus.io/guides/cdi-reference',
   'ready': 'https://quarkus.io/guides/performance-measure',
-  'jit.enqueue': JEP197,
-  'jit.compiled': JEP197,
-  'jit.inline': JEP197,
-  'jit.deopt': JEP197,
+  'jit.enqueue': JAVA_CMD,
+  'jit.compiled': JAVA_CMD,
+  'jit.inline': HOTSPOT_PERF,
+  'jit.deopt': JAVA_CMD,
 };
 
 export const orders: Scenario = {
