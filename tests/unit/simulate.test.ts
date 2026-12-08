@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { simulate } from '../../src/engine/simulate';
 import { stateAt } from '../../src/engine/state';
-import { STORY_BUILD_MS, STORY_TOTAL_MS, toSim, toStory } from '../../src/engine/timescale';
+import { STARTUP_SIM_MS, STORY_BUILD_MS, STORY_TOTAL_MS, toSim, toStory } from '../../src/engine/timescale';
 import { SCENARIOS } from '../../src/scenarios';
 import type { LaneId, Params } from '../../src/engine/types';
 
@@ -40,7 +40,7 @@ describe('timescale', () => {
   });
   it('maps the three story ranges linearly', () => {
     expect(toSim(4000, tl)).toEqual({ phase: 'build', simMs: tl.maxBuildMs / 2 });
-    expect(toSim(11000, tl)).toEqual({ phase: 'run', simMs: 1000 });
+    expect(toSim(11000, tl)).toEqual({ phase: 'run', simMs: STARTUP_SIM_MS / 2 });
     expect(toSim(STORY_TOTAL_MS, tl)).toEqual({ phase: 'run', simMs: tl.runEndMs });
     expect(STORY_BUILD_MS).toBe(8000);
   });

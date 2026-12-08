@@ -6,7 +6,7 @@ export const STORY_RUN_MS = 24000;
 export const STORY_TOTAL_MS = STORY_BUILD_MS + STORY_STARTUP_MS + STORY_RUN_MS;
 
 /** Simulated run ms shown in the startup stretch of the story. */
-const STARTUP_SIM_MS = 2000;
+export const STARTUP_SIM_MS = 3000;
 const STARTUP_END = STORY_BUILD_MS + STORY_STARTUP_MS;
 
 /** Story time → phase and simulated ms: build linear, startup 0..2s zoomed, then the rest of the run. */

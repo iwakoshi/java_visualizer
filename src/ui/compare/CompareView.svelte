@@ -50,7 +50,7 @@
         <label class="toggle">
           <input type="checkbox" checked={on} disabled={on && jv.config.lanes.length === 1}
             onchange={(e) => toggle(lane, e.currentTarget.checked)} />
-          <span class="swatch" class:dashed={lane === 'native'} style:--lane={LANE_COLORS[lane]}></span>
+          <span class="swatch" class:dashed={lane === 'native'} class:dotted={lane === 'traditional'} style:--lane={LANE_COLORS[lane]}></span>
           {t(`lane.${lane}`, lang)}
         </label>
       {/each}
@@ -83,6 +83,7 @@
   .toggle input:focus-visible { outline: 2px solid #93c5fd; outline-offset: 1px; }
   .swatch { display: inline-block; width: 14px; height: 0; border-top: 3px solid var(--lane); }
   .swatch.dashed { border-top-style: dashed; }
+  .swatch.dotted { border-top-style: dotted; }
   .disclaimer { font-style: italic; }
   @container compare (max-width: 560px) {
     .row { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); row-gap: 3px; }

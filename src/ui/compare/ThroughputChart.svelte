@@ -1,7 +1,7 @@
 <script lang="ts" module>
   import type { LaneId } from '../../engine/types';
 
-  /** Lane colors of the chart and the lane toggles; native is drawn dashed. */
+  /** Lane colors of the chart and the lane toggles; native (long dashes) and traditional (dots) are drawn dashed. */
   export const LANE_COLORS: Record<LaneId, string> = {
     traditional: '#fbbf24', 'quarkus-jvm': '#f472b6', native: '#fb7185',
   };
@@ -9,7 +9,7 @@
 
 <script lang="ts">
   import type { LaneTimeline } from '../../engine/types';
-  import { STORY_BUILD_MS, STORY_TOTAL_MS, toStory } from '../../engine/timescale';
+  import { STARTUP_SIM_MS, STORY_BUILD_MS, STORY_TOTAL_MS, toStory } from '../../engine/timescale';
   import { t } from '../../i18n/i18n';
   import { getJv } from '../context';
   import { fmtMs } from './LaneBar.svelte';
@@ -21,8 +21,6 @@
 
   const W = 1000;
   const H = 120;
-  /** Startup stretch of the story ends here (run ms); the x axis is zoomed before it. */
-  const STARTUP_SIM_MS = 2000;
 
   const xOf = (runMs: number) => ((toStory('run', runMs, jv.timeline) - STORY_BUILD_MS) / (STORY_TOTAL_MS - STORY_BUILD_MS)) * W;
   const max = $derived(Math.max(1, ...lanes.flatMap((l) => l.throughput.map((p) => p.rps))));
@@ -41,7 +39,12 @@
     return out.join(' ');
   }
 
-  const lines = $derived(lanes.map((l) => ({ lane: l.lane, points: points(l) })));
+  /** Traditional is drawn last, dashed, so it stays visible where it overlaps Quarkus JVM at peak. */
+  const DRAW_ORDER: LaneId[] = ['native', 'quarkus-jvm', 'traditional'];
+  const DASH: Record<LaneId, string | undefined> = { native: '5 3', 'quarkus-jvm': undefined, traditional: '2 3' };
+  const lines = $derived(
+    [...lanes].sort((a, b) => DRAW_ORDER.indexOf(a.lane) - DRAW_ORDER.indexOf(b.lane)).map((l) => ({ lane: l.lane, points: points(l) })),
+  );
   const cursorX = $derived(
     jv.clock.storyMs <= STORY_BUILD_MS ? 0 : ((jv.clock.storyMs - STORY_BUILD_MS) / (STORY_TOTAL_MS - STORY_BUILD_MS)) * W,
   );
@@ -59,8 +62,8 @@
       <line class="grid" x1={xOf(STARTUP_SIM_MS)} x2={xOf(STARTUP_SIM_MS)} y1="0" y2={H} />
       {#each lines as l (l.lane)}
         <polyline
-          fill="none" stroke={LANE_COLORS[l.lane]} stroke-width="2" vector-effect="non-scaling-stroke"
-          stroke-linejoin="round" stroke-dasharray={l.lane === 'native' ? '5 3' : undefined}
+          fill="none" stroke={LANE_COLORS[l.lane]} stroke-width={l.lane === 'quarkus-jvm' ? 3 : 2}
+          vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-dasharray={DASH[l.lane]}
           points={l.points} data-lane={l.lane}
         />
       {/each}

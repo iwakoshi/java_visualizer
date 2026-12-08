@@ -84,7 +84,7 @@
     ><span class="txt">{it.short}</span></button>
   {/each}
   {#if ready !== null}
-    <span class="ready" style:left="{ready}%" data-testid="ready-marker" aria-hidden="true"></span>
+    <span class="ready" style:left="{ready}%" data-testid="ready-marker" aria-hidden="true"><span class="ready-txt">{t('compare.ready', lang)}</span></span>
   {/if}
   {#if cursorIn}
     <span class="cursor" style:left="{pct(ms)}%" data-testid="lane-cursor" aria-hidden="true"></span>
@@ -112,6 +112,10 @@
   .ready {
     position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px;
     background: #e5e7eb; pointer-events: none; z-index: 1;
+  }
+  .ready-txt {
+    position: absolute; bottom: 100%; left: 3px; font-size: 9px; line-height: 1; color: #e5e7eb;
+    white-space: nowrap; text-shadow: 0 0 2px #0b1120;
   }
   .cursor {
     position: absolute; top: -5px; bottom: -5px; width: 2px; margin-left: -1px;
