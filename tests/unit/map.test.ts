@@ -98,4 +98,30 @@ describe('MapView', () => {
     expect(active).toBeTruthy();
     expect(getByTestId('block-source').textContent).toContain('PriceCalculator');
   });
+  describe('keyboard focus across zoom', () => {
+    it('zooming in focuses the zoomed region; going back focuses the originating tile button', async () => {
+      const { getByTestId } = mk({ lang: 'en' });
+      const zoomBtn = within(getByTestId('block-engine')).getByRole('button');
+      zoomBtn.focus();
+      await fireEvent.click(zoomBtn);
+      const region = getByTestId('block-engine');
+      expect(region.getAttribute('data-zoomed')).toBe('true');
+      expect(document.activeElement).toBe(region);
+
+      const back = within(getByTestId('breadcrumb')).getByRole('button', { name: 'JVM' });
+      back.focus();
+      await fireEvent.click(back);
+      expect(document.activeElement).toBe(within(getByTestId('block-engine')).getByRole('button'));
+    });
+
+    it('the moved-to-build button hands focus to the native-image view', async () => {
+      const { getByTestId } = mk({ lane: 'native', zoom: 'engine' });
+      const btn = within(getByTestId('moved-to-build')).getByRole('button');
+      btn.focus();
+      await fireEvent.click(btn);
+      const focused = document.activeElement as HTMLElement;
+      expect(focused.hasAttribute('data-zoom-region')).toBe(true);
+      expect(focused.contains(getByTestId('build-view-native-image'))).toBe(true);
+    });
+  });
 });

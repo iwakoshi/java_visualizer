@@ -60,6 +60,26 @@
       : null;
     jv.zoomTo(lane, id);
   }
+
+  let stage = $state<HTMLDivElement>();
+  /** Last zoom seen by the focus effect (plain variable: reading it must not re-run the effect). */
+  let shownZoom: BlockId | null = jv.config.zoom;
+  /**
+   * Keeps keyboard focus when a zoom change destroys the focused control (tile button, breadcrumb,
+   * moved-to-build button): zooming in focuses the new region, going back focuses the originating tile.
+   */
+  $effect(() => {
+    const z = zoom;
+    if (z === shownZoom || !stage) return;
+    const from = shownZoom;
+    shownZoom = z;
+    const focused = document.activeElement;
+    if (focused && focused !== document.body) return;   // focus survived (e.g. the lane selector)
+    const target = z === null
+      ? stage.querySelector<HTMLElement>(`[data-testid="block-${from}"] button`)
+      : stage.querySelector<HTMLElement>('[data-zoom-region]');
+    target?.focus();
+  });
 </script>
 
 <section class="map" data-testid="map-view" aria-label={t('map.title', lang)}>
@@ -68,7 +88,7 @@
     <LaneSelector />
   </div>
 
-  <div class="stage">
+  <div class="stage" bind:this={stage}>
     {#if zoom === null}
       <div class="grid" bind:this={grid} in:fade={{ duration }}>
         {#each BLOCKS as b, i (b.id)}
@@ -90,17 +110,17 @@
       </div>
     {:else if isBuildView(zoom)}
       <!-- Task 14 replaces these placeholders with AugmentationView / NativeImageView. -->
-      <div in:scale={{ duration, start: 0.85 }}>
+      <div data-zoom-region tabindex="-1" in:scale={{ duration, start: 0.85 }}>
         <Panel title={t(`block.${zoom}`, lang)} color={BUILD_VIEW_COLORS[zoom]} icon="build" testid="build-view-{zoom}">
           <p class="placeholder">{t('map.buildView', lang)} · {t(`lane.${lane}`, lang)}</p>
         </Panel>
       </div>
     {:else if lane === 'native' && (zoom === 'classloading' || zoom === 'engine')}
-      <div in:scale={{ duration, start: 0.85 }}>
+      <div data-zoom-region tabindex="-1" in:scale={{ duration, start: 0.85 }}>
         <MovedToBuild {lane} block={zoom} />
       </div>
     {:else if zoomedBlock}
-      <article class="tile zoomed" data-testid="block-{zoomedBlock.id}" data-zoomed="true"
+      <article class="tile zoomed" data-zoom-region tabindex="-1" data-testid="block-{zoomedBlock.id}" data-zoomed="true"
         aria-label={t(`block.${zoomedBlock.id}`, lang)}
         style:transform-origin={origin ? `${origin.x}px ${origin.y}px` : 'center top'}
         in:scale={{ duration, start: origin?.start ?? 0.85 }}>
@@ -136,6 +156,8 @@
   .tile:has(.zoom:focus-visible) { outline: 2px solid #93c5fd; outline-offset: 1px; }
   .tile.zoomed { padding: 12px 14px; }
   .placeholder { margin: 0; color: #9ca3af; }
+  [data-zoom-region]:focus { outline: none; }
+  [data-zoom-region]:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; border-radius: 8px; }
   @container map (max-width: 720px) {
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }

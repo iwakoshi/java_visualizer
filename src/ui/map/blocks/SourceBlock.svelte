@@ -1,12 +1,13 @@
 <script lang="ts">
   import type { LaneId } from '../../../engine/types';
   import { getJv } from '../../context';
-  import { activeMethod } from '../activeMethod';
+  import { activeMethod, activeMethodId } from '../activeMethod';
 
   let { lane, zoomed = false }: { lane: LaneId; zoomed?: boolean } = $props();
 
   const jv = getJv();
-  const am = $derived(activeMethod(jv.scenario, jv.state.lanes[lane].lastEvents));
+  const methodId = $derived(activeMethodId(jv.scenario, jv.state.lanes[lane].lastEvents));
+  const am = $derived(activeMethod(jv.scenario, methodId));
   const lines = $derived(am?.source?.code.split('\n') ?? []);
   /** A few lines around the active one (1-based numbers). */
   const shown = $derived.by(() => {

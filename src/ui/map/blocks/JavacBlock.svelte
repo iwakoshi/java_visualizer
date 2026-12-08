@@ -2,14 +2,15 @@
   import type { LaneId } from '../../../engine/types';
   import { t } from '../../../i18n/i18n';
   import { getJv } from '../../context';
-  import { activeMethod } from '../activeMethod';
+  import { activeMethod, activeMethodId } from '../activeMethod';
 
   let { lane, zoomed = false }: { lane: LaneId; zoomed?: boolean } = $props();
 
   const jv = getJv();
   const lang = $derived(jv.lang);
   const st = $derived(jv.state.lanes[lane]);
-  const am = $derived(activeMethod(jv.scenario, st.lastEvents));
+  const methodId = $derived(activeMethodId(jv.scenario, st.lastEvents));
+  const am = $derived(activeMethod(jv.scenario, methodId));
   /** The active line's instructions first, then the ones that follow (constant-pool comments dropped). */
   const shown = $derived.by(() => {
     const ins = am?.bytecode?.instructions ?? [];
