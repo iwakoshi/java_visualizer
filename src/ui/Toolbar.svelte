@@ -45,7 +45,7 @@
   }
 </script>
 
-<div class="bar">
+<div class="bar" data-testid="toolbar">
   <div class="group">
     {#if jv.clock.playing}
       <button type="button" class="btn primary" onclick={() => jv.clock.pause()}><Icon name="pause" />{t('ctrl.pause', lang)}</button>
@@ -67,7 +67,7 @@
     <output>{SPEEDS[speedIndex]}x</output>
   </label>
 
-  <div class="group seg" role="group" aria-label="{t('mode.map', lang)} / {t('mode.compare', lang)}">
+  <div class="group seg" data-testid="mode-toggle" role="group" aria-label="{t('mode.map', lang)} / {t('mode.compare', lang)}">
     {#each MODES as m (m)}
       <button type="button" class="btn" aria-pressed={jv.config.mode === m} onclick={() => (jv.config.mode = m)}>
         <Icon name={m === 'map' ? 'map' : 'compare'} />{t(m === 'map' ? 'mode.map' : 'mode.compare', lang)}
@@ -97,7 +97,7 @@
     {/if}
   </div>
 
-  <button type="button" class="btn" onclick={onShare}><Icon name="share" />{t('ctrl.share', lang)}</button>
+  <button type="button" class="btn" data-testid="share-button" onclick={onShare}><Icon name="share" />{t('ctrl.share', lang)}</button>
 </div>
 
 <style>

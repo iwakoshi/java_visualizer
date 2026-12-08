@@ -235,6 +235,45 @@ export const UI_STRINGS = {
     pt: 'sem PGO na GraalVM Community (otimização guiada por perfil é recurso da Oracle GraalVM)',
     en: 'no PGO in GraalVM Community (profile-guided optimization is an Oracle GraalVM feature)',
   },
+  'share.title': { pt: 'Compartilhar e incorporar', en: 'Share and embed' },
+  'share.close': { pt: 'Fechar', en: 'Close' },
+  'share.link': { pt: 'Link para esta visão', en: 'Link to this view' },
+  'share.iframe': { pt: 'Incorporar com iframe', en: 'Embed with an iframe' },
+  'share.wc': { pt: 'Incorporar como web component', en: 'Embed as a web component' },
+  'share.copy': { pt: 'Copiar', en: 'Copy' },
+  'share.copied': { pt: 'Copiado!', en: 'Copied!' },
+  'share.note': {
+    pt: 'O link e os snippets guardam o estado atual: cenário, modo, parâmetros e o instante da reprodução.',
+    en: 'The link and snippets keep the current state: scenario, mode, parameters and playback time.',
+  },
+  'tour.skip': { pt: 'Pular', en: 'Skip' },
+  'tour.next': { pt: 'Próximo', en: 'Next' },
+  'tour.done': { pt: 'Concluir', en: 'Done' },
+  'tour.label': { pt: 'Tour de boas-vindas', en: 'Welcome tour' },
+  'tour.toolbar': {
+    pt: 'Boas-vindas! Aqui você executa, pausa, avança passo a passo, muda a velocidade e o idioma.',
+    en: 'Welcome! Here you run, pause, step, and change the speed and language.',
+  },
+  'tour.settings': {
+    pt: 'Ajustes: núcleos, limite de CPU, beans, carga e flags do JIT. A simulação refaz tudo na hora.',
+    en: 'Settings: cores, CPU limit, beans, load and JIT flags. The simulation recomputes instantly.',
+  },
+  'tour.map': {
+    pt: 'O mapa mostra os blocos da JVM; clique num bloco para ver os detalhes por dentro.',
+    en: 'The map shows the JVM blocks; click a block to see its details.',
+  },
+  'tour.compare': {
+    pt: 'Alterne para Comparar para ver as três pistas lado a lado e entender o que muda.',
+    en: 'Switch to Compare to see the three lanes side by side and what changes.',
+  },
+  'tour.flags': {
+    pt: 'As flags da JVM relevantes para o cenário atual aparecem aqui.',
+    en: 'The JVM flags relevant to the current scenario appear here.',
+  },
+  'tour.explanation': {
+    pt: 'A explicação acompanha o que está acontecendo no instante atual da reprodução.',
+    en: 'The explanation follows what is happening at the current playback time.',
+  },
 } as const satisfies Record<string, Localized>;
 
 export type UiKey = keyof typeof UI_STRINGS;

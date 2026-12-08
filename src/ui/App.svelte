@@ -16,6 +16,8 @@
   import ExplanationPanel from './panels/ExplanationPanel.svelte';
   import FlagsPanel from './panels/FlagsPanel.svelte';
   import SettingsPanel from './panels/SettingsPanel.svelte';
+  import Tour from './onboarding/Tour.svelte';
+  import ShareDialog from './share/ShareDialog.svelte';
 
   /** `config` comes from the web component's attributes; pages read `location.search` instead. */
   let { embed, config: initial }: { embed: boolean; config?: Partial<ViewConfig> } = $props();
@@ -64,13 +66,26 @@
 
   const visible = $state<Record<PanelId, boolean>>({ settings: true, flags: true, explanation: true });
 
-  /** Task 15 replaces this with the ShareDialog. */
-  function share() {}
+  let shareOpen = $state(false);
+  const share = () => (shareOpen = true);
 
-  let root: HTMLDivElement;
+  const TOURED = 'jv.toured';
+  // Only the full-page app greets first-time visitors; storage may be unavailable (privacy modes).
+  // Initial value only, like `config`: a later prop change does not start a tour.
+  // svelte-ignore state_referenced_locally
+  let touring = $state(!embed && !wasToured());
+  function wasToured(): boolean {
+    try { return localStorage.getItem(TOURED) !== null; } catch { return false; }
+  }
+  function endTour() {
+    touring = false;
+    try { localStorage.setItem(TOURED, '1'); } catch { /* ignore */ }
+  }
+
+  let root = $state<HTMLDivElement>();
   $effect(() => {
     // Inside a web component the host page owns <html lang>; elsewhere this document is ours.
-    if (!(root.getRootNode() instanceof ShadowRoot)) document.documentElement.lang = lang;
+    if (root && !(root.getRootNode() instanceof ShadowRoot)) document.documentElement.lang = lang;
   });
 </script>
 
@@ -104,6 +119,8 @@
     <span aria-hidden="true">·</span>
     <span>{t('model.version', lang)}</span>
   </footer>
+  {#if touring && root}<Tour {root} onDone={endTour} />{/if}
+  {#if shareOpen}<ShareDialog onClose={() => (shareOpen = false)} />{/if}
 </div>
 
 <style>
