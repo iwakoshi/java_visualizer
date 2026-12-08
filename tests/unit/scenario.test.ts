@@ -1,0 +1,62 @@
+import { describe, it, expect } from 'vitest';
+import { orders } from '../../src/scenarios/orders/scenario';
+import { SCENARIOS, DEFAULT_SCENARIO_ID } from '../../src/scenarios';
+import { EVENT_KINDS } from '../../src/engine/types';
+
+const sourceOf = (className: string) =>
+  orders.sources.find((s) => s.path.endsWith(`/${className}.java`));
+
+describe('orders scenario', () => {
+  it('registry exposes orders as default', () => {
+    expect(DEFAULT_SCENARIO_ID).toBe('orders');
+    expect(SCENARIOS[DEFAULT_SCENARIO_ID]).toBe(orders);
+  });
+
+  it('every bytecode line exists in the class source (1-based)', () => {
+    for (const m of orders.bytecode) {
+      const src = sourceOf(m.className);
+      expect(src, m.className).toBeDefined();
+      const lines = src!.code.split('\n').length;
+      for (const i of m.instructions) {
+        expect(i.line).toBeGreaterThanOrEqual(1);
+        expect(i.line).toBeLessThanOrEqual(lines);
+      }
+    }
+  });
+
+  it('hot methods appear in bytecode and inlines reference hot methods', () => {
+    const ids = new Set(orders.hotMethods.map((h) => h.id));
+    for (const h of orders.hotMethods) {
+      expect(orders.bytecode.some((b) => b.className === h.className && b.method === h.method), h.id).toBe(true);
+      expect(h.id).toBe(`${h.className}.${h.method}`);
+      for (const inl of h.inlines ?? []) expect(ids.has(inl), inl).toBe(true);
+    }
+  });
+
+  it('every EventKind has pt/en captions and an https ref', () => {
+    for (const k of EVENT_KINDS) {
+      const c = orders.captions[k];
+      expect(c?.pt.trim(), k).toBeTruthy();
+      expect(c?.en.trim(), k).toBeTruthy();
+      expect(orders.refs[k], k).toMatch(/^https:\/\//);
+    }
+  });
+
+  it('captions never name a framework for the traditional lane', () => {
+    for (const k of EVENT_KINDS) {
+      const text = `${orders.captions[k]!.pt} ${orders.captions[k]!.en}`;
+      expect(text).not.toMatch(/spring|hibernate|guice/i);
+    }
+  });
+
+  it('has a generating AP round and a final empty round', () => {
+    expect(orders.apRounds.length).toBeGreaterThanOrEqual(2);
+    expect(orders.apRounds[0].generated.length).toBeGreaterThan(0);
+    expect(orders.apRounds[orders.apRounds.length - 1].generated).toHaveLength(0);
+  });
+
+  it('class list covers all three loaders', () => {
+    const loaders = new Set(orders.classes.map((c) => c.loader));
+    expect(loaders).toEqual(new Set(['bootstrap', 'platform', 'app']));
+  });
+});

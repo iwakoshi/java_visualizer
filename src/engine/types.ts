@@ -46,6 +46,15 @@ export type EventKind =
   | 'jvm.boot' | 'cl.load' | 'cl.scan' | 'reflection' | 'di.wire' | 'ready'
   | 'jit.enqueue' | 'jit.compiled' | 'jit.inline' | 'jit.deopt';
 
+const EVENT_KIND_SET: Record<EventKind, true> = {
+  'javac.parse': true, 'ap.round': true, 'javac.emit': true, 'augment.generate': true,
+  'native.analysis': true, 'native.compile': true, 'jvm.boot': true, 'cl.load': true,
+  'cl.scan': true, 'reflection': true, 'di.wire': true, 'ready': true,
+  'jit.enqueue': true, 'jit.compiled': true, 'jit.inline': true, 'jit.deopt': true,
+};
+/** Todos os EventKind; o Record acima falha na compilação se a união mudar. */
+export const EVENT_KINDS = Object.keys(EVENT_KIND_SET) as readonly EventKind[];
+
 export interface TimelineEvent {
   lane: LaneId; phase: Phase; t: number;   // ms simulados desde o início da fase
   kind: EventKind; block: BlockId;

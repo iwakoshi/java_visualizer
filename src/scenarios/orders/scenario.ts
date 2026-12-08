@@ -1,0 +1,127 @@
+import type {
+  ApRound, EventKind, GeneratedArtifact, HotMethod, MethodBytecode, Scenario, SourceFile,
+} from '../../engine/types';
+import type { Localized } from '../../i18n/types';
+import sourcesJson from './generated/sources.json';
+import bytecodeJson from './generated/bytecode.json';
+import apRoundsJson from './generated/ap-rounds.json';
+import augmentationJson from './generated/augmentation.json';
+
+const sources: SourceFile[] = sourcesJson;
+const bytecode: MethodBytecode[] = bytecodeJson;
+const apRounds: ApRound[] = apRoundsJson;
+const augmentation = augmentationJson as GeneratedArtifact[];
+
+const PKG = 'com.example.orders.';
+const appClasses = [
+  ...sources.map((s) => s.path.replace(/\.java$/, '').replaceAll('/', '.')),
+  ...apRounds.flatMap((r) => r.generated.map((g) => g.path.replace(/\.java$/, '').replaceAll('/', '.'))),
+].filter((n, i, all) => n.startsWith(PKG) && all.indexOf(n) === i);
+
+const classes: Scenario['classes'] = [
+  { name: 'java.lang.Object', loader: 'bootstrap' },
+  { name: 'java.lang.String', loader: 'bootstrap' },
+  { name: 'java.util.ArrayList', loader: 'bootstrap' },
+  { name: 'java.sql.Timestamp', loader: 'platform' },
+  { name: 'java.net.http.HttpClient', loader: 'platform' },
+  ...appClasses.map((name) => ({ name, loader: 'app' as const })),
+];
+
+const hotMethods: HotMethod[] = [
+  {
+    id: 'PriceCalculator.total', className: 'PriceCalculator', method: 'total',
+    callsPerRequest: 1, inlines: ['Item.price'], escapeAnalysis: true, polymorphicAfterMs: 40000,
+  },
+  { id: 'Item.price', className: 'Item', method: 'price', callsPerRequest: 5 },
+  { id: 'OrderService.process', className: 'OrderService', method: 'process', callsPerRequest: 1 },
+];
+
+const JVMS5 = 'https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-5.html';
+const JEP197 = 'https://openjdk.org/jeps/197';
+const NATIVE = 'https://www.graalvm.org/latest/reference-manual/native-image/';
+
+const c = (pt: string, en: string): Localized => ({ pt, en });
+
+const captions: Record<EventKind, Localized> = {
+  'javac.parse': c(
+    'O javac lê os .java e monta a árvore sintática (AST) de cada classe.',
+    'javac reads the .java files and builds the syntax tree (AST) of each class.'),
+  'ap.round': c(
+    'Cada rodada de annotation processing pode gerar novas fontes; o javac repete até uma rodada não gerar nada.',
+    'Each annotation-processing round may generate new sources; javac repeats until a round generates nothing.'),
+  'javac.emit': c(
+    'O javac traduz a AST para bytecode e grava os .class, incluindo os gerados pelos processadores.',
+    'javac lowers the AST to bytecode and writes the .class files, including those from the processors.'),
+  'augment.generate': c(
+    'No build, o Quarkus analisa a app e gera o código de DI e de configuração que outros frameworks descobririam só em runtime.',
+    'At build time Quarkus analyzes the app and generates the DI and config code that other frameworks discover only at runtime.'),
+  'native.analysis': c(
+    'O native-image faz análise de alcançabilidade a partir do main e descobre todo o código que pode executar.',
+    'native-image runs a reachability analysis from main and finds all the code that can execute.'),
+  'native.compile': c(
+    'O código alcançável é compilado antecipadamente (AOT) em um executável nativo, sem JVM nem JIT.',
+    'The reachable code is ahead-of-time (AOT) compiled into a native executable, with no JVM and no JIT.'),
+  'jvm.boot': c(
+    'A JVM inicializa o runtime e carrega as classes essenciais do bootstrap antes de chamar o main.',
+    'The JVM initializes its runtime and loads the essential bootstrap classes before calling main.'),
+  'cl.load': c(
+    'O class loader localiza o .class, valida o bytecode e prepara a classe: carregar, ligar e inicializar.',
+    'The class loader finds the .class, verifies the bytecode and prepares the class: load, link, initialize.'),
+  'cl.scan': c(
+    'O framework tradicional varre o classpath em runtime procurando classes anotadas; isso custa tempo a cada start.',
+    'The traditional framework scans the classpath at runtime looking for annotated classes; this costs time on every start.'),
+  'reflection': c(
+    'O framework tradicional usa reflection em runtime para inspecionar classes e invocar construtores e métodos.',
+    'The traditional framework uses runtime reflection to inspect classes and invoke constructors and methods.'),
+  'di.wire': c(
+    'Os beans são instanciados e ligados uns aos outros: injeção de dependências, em runtime ou já resolvida no build.',
+    'Beans are instantiated and wired together: dependency injection, resolved at runtime or already at build time.'),
+  'ready': c(
+    'A aplicação está pronta para atender requisições; o tempo até aqui é o tempo de startup.',
+    'The application is ready to serve requests; the time up to here is the startup time.'),
+  'jit.enqueue': c(
+    'Um método esquentou: o contador de invocações passou do limite e ele entra na fila de compilação do JIT.',
+    'A method got hot: its invocation counter crossed the threshold and it enters the JIT compile queue.'),
+  'jit.compiled': c(
+    'O compilador JIT (C1 ou C2) gera código de máquina para o método, que passa a rodar bem mais rápido que interpretado.',
+    'The JIT compiler (C1 or C2) emits machine code for the method, which now runs much faster than interpreted.'),
+  'jit.inline': c(
+    'O C2 embute (inline) o método chamado no chamador, o que abre caminho para outras otimizações como escape analysis.',
+    'C2 inlines the callee into the caller, which opens the way for further optimizations such as escape analysis.'),
+  'jit.deopt': c(
+    'Uma suposição do JIT deixou de valer, por exemplo uma nova subclasse tornou a chamada polimórfica; o método volta ao interpretador.',
+    'A JIT assumption no longer holds, for example a new subclass made the call polymorphic; the method falls back to the interpreter.'),
+};
+
+const refs: Record<EventKind, string> = {
+  'javac.parse': 'https://docs.oracle.com/en/java/javase/21/docs/specs/man/javac.html',
+  'ap.round': 'https://docs.oracle.com/en/java/javase/21/docs/api/java.compiler/javax/annotation/processing/Processor.html',
+  'javac.emit': 'https://docs.oracle.com/en/java/javase/21/docs/specs/man/javac.html',
+  'augment.generate': 'https://quarkus.io/guides/writing-extensions',
+  'native.analysis': NATIVE,
+  'native.compile': NATIVE,
+  'jvm.boot': JVMS5,
+  'cl.load': JVMS5,
+  'cl.scan': 'https://quarkus.io/guides/cdi-reference',
+  'reflection': 'https://docs.oracle.com/javase/tutorial/reflect/',
+  'di.wire': 'https://quarkus.io/guides/cdi-reference',
+  'ready': 'https://quarkus.io/guides/performance-measure',
+  'jit.enqueue': JEP197,
+  'jit.compiled': JEP197,
+  'jit.inline': JEP197,
+  'jit.deopt': JEP197,
+};
+
+export const orders: Scenario = {
+  id: 'orders',
+  title: c('Pedidos (orders)', 'Orders'),
+  sources,
+  bytecode,
+  apRounds,
+  augmentation,
+  classes,
+  hotMethods,
+  anonymousHotMethods: 60,
+  captions,
+  refs,
+};
