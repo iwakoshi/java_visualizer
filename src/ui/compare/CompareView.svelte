@@ -86,7 +86,7 @@
   .swatch.dotted { border-top-style: dotted; }
   .disclaimer { font-style: italic; }
   @container compare (max-width: 560px) {
-    .row { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); row-gap: 3px; }
+    .row { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); row-gap: 13px; }
     .row .lbl { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; gap: 0 6px; align-items: baseline; }
     .hdr .lbl { display: none; }
   }

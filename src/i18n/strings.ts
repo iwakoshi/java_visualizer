@@ -56,6 +56,7 @@ export const UI_STRINGS = {
   'compare.readyIn': { pt: 'pronto em', en: 'ready in' },
   'compare.lanes': { pt: 'Pistas', en: 'Lanes' },
   'compare.rps': { pt: 'req/s (capacidade)', en: 'req/s (capacity)' },
+  'compare.startupGroup': { pt: 'scan + reflection + DI', en: 'scan + reflection + DI' },
   'compare.zoomHint': { pt: 'clique para ver no mapa', en: 'click to open in the map' },
   'seg.javac.parse': { pt: 'javac', en: 'javac' },
   'seg.javac.parse.full': { pt: 'javac: análise do código-fonte', en: 'javac: parsing the sources' },

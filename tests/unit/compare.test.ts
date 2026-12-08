@@ -49,6 +49,15 @@ describe('CompareView', () => {
     expect(container.querySelectorAll('svg polyline')).toHaveLength(2);
   });
 
+  it('labels the runtime startup work as one group, only on the traditional lane', () => {
+    const { container } = mk();
+    const group = (lane: string) => container.querySelector(`[data-testid="lane-row"][data-lane="${lane}"] [data-testid="startup-group"]`);
+    expect(group('traditional')?.textContent).toMatch(/^scan \+ reflection \+ DI · \d+,\d s$/);
+    expect(group('quarkus-jvm')).toBeNull();
+    expect(group('native')).toBeNull();
+    expect(getComputedStyle(group('traditional')!).pointerEvents).toBe('none');
+  });
+
   it('shows the illustrative-values disclaimer', () => {
     const { getByText } = mk();
     expect(getByText(/valores ilustrativos, não benchmark/)).toBeTruthy();

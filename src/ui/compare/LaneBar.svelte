@@ -19,6 +19,18 @@
   /** Point events (cl.load, ready, jit.*) never become segments, so a segment's kind is always a SegKey. */
   const segKey = (s: Segment): SegKey => s.label ?? (s.kind as SegKey);
 
+  /** Startup work a traditional framework does at runtime; grouped under one label because each piece is too narrow to name. */
+  const STARTUP_WORK = new Set<Segment['kind']>(['cl.scan', 'reflection', 'di.wire']);
+
+  /** First run of ≥ 2 contiguous runtime-startup segments, or null (Quarkus JVM only has di.wire). */
+  function startupGroup(segments: Segment[]): { start: number; end: number } | null {
+    let i = segments.findIndex((s) => STARTUP_WORK.has(s.kind));
+    if (i < 0) return null;
+    let j = i;
+    while (j + 1 < segments.length && STARTUP_WORK.has(segments[j + 1].kind)) j++;
+    return j > i ? { start: segments[i].start, end: segments[j].end } : null;
+  }
+
   /** Simulated duration for people: "850 ms", "1,2 s". */
   export function fmtMs(ms: number, lang: Lang): string {
     if (ms < 1000) return `${Math.round(ms)} ms`;
@@ -60,12 +72,20 @@
     };
   }));
 
+  const group = $derived.by(() => {
+    const g = phase === 'run' ? startupGroup(segments) : null;
+    if (!g) return null;
+    const left = pct(toStory('run', g.start, jv.timeline));
+    const secs = ((g.end - g.start) / 1000).toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    return { left, width: pct(toStory('run', g.end, jv.timeline)) - left, text: `${t('compare.startupGroup', lang)} · ${secs} s` };
+  });
+
   const ms = $derived(jv.clock.storyMs);
   const cursorIn = $derived(phase === 'build' ? ms < STORY_BUILD_MS : ms >= STORY_BUILD_MS);
   const ready = $derived(readyMs === undefined ? null : pct(toStory('run', readyMs, jv.timeline)));
 </script>
 
-<div class="bar" data-testid="lane-bar" data-phase={phase}>
+<div class="bar" class:grouped={group !== null} data-testid="lane-bar" data-phase={phase}>
   {#each items as it, i (i)}
     <button
       type="button"
@@ -83,6 +103,12 @@
       onclick={() => onZoom({ lane, block: it.s.block })}
     ><span class="txt">{it.short}</span></button>
   {/each}
+  {#if group}
+    <span class="group" style:left="{group.left}%" style:width="{group.width}%" style:pointer-events="none"
+      data-testid="startup-group">
+      <span class="group-txt">{group.text}</span>
+    </span>
+  {/if}
   {#if ready !== null}
     <span class="ready" style:left="{ready}%" data-testid="ready-marker" aria-hidden="true"><span class="ready-txt">{t('compare.ready', lang)}</span></span>
   {/if}
@@ -109,6 +135,15 @@
   .txt { overflow: hidden; text-overflow: ellipsis; padding: 0 3px; }
   /* Too narrow for any readable label: the title still has the full name. */
   @container (max-width: 26px) { .txt { display: none; } }
+  .bar.grouped { margin-bottom: 24px; }
+  /* Bracket under the grouped segments; never takes clicks from them. */
+  .group {
+    position: absolute; top: calc(100% + 2px); height: 4px;
+    border: 1px solid #fcd34d; border-top: 0; border-radius: 0 0 2px 2px;
+  }
+  .group-txt {
+    position: absolute; top: 5px; left: 0; font-size: 9px; line-height: 1; color: #fcd34d; white-space: nowrap;
+  }
   .ready {
     position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px;
     background: #e5e7eb; pointer-events: none; z-index: 1;
