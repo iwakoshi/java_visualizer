@@ -40,6 +40,27 @@ function parallelGcThreads(n: number): number {
   return n <= 8 ? n : 8 + Math.floor(((n - 8) * 5) / 8);
 }
 
+function ciRule(n: number, ci: { total: number; c1: number; c2: number }, p: TieredOpts): Localized {
+  const head = (l: 'pt' | 'en') =>
+    `${l === 'pt' ? 'Com' : 'With'} ${n} CPU(s): total = ${l === 'pt' ? 'máx' : 'max'}(⌊log₂(n) · ⌊log₂(log₂(n))⌋ · 3/2⌋, 2) = ${ci.total}`;
+  if (!p.tieredCompilation) {
+    return {
+      pt: `${head('pt')}; sem TieredCompilation só existe o C2 (sem C1): ${ci.c2} thread(s) C2.`,
+      en: `${head('en')}; with TieredCompilation off only C2 exists (no C1): ${ci.c2} C2 thread(s).`,
+    };
+  }
+  if (p.tieredStopAtLevel === 1) {
+    return {
+      pt: `${head('pt')}; com TieredStopAtLevel=1 todas as threads de compilação são C1: ${ci.c1}.`,
+      en: `${head('en')}; with TieredStopAtLevel=1 all compiler threads are C1: ${ci.c1}.`,
+    };
+  }
+  return {
+    pt: `${head('pt')}; cerca de 1/3 para C1 (${ci.c1}) e o resto para C2 (${ci.c2}).`,
+    en: `${head('en')}; about 1/3 go to C1 (${ci.c1}) and the rest to C2 (${ci.c2}).`,
+  };
+}
+
 export function computeFlags(p: Params): FlagValue[] {
   const n = activeProcessorCount(p);
   const ci = ciCompilerCount(n, p);
@@ -48,12 +69,12 @@ export function computeFlags(p: Params): FlagValue[] {
 
   const cpuRule: Localized = p.containerCpuLimit === null
     ? {
-        pt: 'Sem container: a JVM enxerga todos os núcleos da máquina.',
-        en: 'No container: the JVM sees every core of the machine.',
+        pt: 'Quantidade de CPUs que a JVM enxerga: sem container, todos os núcleos da máquina. Pode ser forçada com -XX:ActiveProcessorCount.',
+        en: 'The CPU count the JVM sees: without a container, every core of the machine. It can be forced with -XX:ActiveProcessorCount.',
       }
     : {
-        pt: 'Em container, a JVM usa cota/período de CPU (arredondado para cima, mínimo 1), limitado aos núcleos reais. CPU shares são ignoradas desde o JDK 19.',
-        en: 'In a container the JVM uses the CPU quota/period (rounded up, minimum 1), capped at the real cores. CPU shares are ignored since JDK 19.',
+        pt: 'Quantidade de CPUs que a JVM enxerga: em container, cota/período de CPU (arredondado para cima, mínimo 1), limitado aos núcleos reais. CPU shares são ignoradas desde o JDK 19. Pode ser forçada com -XX:ActiveProcessorCount.',
+        en: 'The CPU count the JVM sees: in a container, the CPU quota/period (rounded up, minimum 1), capped at the real cores. CPU shares are ignored since JDK 19. It can be forced with -XX:ActiveProcessorCount.',
       };
 
   const tieredExplicit = !p.tieredCompilation;
@@ -77,23 +98,20 @@ export function computeFlags(p: Params): FlagValue[] {
     },
     {
       flag: 'CICompilerCount', value: String(ci.total), source: 'derived', area: 'jit',
-      rule: {
-        pt: `Com ${n} CPU(s): total = máx(⌊log₂(n) · ⌊log₂(log₂(n))⌋ · 3/2⌋, 2) = ${ci.total}; ${ci.c1} thread(s) C1 e ${ci.c2} C2 (cerca de 1/3 para C1).`,
-        en: `With ${n} CPU(s): total = max(⌊log₂(n) · ⌊log₂(log₂(n))⌋ · 3/2⌋, 2) = ${ci.total}; ${ci.c1} C1 and ${ci.c2} C2 thread(s) (about 1/3 go to C1).`,
-      },
+      rule: ciRule(n, ci, p),
     },
     {
       flag: 'ParallelGCThreads', value: String(pgc), source: 'derived', area: 'gc',
       rule: {
-        pt: '≤ 8 CPUs: uma thread de GC por CPU. Acima disso: 8 + 5/8 das CPUs extras.',
-        en: '≤ 8 CPUs: one GC thread per CPU. Above that: 8 + 5/8 of the extra CPUs.',
+        pt: '≤ 8 CPUs: uma thread de GC por CPU. Acima disso: 8 + 5/8 das CPUs extras. Assume G1/Parallel; com < 2 CPUs ou < ~1792 MB o HotSpot escolhe SerialGC e isto não se aplica.',
+        en: '≤ 8 CPUs: one GC thread per CPU. Above that: 8 + 5/8 of the extra CPUs. Assumes G1/Parallel; with < 2 CPUs or < ~1792 MB HotSpot picks SerialGC and this does not apply.',
       },
     },
     {
       flag: 'ConcGCThreads', value: String(cgc), source: 'derived', area: 'gc',
       rule: {
-        pt: 'Threads de GC concorrentes ≈ 1/4 das ParallelGCThreads (mínimo 1). Informativo.',
-        en: 'Concurrent GC threads ≈ 1/4 of ParallelGCThreads (minimum 1). Informational.',
+        pt: 'Threads de GC concorrentes ≈ 1/4 das ParallelGCThreads (mínimo 1). Informativo. Assume G1; com < 2 CPUs ou < ~1792 MB o HotSpot escolhe SerialGC e isto não se aplica.',
+        en: 'Concurrent GC threads ≈ 1/4 of ParallelGCThreads (minimum 1). Informational. Assumes G1; with < 2 CPUs or < ~1792 MB HotSpot picks SerialGC and this does not apply.',
       },
     },
     {

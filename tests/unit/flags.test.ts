@@ -52,4 +52,15 @@ describe('computeFlags', () => {
       }
     }
   });
+  it('CICompilerCount rule text matches the C1/C2 split', () => {
+    const en = (q: Partial<Params>) => get({ ...base, ...q }, 'CICompilerCount').rule.en;
+    expect(en({})).toMatch(/1\/3.*C1.*rest.*C2/);
+    expect(en({ tieredStopAtLevel: 1 })).toMatch(/all compiler threads are C1/);
+    expect(en({ tieredCompilation: false })).toMatch(/only C2 exists \(no C1\)/);
+  });
+  it('GC rules mention SerialGC caveat and ActiveProcessorCount mentions override', () => {
+    expect(get(base, 'ParallelGCThreads').rule.pt).toMatch(/SerialGC/);
+    expect(get(base, 'ConcGCThreads').rule.en).toMatch(/SerialGC/);
+    expect(get(base, 'ActiveProcessorCount').rule.en).toMatch(/-XX:ActiveProcessorCount/);
+  });
 });
