@@ -77,6 +77,6 @@ describe('CompareView', () => {
     const { container, getByTestId } = render(App, { embed: false, config: { lang: 'pt', mode: 'compare' } });
     await fireEvent.click(seg(container, '[data-lane="traditional"][data-kind="cl.scan"]'));
     expect(getByTestId('main-view').getAttribute('data-mode')).toBe('map');
-    expect(getByTestId('map-placeholder').textContent).toContain('Carga de classes');
+    expect(getByTestId('breadcrumb').textContent).toContain('Carga de classes');
   });
 });

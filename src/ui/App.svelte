@@ -10,7 +10,7 @@
   import { DEFAULT_SCENARIO_ID, SCENARIOS } from '../scenarios';
   import { setJv } from './context';
   import CompareView from './compare/CompareView.svelte';
-  import Icon from './Icon.svelte';
+  import MapView from './map/MapView.svelte';
   import ResponsiveShell from './ResponsiveShell.svelte';
   import Toolbar, { type PanelId } from './Toolbar.svelte';
   import ExplanationPanel from './panels/ExplanationPanel.svelte';
@@ -92,12 +92,7 @@
     {#snippet main()}
       <div class="main-view" data-testid="main-view" data-mode={config.mode}>
         {#if config.mode === 'map'}
-          <!-- Task 13 replaces this placeholder with MapView. -->
-          <div class="placeholder" data-testid="map-placeholder">
-            <Icon name="map" size={20} />
-            <strong>{t('map.title', lang)}</strong>
-            <span>{t('map.zoom', lang)}: {config.zoom ? t(`block.${config.zoom}` as const, lang) : t('map.overview', lang)}</span>
-          </div>
+          <MapView />
         {:else}
           <CompareView onZoom={({ lane, block }) => jv.zoomTo(lane, block)} />
         {/if}
@@ -119,11 +114,6 @@
   }
   .jv-root :global(*), .jv-root :global(*::before), .jv-root :global(*::after) { box-sizing: border-box; }
   .main-view { min-height: 240px; }
-  .placeholder {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
-    min-height: 240px; border: 1px dashed #374151; border-radius: 8px; color: #9ca3af;
-  }
-  .placeholder strong { color: #e5e7eb; font-size: 14px; }
   .foot { display: flex; flex-wrap: wrap; gap: 6px; font-size: 11px; color: #6b7280; }
   @media (prefers-reduced-motion: reduce) {
     .jv-root :global(*) { transition: none !important; animation: none !important; scroll-behavior: auto !important; }

@@ -12,6 +12,8 @@
     info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 11v6M12 7.5v.5',
     map: 'M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15',
     compare: 'M4 6h12M4 12h16M4 18h8',
+    expand: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',
+    build: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z',
   } as const;
   export type IconName = keyof typeof PATHS;
 </script>
