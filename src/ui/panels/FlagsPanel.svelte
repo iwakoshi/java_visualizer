@@ -1,12 +1,20 @@
 <script lang="ts" module>
-  import type { BlockId } from '../../engine/types';
+  import type { BlockId, LaneId } from '../../engine/types';
   import type { FlagValue } from '../../flags/rules';
 
-  /** Flag area governing the block in focus; null = show every flag. */
-  export function areaFor(zoom: BlockId | null): FlagValue['area'] | null {
-    if (zoom === 'engine') return 'jit';
-    if (zoom === 'cpu') return 'cpu';
-    return null;
+  /**
+   * Whether flag `f` governs the block in focus (no zoom, or a block without flags: every flag).
+   * The CPU zoom also shows CICompilerCount: it is derived from the CPU count (spec §6.2, item 6).
+   */
+  export function inFocus(zoom: BlockId | null, f: FlagValue): boolean {
+    if (zoom === 'engine') return f.area === 'jit';
+    if (zoom === 'cpu') return f.area === 'cpu' || f.flag === 'CICompilerCount';
+    return true;
+  }
+
+  /** JIT flags have no effect on the native lane: there is no JIT in a native executable. */
+  export function appliesTo(lane: LaneId, f: FlagValue): boolean {
+    return !(lane === 'native' && f.area === 'jit');
   }
 
   /** Command-line form: system properties as -D, booleans as -XX:+/-, the rest as -XX:Name=value. */
@@ -25,19 +33,22 @@
 
   const jv = getJv();
   const lang = $derived(jv.lang);
-  const flags = $derived.by(() => {
-    const area = areaFor(jv.config.zoom);
-    return computeFlags(jv.timeline.params).filter((f) => area === null || f.area === area);
-  });
+  const flags = $derived(computeFlags(jv.timeline.params)
+    .filter((f) => inFocus(jv.config.zoom, f))
+    .map((f) => ({ ...f, applies: appliesTo(jv.config.lane, f) })));
 </script>
 
 <Panel title={t('panel.flags', lang)} color="#a78bfa" icon="flag" count={flags.length} testid="flags-panel">
   <ul class="flags">
     {#each flags as f (f.flag)}
-      <li data-testid="flag-{f.flag}">
+      <li data-testid="flag-{f.flag}" data-na={!f.applies} class:na={!f.applies}>
         <div class="line">
           <code>{cliForm(f)}</code>
-          <span class="badge {f.source}">{t(`flag.source.${f.source}` as const, lang)}</span>
+          {#if f.applies}
+            <span class="badge {f.source}">{t(`flag.source.${f.source}` as const, lang)}</span>
+          {:else}
+            <span class="badge na" title={t('flag.na.native.hint', lang)}>{t('flag.na.native', lang)}</span>
+          {/if}
         </div>
         <p class="rule">{loc(f.rule, lang)}</p>
       </li>
@@ -56,5 +67,7 @@
   .badge.default { color: #9ca3af; }
   .badge.derived { color: #22d3ee; }
   .badge.explicit { color: #fbbf24; }
+  .badge.na { color: #fb7185; }
+  li.na code { color: #6b7280; text-decoration: line-through; }
   .rule { margin: 2px 0 0; color: #9ca3af; font-size: 11px; line-height: 1.4; }
 </style>

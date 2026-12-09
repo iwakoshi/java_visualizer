@@ -43,6 +43,11 @@ export const UI_STRINGS = {
   'flag.source.default': { pt: 'padrão', en: 'default' },
   'flag.source.derived': { pt: 'derivada', en: 'derived' },
   'flag.source.explicit': { pt: 'explícita', en: 'explicit' },
+  'flag.na.native': { pt: 'não se aplica (native)', en: 'n/a (native)' },
+  'flag.na.native.hint': {
+    pt: 'O executável nativo não tem JIT: o código já foi compilado no build, então esta flag não tem efeito.',
+    en: 'The native executable has no JIT: the code was compiled at build time, so this flag has no effect.',
+  },
   'explain.empty': { pt: 'Aperte Executar ou Passo para ver o que acontece nesta pista.', en: 'Press Run or Step to see what happens in this lane.' },
   'explain.source': { pt: 'Fonte oficial', en: 'Official source' },
   'map.title': { pt: 'Mapa da JVM', en: 'JVM map' },

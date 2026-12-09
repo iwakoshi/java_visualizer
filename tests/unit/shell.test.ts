@@ -1,9 +1,11 @@
 import { fireEvent, render, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tick } from 'svelte';
+import { DEFAULT_PARAMS } from '../../src/embed/params';
 import { toStory } from '../../src/engine/timescale';
 import App from '../../src/ui/App.svelte';
 import ExplanationPanel from '../../src/ui/panels/ExplanationPanel.svelte';
+import FlagsPanel from '../../src/ui/panels/FlagsPanel.svelte';
 import { jvContext } from './helpers/jv.svelte';
 
 /** ResizeObserver stand-in: reports `width` as the observed element's content width. */
@@ -121,5 +123,38 @@ describe('ExplanationPanel', () => {
     expect(text).toContain('native.boot');
     expect(text).toContain('executável nativo');
     expect(text).not.toContain('A JVM inicializa');
+  });
+});
+
+describe('FlagsPanel', () => {
+  const flagsOf = (over: Parameters<typeof jvContext>[0]) => {
+    const { context } = jvContext({ lang: 'pt', ...over });
+    return render(FlagsPanel, { context });
+  };
+
+  it('the cpu zoom shows the CICompilerCount rule next to ActiveProcessorCount', () => {
+    const { getByTestId, queryByTestId } = flagsOf({ mode: 'map', zoom: 'cpu', params: { ...DEFAULT_PARAMS, cores: 8 } });
+    expect(getByTestId('flag-ActiveProcessorCount')).toBeTruthy();
+    const ci = getByTestId('flag-CICompilerCount');
+    expect(ci.textContent).toContain('-XX:CICompilerCount=4');
+    expect(ci.textContent).toContain('Com 8 CPU(s)');
+    expect(queryByTestId('flag-TieredCompilation')).toBeNull();
+    expect(queryByTestId('flag-ParallelGCThreads')).toBeNull();
+  });
+
+  it('on the native lane, JIT flags are marked as not applicable', () => {
+    const { getByTestId } = flagsOf({ lane: 'native' });
+    for (const f of ['CICompilerCount', 'TieredCompilation', 'TieredStopAtLevel']) {
+      const li = getByTestId(`flag-${f}`);
+      expect(li.dataset.na, f).toBe('true');
+      expect(li.textContent, f).toContain('não se aplica (native)');
+    }
+    expect(getByTestId('flag-ActiveProcessorCount').dataset.na).toBe('false');
+    expect(getByTestId('flag-ActiveProcessorCount').textContent).not.toContain('não se aplica');
+  });
+
+  it('on JVM lanes, JIT flags apply', () => {
+    const { getByTestId } = flagsOf({ lane: 'quarkus-jvm' });
+    expect(getByTestId('flag-CICompilerCount').dataset.na).toBe('false');
   });
 });
