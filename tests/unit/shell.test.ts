@@ -1,6 +1,10 @@
 import { fireEvent, render, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tick } from 'svelte';
+import { toStory } from '../../src/engine/timescale';
 import App from '../../src/ui/App.svelte';
+import ExplanationPanel from '../../src/ui/panels/ExplanationPanel.svelte';
+import { jvContext } from './helpers/jv.svelte';
 
 /** ResizeObserver stand-in: reports `width` as the observed element's content width. */
 let width = 1200;
@@ -104,5 +108,18 @@ describe('UI shell', () => {
     expect(before).not.toBe('0');
     await fireEvent.input(getByLabelText('Núcleos de CPU'), { target: { value: '8' } });
     expect(getByTestId('clock-time').getAttribute('data-story-ms')).toBe(before);
+  });
+});
+
+describe('ExplanationPanel', () => {
+  it('on the native lane, the run starts with the native-executable caption, not the JVM boot one', async () => {
+    const { ctx, context } = jvContext({ lane: 'native', lang: 'pt' });
+    const { getByTestId } = render(ExplanationPanel, { context });
+    ctx.clock.seek(toStory('run', 0, ctx.timeline) + 1);
+    await tick();
+    const text = getByTestId('explanation-panel').textContent ?? '';
+    expect(text).toContain('native.boot');
+    expect(text).toContain('executável nativo');
+    expect(text).not.toContain('A JVM inicializa');
   });
 });

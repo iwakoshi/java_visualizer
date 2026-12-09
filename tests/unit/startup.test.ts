@@ -28,6 +28,13 @@ describe('buildLane', () => {
     expect(n.events.some((e) => e.kind === 'cl.load')).toBe(false);
     expect([...n.buildSegments, ...n.runSegments].some((x) => x.kind === 'cl.scan')).toBe(false);
   });
+  it('native starts with native.boot, never jvm.boot; JVM lanes start with jvm.boot', () => {
+    const kinds = (l: LaneId) => [...lane(l).runSegments.map((x) => x.kind), ...lane(l).events.map((e) => e.kind)];
+    expect(lane('native').runSegments[0].kind).toBe('native.boot');
+    expect(kinds('native')).not.toContain('jvm.boot');
+    expect(lane('traditional').runSegments[0].kind).toBe('jvm.boot');
+    expect(lane('quarkus-jvm').runSegments[0].kind).toBe('jvm.boot');
+  });
   it('JVM lanes emit one cl.load per class inside the run range', () => {
     for (const l of ['traditional', 'quarkus-jvm'] as const) {
       const r = lane(l);

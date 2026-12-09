@@ -43,12 +43,12 @@ export interface Scenario {
 
 export type EventKind =
   | 'javac.parse' | 'ap.round' | 'javac.emit' | 'augment.generate' | 'native.analysis' | 'native.compile'
-  | 'jvm.boot' | 'cl.load' | 'cl.scan' | 'reflection' | 'di.wire' | 'ready'
+  | 'jvm.boot' | 'native.boot' | 'cl.load' | 'cl.scan' | 'reflection' | 'di.wire' | 'ready'
   | 'jit.enqueue' | 'jit.compiled' | 'jit.inline' | 'jit.deopt';
 
 const EVENT_KIND_SET: Record<EventKind, true> = {
   'javac.parse': true, 'ap.round': true, 'javac.emit': true, 'augment.generate': true,
-  'native.analysis': true, 'native.compile': true, 'jvm.boot': true, 'cl.load': true,
+  'native.analysis': true, 'native.compile': true, 'jvm.boot': true, 'native.boot': true, 'cl.load': true,
   'cl.scan': true, 'reflection': true, 'di.wire': true, 'ready': true,
   'jit.enqueue': true, 'jit.compiled': true, 'jit.inline': true, 'jit.deopt': true,
 };

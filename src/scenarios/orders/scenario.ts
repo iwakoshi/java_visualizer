@@ -65,6 +65,9 @@ const captions: Record<EventKind, Localized> = {
   'jvm.boot': c(
     'A JVM inicializa o runtime e carrega as classes essenciais do bootstrap antes de chamar o main.',
     'The JVM initializes its runtime and loads the essential bootstrap classes before calling main.'),
+  'native.boot': c(
+    'O executável nativo inicia direto em código de máquina: o heap da imagem já traz os objetos criados no build, sem JVM para iniciar, sem carregar nem verificar classes e sem JIT.',
+    'The native executable starts straight in machine code: the image heap already holds the objects created at build time, with no JVM to start, no class loading or verification and no JIT.'),
   'cl.load': c(
     'O class loader localiza o .class, valida o bytecode e prepara a classe: carregar, ligar e inicializar.',
     'The class loader finds the .class, verifies the bytecode and prepares the class: load, link, initialize.'),
@@ -102,6 +105,7 @@ const refs: Record<EventKind, string> = {
   'native.analysis': NATIVE,
   'native.compile': NATIVE,
   'jvm.boot': JVMS5,
+  'native.boot': `${NATIVE}basics/`,
   'cl.load': JVMS5,
   'cl.scan': 'https://quarkus.io/guides/cdi-reference',
   'reflection': 'https://docs.oracle.com/javase/tutorial/reflect/',

@@ -32,7 +32,7 @@ function buildSteps(lane: LaneId, s: Scenario, beans: number): Step[] {
 
 function runSteps(lane: LaneId, beans: number): Step[] {
   if (lane === 'native') {
-    return [{ kind: 'jvm.boot', block: 'native-image', ms: C.NATIVE_START_BASE_MS + C.NATIVE_START_PER_BEAN_MS * beans }];
+    return [{ kind: 'native.boot', block: 'native-image', ms: C.NATIVE_START_BASE_MS + C.NATIVE_START_PER_BEAN_MS * beans }];
   }
   if (lane === 'quarkus-jvm') {
     return [

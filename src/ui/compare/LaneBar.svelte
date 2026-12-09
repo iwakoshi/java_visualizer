@@ -5,13 +5,13 @@
   /** Kinds the engine emits as segments, plus the warm-up tier labels. */
   type SegKey =
     | 'javac.parse' | 'ap.round' | 'javac.emit' | 'augment.generate' | 'native.analysis' | 'native.compile'
-    | 'jvm.boot' | 'cl.scan' | 'reflection' | 'di.wire' | NonNullable<Segment['label']>;
+    | 'jvm.boot' | 'native.boot' | 'cl.scan' | 'reflection' | 'di.wire' | NonNullable<Segment['label']>;
 
   /** Color per kind of work (global constraints); warm-up segments are colored by their tier label. */
   const COLORS: Record<SegKey, string> = {
     'javac.parse': '#93c5fd', 'javac.emit': '#93c5fd', 'ap.round': '#c4b5fd', 'augment.generate': '#f472b6',
     'native.analysis': '#fb7185', 'native.compile': '#fb7185',
-    'jvm.boot': '#64748b', 'cl.scan': '#fbbf24', 'reflection': '#fcd34d', 'di.wire': '#fde68a',
+    'jvm.boot': '#64748b', 'native.boot': '#64748b', 'cl.scan': '#fbbf24', 'reflection': '#fcd34d', 'di.wire': '#fde68a',
     interp: '#9ca3af', c1: '#22d3ee', c2: '#a78bfa', warm: '#34d399', aot: '#34d399',
   };
   const DARK_BG = new Set<string>(['#64748b']);
