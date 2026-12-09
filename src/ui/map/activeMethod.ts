@@ -1,4 +1,4 @@
-import type { HotMethod, MethodBytecode, Scenario, SourceFile, TimelineEvent } from '../../engine/types';
+import type { HotMethod, LaneId, MethodBytecode, Scenario, SimState, SourceFile, TimelineEvent } from '../../engine/types';
 
 /** Shown while no event names a hot method (build phase, startup, anonymous JIT work). */
 export const DEFAULT_HOT_METHOD = 'PriceCalculator.total';
@@ -35,12 +35,18 @@ export function activeMethod(s: Scenario, id: string): ActiveMethod | null {
   return { hot, bytecode, source, line: lines[0] ?? null, lines };
 }
 
+/** The app's code only runs once the lane serves requests: never during the build or the startup. */
+export function isExecuting(state: SimState, lane: LaneId): boolean {
+  return state.phase === 'run' && state.lanes[lane].ready;
+}
+
 /**
- * Source line the execution cursor is on: it steps through the method's lines every CURSOR_STEP_MS of
- * story time so the code visibly "runs"; without motion it stays on the first line.
+ * Highlighted source line. While `executing`, it is the execution cursor: it steps through the method's
+ * lines every CURSOR_STEP_MS of story time so the code visibly "runs" (without motion it stays on the
+ * first line). Otherwise it is a static line ↔ bytecode correspondence on the method's first line.
  */
-export function cursorLine(am: ActiveMethod | null, storyMs: number, motion: boolean): number | null {
+export function cursorLine(am: ActiveMethod | null, storyMs: number, motion: boolean, executing: boolean): number | null {
   if (!am || am.lines.length === 0) return null;
-  if (!motion) return am.lines[0];
+  if (!motion || !executing) return am.lines[0];
   return am.lines[Math.floor(storyMs / CURSOR_STEP_MS) % am.lines.length];
 }

@@ -64,24 +64,62 @@ describe('javac zoom', () => {
 });
 
 describe('execution cursor', () => {
-  it('steps through the method lines over time when motion is allowed', async () => {
-    vi.stubGlobal('matchMedia', (q: string) => ({ matches: false, media: q }));
+  const allowMotion = () => vi.stubGlobal('matchMedia', (q: string) => ({ matches: false, media: q }));
+  const readyMs = (ctx: JvContext) => ctx.timeline.lanes.find((l) => l.lane === ctx.config.lane)!.readyMs;
+  const activeIn = (root: HTMLElement) => root.querySelector<HTMLElement>('[data-active="true"]')!.dataset.line;
+
+  it('once the lane is ready, steps through the method lines over time when motion is allowed', async () => {
+    allowMotion();
     const { getByTestId, ctx } = mk({ zoom: 'source' });
-    const active = () => getByTestId('block-source').querySelector<HTMLElement>('[data-active="true"]')!.dataset.line;
-    const first = active();
-    ctx.clock.seek(400);
+    await seek(ctx, 'run', readyMs(ctx));
+    const first = activeIn(getByTestId('block-source'));
+    ctx.clock.seek(ctx.clock.storyMs + 400);
     await tick();
-    expect(active()).not.toBe(first);
+    expect(activeIn(getByTestId('block-source'))).not.toBe(first);
+    expect(text(getByTestId('block-source'))).toContain('line running now');
   });
 
   it('stays on the first line with reduced motion', async () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce'), media: q }));
     const { getByTestId, ctx } = mk({ zoom: 'source' });
-    const active = () => getByTestId('block-source').querySelector<HTMLElement>('[data-active="true"]')!.dataset.line;
-    const first = active();
+    await seek(ctx, 'run', readyMs(ctx));
+    const first = activeIn(getByTestId('block-source'));
+    ctx.clock.seek(ctx.clock.storyMs + 400);
+    await tick();
+    expect(activeIn(getByTestId('block-source'))).toBe(first);
+  });
+
+  it('does not run during the build: the source zoom keeps a static line and no "running" label', async () => {
+    allowMotion();
+    const { getByTestId, ctx } = mk({ zoom: 'source' });
+    const first = activeIn(getByTestId('block-source'));
     ctx.clock.seek(400);
     await tick();
-    expect(active()).toBe(first);
+    expect(ctx.state.phase).toBe('build');
+    expect(activeIn(getByTestId('block-source'))).toBe(first);
+    expect(text(getByTestId('block-source'))).not.toContain('line running now');
+  });
+
+  it('does not run during startup, before the lane is ready', async () => {
+    allowMotion();
+    const { getByTestId, ctx } = mk({ zoom: 'source', lane: 'traditional' });
+    await seek(ctx, 'run', 0);
+    const first = activeIn(getByTestId('block-source'));
+    ctx.clock.seek(ctx.clock.storyMs + 400);
+    await tick();
+    expect(ctx.state.lanes.traditional.ready).toBe(false);
+    expect(activeIn(getByTestId('block-source'))).toBe(first);
+    expect(text(getByTestId('block-source'))).not.toContain('line running now');
+  });
+
+  it('the javac zoom labels the build-time highlight "line ↔ bytecode", and "line running now" once ready', async () => {
+    allowMotion();
+    const { getByTestId, ctx } = mk({ zoom: 'javac' });
+    expect(text(getByTestId('block-javac'))).toContain('line ↔ bytecode');
+    expect(text(getByTestId('block-javac'))).not.toContain('line running now');
+    await seek(ctx, 'run', readyMs(ctx));
+    expect(text(getByTestId('block-javac'))).toContain('line running now');
+    expect(text(getByTestId('block-javac'))).not.toContain('line ↔ bytecode');
   });
 });
 

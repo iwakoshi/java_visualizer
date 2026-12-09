@@ -3,7 +3,7 @@
   import { t } from '../../../i18n/i18n';
   import { getJv } from '../../context';
   import { motionAllowed } from '../../motion';
-  import { activeMethod, activeMethodId, cursorLine } from '../activeMethod';
+  import { activeMethod, activeMethodId, cursorLine, isExecuting } from '../activeMethod';
 
   let { lane, zoomed = false }: { lane: LaneId; zoomed?: boolean } = $props();
 
@@ -13,8 +13,9 @@
   const methodId = $derived(activeMethodId(jv.scenario, jv.state.lanes[lane].lastEvents));
   const am = $derived(activeMethod(jv.scenario, methodId));
   const lines = $derived(am?.source?.code.replace(/\n$/, '').split('\n') ?? []);
-  /** The execution cursor: a primitive, so only a line change touches the DOM. */
-  const at = $derived(cursorLine(am, jv.clock.storyMs, motion));
+  const executing = $derived(isExecuting(jv.state, lane));
+  /** The highlighted line (execution cursor once the lane is ready): a primitive, so only a line change touches the DOM. */
+  const at = $derived(cursorLine(am, jv.clock.storyMs, motion, executing));
   const inMethod = $derived(new Set(am?.lines ?? []));
   /** Lines shown by the miniature; the zoom shows the whole file. */
   const WINDOW = 7;
@@ -31,7 +32,7 @@
 <div class:zoomed>
   <div class="file">
     {#if zoomed}{am?.source?.path ?? ''}{:else}{am?.source?.path.split('/').at(-1) ?? ''}{/if}
-    {#if zoomed && am}<span class="meth"><code>{am.hot.className}.{am.hot.method}()</code> · {t('zoom.cursor', lang)}</span>{/if}
+    {#if zoomed && am}<span class="meth"><code>{am.hot.className}.{am.hot.method}()</code> · {t(executing ? 'zoom.cursor' : 'zoom.method', lang)}</span>{/if}
   </div>
   <div class="code">
     {#each shown as l (l.n)}

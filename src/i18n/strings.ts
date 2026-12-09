@@ -127,6 +127,8 @@ export const UI_STRINGS = {
   'zoom.status.active': { pt: 'em andamento', en: 'in progress' },
   'zoom.status.done': { pt: 'concluído', en: 'done' },
   'zoom.cursor': { pt: 'linha em execução e suas instruções de bytecode', en: 'line running now and its bytecode instructions' },
+  'zoom.mapping': { pt: 'linha ↔ bytecode: a linha do código-fonte e as instruções que o javac gerou para ela', en: 'line ↔ bytecode: the source line and the instructions javac emitted for it' },
+  'zoom.method': { pt: 'método acompanhado; ele só executa quando a aplicação estiver pronta', en: 'method being followed; it only runs once the application is ready' },
   'zoom.bytecode': { pt: 'Bytecode (javap -c)', en: 'Bytecode (javap -c)' },
   'zoom.javac.pipeline': { pt: 'Pipeline do javac', en: 'javac pipeline' },
   'zoom.javac.parse': { pt: 'parse → AST', en: 'parse → AST' },

@@ -3,7 +3,7 @@
   import { t } from '../../../i18n/i18n';
   import { getJv } from '../../context';
   import { motionAllowed } from '../../motion';
-  import { activeMethod, activeMethodId, cursorLine } from '../activeMethod';
+  import { activeMethod, activeMethodId, cursorLine, isExecuting } from '../activeMethod';
   import { stepStatus } from '../progress';
 
   let { lane, zoomed = false }: { lane: LaneId; zoomed?: boolean } = $props();
@@ -14,8 +14,9 @@
   const st = $derived(jv.state.lanes[lane]);
   const methodId = $derived(activeMethodId(jv.scenario, st.lastEvents));
   const am = $derived(activeMethod(jv.scenario, methodId));
-  /** The execution cursor: a primitive, so only a line change touches the DOM. */
-  const at = $derived(cursorLine(am, jv.clock.storyMs, motion));
+  const executing = $derived(isExecuting(jv.state, lane));
+  /** The highlighted line (execution cursor once the lane is ready): a primitive, so only a line change touches the DOM. */
+  const at = $derived(cursorLine(am, jv.clock.storyMs, motion, executing));
   const instructions = $derived((am?.bytecode?.instructions ?? []).map((x) => {
     const [op, comment] = x.text.split(' //');
     return { ...x, op, comment: comment === undefined ? null : `//${comment}` };
@@ -140,7 +141,7 @@
         </div>
       </section>
     </div>
-    <p class="dim">{t('zoom.cursor', lang)}</p>
+    <p class="dim">{t(executing ? 'zoom.cursor' : 'zoom.mapping', lang)}</p>
   </div>
 {:else}
   <div class="meth">
