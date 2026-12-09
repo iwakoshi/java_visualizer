@@ -65,7 +65,22 @@ describe('UI shell', () => {
     const flags = getByTestId('flags-panel');
     expect(within(flags).getByTestId('flag-CICompilerCount').textContent).toContain('-XX:CICompilerCount=3');
     await fireEvent.input(getByLabelText('Núcleos de CPU'), { target: { value: '8' } });
+    await fireEvent.change(getByLabelText('Núcleos de CPU'));
     expect(within(flags).getByTestId('flag-CICompilerCount').textContent).toContain('-XX:CICompilerCount=4');
+  });
+
+  it('dragging a slider updates its displayed value live but re-simulates only on release (change)', async () => {
+    const { getByLabelText, getByTestId } = mk();
+    const flags = getByTestId('flags-panel');
+    for (const [label, value] of [['Núcleos de CPU', '8'], ['Classes/beans da app', '500']] as const) {
+      const slider = getByLabelText(label) as HTMLInputElement;
+      await fireEvent.input(slider, { target: { value } });
+      expect(slider.parentElement!.querySelector('output')!.textContent).toBe(value);
+    }
+    expect(within(flags).getByTestId('flag-CICompilerCount').textContent).toContain('-XX:CICompilerCount=3');
+    await fireEvent.change(getByLabelText('Núcleos de CPU'));
+    expect(within(flags).getByTestId('flag-CICompilerCount').textContent).toContain('-XX:CICompilerCount=4');
+    expect((getByLabelText('Núcleos de CPU') as HTMLInputElement).parentElement!.querySelector('output')!.textContent).toBe('8');
   });
 
   it('switching to EN translates the traditional lane title', async () => {
@@ -95,6 +110,20 @@ describe('UI shell', () => {
     expect(getByTestId('flags-panel')).toBeTruthy();
   });
 
+  it('View menu survives a focusout without relatedTarget (Safari/Firefox click) and closes on outside pointerdown', async () => {
+    const { getByRole, queryByRole, queryByTestId, getByTestId } = mk();
+    const viewBtn = getByRole('button', { name: 'Visão' });
+    await fireEvent.click(viewBtn);
+    const item = getByRole('menuitemcheckbox', { name: 'Flags efetivas' });
+    // Safari/Firefox do not focus a button on click: the focused View button blurs with relatedTarget null.
+    await fireEvent.focusOut(viewBtn, { relatedTarget: null });
+    expect(queryByRole('menu')).toBeTruthy();
+    await fireEvent.click(item);
+    expect(queryByTestId('flags-panel')).toBeNull();
+    await fireEvent.pointerDown(getByTestId('main-view'));
+    expect(queryByRole('menu')).toBeNull();
+  });
+
   it('explanation shows the caption of the latest event of the lane in focus', async () => {
     const { getByRole, getByTestId } = mk();
     await fireEvent.click(getByRole('button', { name: 'Passo' }));
@@ -109,6 +138,7 @@ describe('UI shell', () => {
     const before = getByTestId('clock-time').getAttribute('data-story-ms');
     expect(before).not.toBe('0');
     await fireEvent.input(getByLabelText('Núcleos de CPU'), { target: { value: '8' } });
+    await fireEvent.change(getByLabelText('Núcleos de CPU'));
     expect(getByTestId('clock-time').getAttribute('data-story-ms')).toBe(before);
   });
 });

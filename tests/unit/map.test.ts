@@ -114,6 +114,22 @@ describe('MapView', () => {
       expect(document.activeElement).toBe(within(getByTestId('block-engine')).getByRole('button'));
     });
 
+    it('inside a shadow root, zooming in still focuses the zoomed region', async () => {
+      const host = document.body.appendChild(document.createElement('div'));
+      const root = host.attachShadow({ mode: 'open' });
+      const target = root.appendChild(document.createElement('div'));
+      const { context } = jvContext({ mode: 'map', lang: 'en' });
+      render(MapView, { context, target });
+      const zoomBtn = within(target).getByTestId('block-engine').querySelector('button')!;
+      zoomBtn.focus();
+      expect(root.activeElement).toBe(zoomBtn);
+      await fireEvent.click(zoomBtn);
+      const region = within(target).getByTestId('block-engine');
+      expect(region.getAttribute('data-zoomed')).toBe('true');
+      expect(root.activeElement).toBe(region);
+      host.remove();
+    });
+
     it('the moved-to-build button hands focus to the native-image view', async () => {
       const { getByTestId } = mk({ lane: 'native', zoom: 'engine' });
       const btn = within(getByTestId('moved-to-build')).getByRole('button');

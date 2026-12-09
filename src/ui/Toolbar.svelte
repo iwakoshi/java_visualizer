@@ -39,10 +39,25 @@
     jv.clock.setSpeed(s);
   }
 
-  function closeOnOutside(e: FocusEvent) {
+  let menuWrap = $state<HTMLDivElement>();
+
+  /**
+   * Keyboard: closes when focus moves to a control outside the menu. A null relatedTarget is ignored:
+   * Safari and Firefox do not focus buttons on click, so a click on a menu item blurs with no target.
+   */
+  function closeOnFocusOut(e: FocusEvent) {
     const next = e.relatedTarget as Node | null;
-    if (!next || !(e.currentTarget as HTMLElement).contains(next)) viewOpen = false;
+    if (next && !(e.currentTarget as HTMLElement).contains(next)) viewOpen = false;
   }
+
+  /** Pointer: closes on a press outside the menu (composedPath also sees inside the web component's shadow root). */
+  $effect(() => {
+    if (!viewOpen || !menuWrap) return;
+    const wrap = menuWrap;
+    const onDown = (e: PointerEvent) => { if (!e.composedPath().includes(wrap)) viewOpen = false; };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  });
 </script>
 
 <div class="bar" data-testid="toolbar">
@@ -81,7 +96,7 @@
     {/each}
   </div>
 
-  <div class="group menu-wrap" onfocusout={closeOnOutside}>
+  <div class="group menu-wrap" bind:this={menuWrap} onfocusout={closeOnFocusOut}>
     <button
       type="button" class="btn" aria-haspopup="menu" aria-expanded={viewOpen} aria-controls="{uid}-view"
       onclick={() => (viewOpen = !viewOpen)}

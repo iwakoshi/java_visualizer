@@ -74,7 +74,8 @@
     if (z === shownZoom || !stage) return;
     const from = shownZoom;
     shownZoom = z;
-    const focused = document.activeElement;
+    // Inside a shadow root (the web component), the document only sees the host: ask the stage's own root.
+    const focused = (stage.getRootNode() as Document | ShadowRoot).activeElement;
     if (focused && focused !== document.body) return;   // focus survived (e.g. the lane selector)
     const target = z === null
       ? stage.querySelector<HTMLElement>(`[data-testid="block-${from}"] button`) ?? stage.querySelector<HTMLElement>('.grid button')
