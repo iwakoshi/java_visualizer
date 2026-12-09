@@ -16,6 +16,8 @@ export const DEFAULT_PARAMS: Params = {
 
 const ALL_LANES: LaneId[] = ['traditional', 'quarkus-jvm', 'native'];
 const BLOCKS: BlockId[] = ['source', 'javac', 'classloading', 'memory', 'engine', 'cpu', 'augmentation', 'native-image'];
+/** Friendlier zoom names accepted in URLs (spec §8 uses `zoom=jit`). */
+const ZOOM_ALIASES = new Map<string, BlockId>([['jit', 'engine']]);
 const SPEEDS: Speed[] = [0.25, 0.5, 1, 2, 4];
 const DEFAULT_SCENARIO = 'orders';
 
@@ -39,7 +41,7 @@ export function parseConfig(q: URLSearchParams, knownScenarios: string[]): ViewC
   const ln = q.get('lane');
   const lane = ALL_LANES.find(l => l === ln) ?? 'quarkus-jvm';
   const z = q.get('zoom');
-  const zoom = BLOCKS.find(b => b === z) ?? null;
+  const zoom = BLOCKS.find(b => b === (ZOOM_ALIASES.get(z ?? '') ?? z)) ?? null;
   const tSec = num(q.get('t'));
   const t = tSec === null ? 0 : Math.min(STORY_TOTAL_MS, Math.max(0, tSec * 1000));
   const sp = num(q.get('speed'));

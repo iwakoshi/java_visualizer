@@ -20,6 +20,10 @@ describe('parseConfig', () => {
     expect(toQuery(c).startsWith('?')).toBe(false);
     expect(toQuery(parse(''))).toBe('');
   });
+  it('accepts zoom=jit as an alias of the engine block (spec §8 example)', () => {
+    expect(parse('zoom=jit').zoom).toBe('engine');
+    expect(toQuery(parse('zoom=jit'))).toBe('zoom=engine');
+  });
   it('falls back on invalid values', () => {
     const c = parse('zoom=foo&t=-5&lanes=&lang=fr&cores=abc&speed=3&scenario=nope&stopAt=2');
     expect(c.zoom).toBeNull();

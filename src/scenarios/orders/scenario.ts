@@ -36,9 +36,11 @@ const hotMethods: HotMethod[] = [
   { id: 'OrderService.process', className: 'OrderService', method: 'process', callsPerRequest: 1 },
 ];
 
-const JVMS5 = 'https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-5.html';
+const JVMS5 = 'https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-5.html';
+const JAVAC = 'https://docs.oracle.com/en/java/javase/25/docs/specs/man/javac.html';
+const API = 'https://docs.oracle.com/en/java/javase/25/docs/api/';
 const JAVA_CMD = 'https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html';
-const HOTSPOT_PERF = 'https://docs.oracle.com/en/java/javase/21/vm/java-hotspot-virtual-machine-performance-enhancements.html';
+const HOTSPOT_PERF = 'https://docs.oracle.com/en/java/javase/25/vm/java-hotspot-virtual-machine-performance-enhancements.html';
 const NATIVE = 'https://www.graalvm.org/latest/reference-manual/native-image/';
 
 const c = (pt: string, en: string): Localized => ({ pt, en });
@@ -98,17 +100,17 @@ const captions: Record<EventKind, Localized> = {
 };
 
 const refs: Record<EventKind, string> = {
-  'javac.parse': 'https://docs.oracle.com/en/java/javase/21/docs/specs/man/javac.html',
-  'ap.round': 'https://docs.oracle.com/en/java/javase/21/docs/api/java.compiler/javax/annotation/processing/Processor.html',
-  'javac.emit': 'https://docs.oracle.com/en/java/javase/21/docs/specs/man/javac.html',
+  'javac.parse': JAVAC,
+  'ap.round': `${API}java.compiler/javax/annotation/processing/Processor.html`,
+  'javac.emit': JAVAC,
   'augment.generate': 'https://quarkus.io/guides/writing-extensions',
   'native.analysis': NATIVE,
   'native.compile': NATIVE,
   'jvm.boot': JVMS5,
   'native.boot': `${NATIVE}basics/`,
   'cl.load': JVMS5,
-  'cl.scan': 'https://quarkus.io/guides/cdi-reference',
-  'reflection': 'https://docs.oracle.com/javase/tutorial/reflect/',
+  'cl.scan': `${API}java.base/java/lang/ClassLoader.html`,
+  'reflection': `${API}java.base/java/lang/reflect/package-summary.html`,
   'di.wire': 'https://quarkus.io/guides/cdi-reference',
   'ready': 'https://quarkus.io/guides/performance-measure',
   'jit.enqueue': JAVA_CMD,

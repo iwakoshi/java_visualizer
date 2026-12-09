@@ -42,6 +42,14 @@ describe('orders scenario', () => {
     }
   });
 
+  it('refs follow the JDK 25 model and runtime-only kinds never point at a Quarkus guide', () => {
+    for (const k of EVENT_KINDS) {
+      const r = orders.refs[k]!;
+      expect(r, k).not.toMatch(/javase\/(specs\/jvms\/se)?(1\d|2[0-4])\b|javase\/tutorial/);
+    }
+    for (const k of ['cl.scan', 'reflection'] as const) expect(orders.refs[k], k).not.toMatch(/quarkus/);
+  });
+
   it('captions never name a framework for the traditional lane', () => {
     for (const k of EVENT_KINDS) {
       const text = `${orders.captions[k]!.pt} ${orders.captions[k]!.en}`;
