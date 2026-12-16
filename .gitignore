@@ -5,3 +5,6 @@ dist/
 content-src/**/target/
 test-results/
 playwright-report/
+.claude/
+.env
+.env.*

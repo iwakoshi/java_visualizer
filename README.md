@@ -21,7 +21,7 @@ npx playwright install chromium   # uma vez
 npx playwright test  # ponta a ponta contra o build (sobe `vite preview` sozinho)
 ```
 
-O deploy no GitHub Pages é feito por `.github/workflows/pages.yml` a cada push na `main`
+O deploy no GitHub Pages é feito por `.github/workflows/pages.yml` a cada push na `master`
 (Settings → Pages → Source: *GitHub Actions*).
 
 ## Embutir
@@ -99,7 +99,7 @@ Portuguese and English (`lang=pt|en`).
 **Run:** `npm ci`, then `npm run dev`; `npm test` (unit), `npm run build` (writes `dist/` and
 `dist/wc/jvm-visualizer.js`), `npx playwright install chromium` once and `npx playwright test`
 (end-to-end, against the build). GitHub Pages deploys from `.github/workflows/pages.yml` on
-every push to `main` (Settings → Pages → Source: *GitHub Actions*).
+every push to `master` (Settings → Pages → Source: *GitHub Actions*).
 
 **Embed** with the `<iframe>` or the `<jvm-visualizer>` web component shown above (the app's
 **Share** button generates both for the current view). The iframe posts
