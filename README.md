@@ -86,6 +86,10 @@ O código Java, o bytecode e os artefatos exibidos vêm de um projeto Quarkus re
 `content-src/`; veja [`content-src/README.md`](content-src/README.md)
 (`node content-src/scripts/extract.mjs`).
 
+## Licença
+
+Copyright 2026 Fabio Iwakoshi. Distribuído sob a [Apache License 2.0](LICENSE).
+
 ---
 
 ## English
@@ -109,3 +113,5 @@ Web-component attributes are the URL parameters in the table above (any case); e
 its own state and clock in a styled Shadow DOM.
 
 **Regenerating content:** see [`content-src/README.md`](content-src/README.md).
+
+**License:** Copyright 2026 Fabio Iwakoshi. Licensed under the [Apache License 2.0](LICENSE).
