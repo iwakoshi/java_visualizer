@@ -1,4 +1,4 @@
-import type { Phase, Timeline } from './types';
+import type { LaneId, Phase, Timeline } from './types';
 
 export const STORY_BUILD_MS = 8000;
 export const STORY_STARTUP_MS = 6000;
@@ -19,6 +19,12 @@ export function toSim(storyMs: number, tl: Timeline): { phase: Phase; simMs: num
     phase: 'run',
     simMs: STARTUP_SIM_MS + ((storyMs - STARTUP_END) / STORY_RUN_MS) * (tl.runEndMs - STARTUP_SIM_MS),
   };
+}
+
+/** The timeline with its build stretch scaled to the longest build among `lanes` (all lanes when none match). */
+export function withBuildScale(tl: Timeline, lanes: LaneId[]): Timeline {
+  const ends = tl.lanes.filter((l) => lanes.includes(l.lane)).map((l) => l.buildEndMs);
+  return ends.length ? { ...tl, maxBuildMs: Math.max(...ends) } : tl;
 }
 
 /** Inverse of toSim. */

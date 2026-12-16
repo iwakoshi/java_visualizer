@@ -18,13 +18,13 @@ const TIER3_ZONE_SHARE = 0.25;
 
 /**
  * Invocation-counter bar of a method: with tiered compilation, 0..200 (→ C1, tier 3) then 0..5000 counted
- * since entering tier 3 (→ C2, tier 4); TieredStopAtLevel=1 stops at the first; without tiered, 0..10000 (→ C2).
+ * since entering tier 3 (→ C2, tier 4); TieredStopAtLevel=1 stops at the first; without tiered, 0..6650 (→ C2).
  * `tier3Base` is the invocation count when the method entered tier 3.
  */
 export function counterZones(m: Pick<MethodState, 'tier' | 'invocations'>, tier3Base: number, p: TierOpts): CounterZone[] {
   const frac = (n: number, of: number) => Math.min(1, Math.max(0, n / of));
   if (!p.tieredCompilation) {
-    return [{ share: 1, threshold: C.COMPILE_THRESHOLD, fill: m.tier === 4 ? 1 : frac(m.invocations, C.COMPILE_THRESHOLD) }];
+    return [{ share: 1, threshold: C.NO_TIERED_INVOCATION_THRESHOLD, fill: m.tier === 4 ? 1 : frac(m.invocations, C.NO_TIERED_INVOCATION_THRESHOLD) }];
   }
   const first = { threshold: C.TIER3_INVOCATION_THRESHOLD, fill: m.tier === 0 ? frac(m.invocations, C.TIER3_INVOCATION_THRESHOLD) : 1 };
   if (p.tieredStopAtLevel === 1) return [{ share: 1, ...first }];

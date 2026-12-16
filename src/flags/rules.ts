@@ -20,14 +20,17 @@ export function activeProcessorCount(p: Pick<Params, 'cores' | 'containerCpuLimi
 
 const log2i = (n: number): number => Math.floor(Math.log2(n));
 
-/** CICompilerCount as in compilationPolicy.cpp (tiered), split between C1 and C2 threads. */
+/** Fewest compiler threads (min_count in compilationPolicy.cpp): one per compiler that exists in this mode. */
+const minCompilers = (p: TieredOpts): number => (p.tieredCompilation && p.tieredStopAtLevel === 4 ? 2 : 1);
+
+/** CICompilerCount as in CompilationPolicy::initialize() (compilationPolicy.cpp), split between C1 and C2 threads. */
 export function ciCompilerCount(
   activeCpus: number,
   opts: TieredOpts = { tieredCompilation: true, tieredStopAtLevel: 4 },
 ): { total: number; c1: number; c2: number } {
   const log = log2i(Math.max(activeCpus, 1));
   const loglog = log2i(Math.max(log, 1));
-  const total = Math.max(Math.floor((log * loglog * 3) / 2), 2);
+  const total = Math.max(Math.floor((log * loglog * 3) / 2), minCompilers(opts));
   if (!opts.tieredCompilation) return { total, c1: 0, c2: total };
   if (opts.tieredStopAtLevel === 1) return { total, c1: total, c2: 0 };
   const c1 = Math.max(Math.floor(total / 3), 1);
@@ -42,7 +45,7 @@ function parallelGcThreads(n: number): number {
 
 function ciRule(n: number, ci: { total: number; c1: number; c2: number }, p: TieredOpts): Localized {
   const head = (l: 'pt' | 'en') =>
-    `${l === 'pt' ? 'Com' : 'With'} ${n} CPU(s): total = ${l === 'pt' ? 'máx' : 'max'}(⌊log₂(n) · ⌊log₂(log₂(n))⌋ · 3/2⌋, 2) = ${ci.total}`;
+    `${l === 'pt' ? 'Com' : 'With'} ${n} CPU(s): total = ${l === 'pt' ? 'máx' : 'max'}(⌊⌊log₂(n)⌋ · ⌊log₂(log₂(n))⌋ · 3/2⌋, ${minCompilers(p)}) = ${ci.total}`;
   if (!p.tieredCompilation) {
     return {
       pt: `${head('pt')}; sem TieredCompilation só existe o C2 (sem C1): ${ci.c2} thread(s) C2.`,

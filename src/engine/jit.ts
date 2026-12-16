@@ -62,7 +62,7 @@ export function runJit(
   /** Next compilation the method's counters ask for, if any. */
   const nextCompile = (m: SimMethod): { target: Tier; compiler: Compiler } | null => {
     if (!p.tieredCompilation) {
-      return m.tier === 0 && m.invocations >= C.COMPILE_THRESHOLD ? { target: 4, compiler: 'c2' } : null;
+      return m.tier === 0 && m.invocations >= C.NO_TIERED_INVOCATION_THRESHOLD ? { target: 4, compiler: 'c2' } : null;
     }
     if (m.tier === 0 && m.invocations >= C.TIER3_INVOCATION_THRESHOLD) {
       return p.tieredStopAtLevel === 1 ? { target: 1, compiler: 'c1' } : { target: 3, compiler: 'c1' };

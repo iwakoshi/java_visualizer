@@ -153,10 +153,10 @@ describe('engine zoom', () => {
     expect(marks[0]).toContain('5000');
   });
 
-  it('marks the counters at 10000 with tieredCompilation=false', () => {
+  it('marks the counters at 6650 with tieredCompilation=false', () => {
     const { getByTestId } = mk({ zoom: 'engine', params: { ...DEFAULT_PARAMS, tieredCompilation: false } });
     const marks = within(getByTestId('block-engine')).getAllByTestId('counter-marks').map(text);
-    expect(marks[0]).toContain('10000');
+    expect(marks[0]).toContain('6650');
     expect(marks[0]).not.toContain('5000');
   });
 

@@ -71,8 +71,8 @@ const captions: Record<EventKind, Localized> = {
     'O executável nativo inicia direto em código de máquina: o heap da imagem já traz os objetos criados no build, sem JVM para iniciar, sem carregar nem verificar classes e sem JIT.',
     'The native executable starts straight in machine code: the image heap already holds the objects created at build time, with no JVM to start, no class loading or verification and no JIT.'),
   'cl.load': c(
-    'O class loader localiza o .class, valida o bytecode e prepara a classe: carregar, ligar e inicializar.',
-    'The class loader finds the .class, verifies the bytecode and prepares the class: load, link, initialize.'),
+    'O class loader localiza o .class, valida o bytecode e prepara a classe (carregar e ligar). A inicialização espera o primeiro uso ativo.',
+    'The class loader finds the .class, verifies the bytecode and prepares the class (load and link). Initialization waits for the first active use.'),
   'cl.scan': c(
     'O framework tradicional varre o classpath em runtime procurando classes anotadas; isso custa tempo a cada start.',
     'The traditional framework scans the classpath at runtime looking for annotated classes; this costs time on every start.'),
@@ -119,6 +119,14 @@ const refs: Record<EventKind, string> = {
   'jit.deopt': JAVA_CMD,
 };
 
+/** The traditional lane is framework-neutral: its sources must not be Quarkus guides. */
+const laneRefs: Scenario['laneRefs'] = {
+  traditional: {
+    'di.wire': 'https://jakarta.ee/specifications/dependency-injection/2.0/',
+    'ready': 'https://kubernetes.io/docs/concepts/workloads/pods/probes/',
+  },
+};
+
 export const orders: Scenario = {
   id: 'orders',
   title: c('Pedidos (orders)', 'Orders'),
@@ -131,4 +139,5 @@ export const orders: Scenario = {
   anonymousHotMethods: 60,
   captions,
   refs,
+  laneRefs,
 };

@@ -12,9 +12,9 @@
     return true;
   }
 
-  /** JIT flags have no effect on the native lane: there is no JIT in a native executable. */
+  /** On the native lane there is no JIT, and GraalVM Community's default Serial GC has no parallel or concurrent threads. */
   export function appliesTo(lane: LaneId, f: FlagValue): boolean {
-    return !(lane === 'native' && f.area === 'jit');
+    return !(lane === 'native' && (f.area === 'jit' || f.area === 'gc'));
   }
 
   /** Command-line form: system properties as -D, booleans as -XX:+/-, the rest as -XX:Name=value. */
@@ -47,7 +47,7 @@
           {#if f.applies}
             <span class="badge {f.source}">{t(`flag.source.${f.source}` as const, lang)}</span>
           {:else}
-            <span class="badge na" title={t('flag.na.native.hint', lang)}>{t('flag.na.native', lang)}</span>
+            <span class="badge na" title={t(f.area === 'gc' ? 'flag.na.native.gcHint' : 'flag.na.native.hint', lang)}>{t('flag.na.native', lang)}</span>
           {/if}
         </div>
         <p class="rule">{loc(f.rule, lang)}</p>

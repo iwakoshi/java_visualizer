@@ -48,6 +48,10 @@ export const UI_STRINGS = {
     pt: 'O executável nativo não tem JIT: o código já foi compilado no build, então esta flag não tem efeito.',
     en: 'The native executable has no JIT: the code was compiled at build time, so this flag has no effect.',
   },
+  'flag.na.native.gcHint': {
+    pt: 'O executável nativo usa por padrão o Serial GC na GraalVM Community, que não tem threads paralelas nem concorrentes: esta flag não tem efeito.',
+    en: 'The native executable uses the Serial GC by default in GraalVM Community, which has no parallel or concurrent threads: this flag has no effect.',
+  },
   'explain.empty': { pt: 'Aperte Executar ou Passo para ver o que acontece nesta pista.', en: 'Press Run or Step to see what happens in this lane.' },
   'explain.source': { pt: 'Fonte oficial', en: 'Official source' },
   'map.title': { pt: 'Mapa da JVM', en: 'JVM map' },
@@ -160,8 +164,8 @@ export const UI_STRINGS = {
   'zoom.cl.phase.prepare': { pt: 'ligar: preparar/resolver', en: 'link: prepare/resolve' },
   'zoom.cl.phase.init': { pt: 'inicializar', en: 'init' },
   'zoom.cl.phasesNote': {
-    pt: 'A ligação tem três etapas: verificar, preparar e resolver (JVMS §5.4); inicializar (bloco static) acontece no primeiro uso ativo da classe.',
-    en: "Linking has three steps: verify, prepare and resolve (JVMS §5.4); initialization (the static block) runs on the class's first active use.",
+    pt: 'A ligação tem três etapas: verificar, preparar e resolver (JVMS §5.4); inicializar (bloco static) acontece no primeiro uso ativo da classe. Nesta simulação, as classes da app só são inicializadas quando a DI cria os beans.',
+    en: "Linking has three steps: verify, prepare and resolve (JVMS §5.4); initialization (the static block) runs on the class's first active use. In this simulation, app classes are only initialized when DI creates the beans.",
   },
   'zoom.cl.runtimeCost': { pt: 'Trabalho do framework no startup (cresce com os beans)', en: 'Framework work at startup (grows with beans)' },
   'zoom.cl.noScan': {
@@ -174,8 +178,8 @@ export const UI_STRINGS = {
     en: 'Simplified: invocation counter only (HotSpot also counts loop back-edges). The C2 threshold counts from entering tier 3.',
   },
   'zoom.jit.countersNoTiered': {
-    pt: 'Sem TieredCompilation: interpretado até 10000 invocações, depois direto para o C2.',
-    en: 'Without TieredCompilation: interpreted up to 10000 invocations, then straight to C2.',
+    pt: 'Sem TieredCompilation: interpretado até cerca de 6650 invocações (as últimas 5000 coletando perfil), depois direto para o C2.',
+    en: 'Without TieredCompilation: interpreted up to about 6650 invocations (the last 5000 collecting a profile), then straight to C2.',
   },
   'zoom.jit.countersStopAt1': {
     pt: 'TieredStopAtLevel=1: depois de 200 invocações vai para o C1 (tier 1, sem profiling) e para ali.',

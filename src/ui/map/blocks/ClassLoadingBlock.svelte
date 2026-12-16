@@ -2,6 +2,7 @@
   import type { LaneId, Scenario } from '../../../engine/types';
   import { t } from '../../../i18n/i18n';
   import { getJv } from '../../context';
+  import { initWindows } from '../classInit';
   import { stepStatus } from '../progress';
 
   let { lane, zoomed = false }: { lane: LaneId; zoomed?: boolean } = $props();
@@ -31,6 +32,7 @@
   const laneTl = $derived(jv.timeline.lanes.find((l) => l.lane === lane) ?? null);
   /** Run ms of each cl.load, in load order. */
   const loadTimes = $derived(laneTl?.events.filter((e) => e.kind === 'cl.load').map((e) => e.t) ?? []);
+  const inits = $derived(laneTl ? initWindows(laneTl) : []);
   const loaderOf = $derived(new Map(jv.scenario.classes.map((c) => [c.name, c.loader])));
   /** Startup work of a traditional framework, whose cost grows with the number of beans. */
   const runtimeSegs = $derived(laneTl?.segments.filter((x) => x.phase === 'run' && x.block === 'classloading'
@@ -40,7 +42,7 @@
   const short = (name: string) => name.split('.').at(-1) ?? name;
 
   // ---- zoom: clock-dependent bits ----
-  /** Phase the latest loaded class is in: it walks load → link (verify, prepare/resolve) → init until the next class loads. */
+  /** Load/link phase the latest loaded class is in, until the next class loads; init has its own time (initWindows). */
   const phaseIdx = $derived.by(() => {
     const i = st.loadedClasses.length - 1;
     if (i < 0 || jv.state.phase !== 'run') return -1;
@@ -49,6 +51,12 @@
     const p = to > from ? (jv.state.simMs - from) / (to - from) : 1;
     return Math.min(PHASES.length - 1, Math.max(0, Math.floor(p * PHASES.length)));
   });
+  function phaseState(i: number, k: number): { on: boolean; now: boolean } {
+    const ms = jv.state.simMs;
+    if (PHASES[k] === 'init') return { on: ms >= inits[i].start, now: ms >= inits[i].start && ms < inits[i].end };
+    const last = i === st.loadedClasses.length - 1;
+    return { on: !last || k <= phaseIdx, now: last && k === phaseIdx };
+  }
   const runtime = $derived(runtimeSegs.map((seg) => ({ seg, ...stepStatus(seg, jv.state.phase, jv.state.simMs) })));
 </script>
 
@@ -98,7 +106,8 @@
               <span class="idx">{i + 1}</span><code title={n}>{n}</code>
               <span class="phases">
                 {#each PHASES as ph, k (ph)}
-                  <span class="ph" class:on={!last || k <= phaseIdx} class:now={last && k === phaseIdx}>{t(`zoom.cl.phase.${ph}`, lang)}</span>
+                  {@const s = phaseState(i, k)}
+                  <span class="ph" class:on={s.on} class:now={s.now} data-phase={ph} data-on={s.on}>{t(`zoom.cl.phase.${ph}`, lang)}</span>
                 {/each}
               </span>
             </li>
