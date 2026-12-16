@@ -19,7 +19,11 @@ export const SIM_STEP_MS = 50;
 export const RUN_END_MS = 120000;
 export const TIER3_INVOCATION_THRESHOLD = 200;
 export const TIER4_INVOCATION_THRESHOLD = 5000;  // counted since entering tier 3
-export const COMPILE_THRESHOLD = 10000;          // -XX:-TieredCompilation: tier 0 → 4
+/**
+ * -XX:-TieredCompilation, tier 0 → 4: the interpreter starts profiling at 33% (Tier0ProfilingStartPercentage) of 5000
+ * calls, and C2 compiles after 5000 profiled ones. CompileThreshold=10000 only counts when set on the command line.
+ */
+export const NO_TIERED_INVOCATION_THRESHOLD = 1650 + TIER4_INVOCATION_THRESHOLD;
 export const C1_COMPILE_MS = 50;
 export const C2_COMPILE_MS = 400;
 /** Cost of one call, in µs, per tier (0 interpreted, 1/3 C1, 4 C2, aot native-image). */

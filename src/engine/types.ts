@@ -39,6 +39,7 @@ export interface Scenario {
   anonymousHotMethods: number;      // métodos "do resto da app" que entram na fila do JIT
   captions: Partial<Record<EventKind, Localized>>;
   refs: Partial<Record<EventKind, string>>;   // URL da fonte oficial
+  laneRefs?: Partial<Record<LaneId, Partial<Record<EventKind, string>>>>;   // exceções de refs por pista
 }
 
 export type EventKind =

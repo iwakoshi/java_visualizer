@@ -8,7 +8,7 @@
   const lane = $derived(jv.config.lane);
   const latest = $derived(jv.state.lanes[lane].lastEvents.at(-1) ?? null);
   const caption = $derived(latest ? jv.scenario.captions[latest.kind] : undefined);
-  const ref = $derived(latest ? jv.scenario.refs[latest.kind] : undefined);
+  const ref = $derived(latest ? jv.scenario.laneRefs?.[lane]?.[latest.kind] ?? jv.scenario.refs[latest.kind] : undefined);
 </script>
 
 <Panel title={t('panel.explanation', lang)} color="#34d399" icon="info" testid="explanation-panel">

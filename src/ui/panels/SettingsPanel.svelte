@@ -38,13 +38,12 @@
 
   /**
    * Values of sliders being dragged. Each param change re-simulates (~100 ms), so `input` only updates
-   * the displayed value and the param is applied on `change` (release, or each keyboard step).
+   * the displayed value and the param is applied on `change` (release, or each keyboard step). As overridden
+   * deriveds they fall back to the param whenever it changes, even if a drag ended without `change`.
    */
-  let drag = $state<{ cores?: string; limit?: string; beans?: string }>({});
-  function commit(key: 'cores' | 'limit' | 'beans', v: string, apply: (v: string) => void) {
-    drag[key] = undefined;
-    apply(v);
-  }
+  let cores = $derived(String(p.cores));
+  let limit = $derived(String(p.containerCpuLimit ?? ''));
+  let beans = $derived(String(p.beans));
 </script>
 
 <Panel title={t('panel.settings', lang)} color="#93c5fd" icon="sliders" testid="settings-panel">
@@ -56,9 +55,9 @@
 
     <label for="{uid}-cores">{t('settings.cores', lang)}</label>
     <div class="row">
-      <input id="{uid}-cores" type="range" min="1" max={Math.max(MAX_CORES, p.cores)} step="1" value={drag.cores ?? p.cores}
-        oninput={(e) => (drag.cores = e.currentTarget.value)} onchange={(e) => commit('cores', e.currentTarget.value, setCores)} />
-      <output class="num">{drag.cores ?? p.cores}</output>
+      <input id="{uid}-cores" type="range" min="1" max={Math.max(MAX_CORES, p.cores)} step="1" value={cores}
+        oninput={(e) => (cores = e.currentTarget.value)} onchange={(e) => setCores(e.currentTarget.value)} />
+      <output class="num">{cores}</output>
     </div>
 
     <label class="check">
@@ -68,17 +67,17 @@
     {#if p.containerCpuLimit !== null}
       <label for="{uid}-limit">{t('settings.cpuLimit', lang)}</label>
       <div class="row">
-        <input id="{uid}-limit" type="range" min="0.5" max={p.cores} step="0.5" value={drag.limit ?? p.containerCpuLimit}
-          oninput={(e) => (drag.limit = e.currentTarget.value)} onchange={(e) => commit('limit', e.currentTarget.value, setLimit)} />
-        <output class="num">{drag.limit ?? p.containerCpuLimit}</output>
+        <input id="{uid}-limit" type="range" min="0.5" max={p.cores} step="0.5" value={limit}
+          oninput={(e) => (limit = e.currentTarget.value)} onchange={(e) => setLimit(e.currentTarget.value)} />
+        <output class="num">{limit}</output>
       </div>
     {/if}
 
     <label for="{uid}-beans">{t('settings.beans', lang)}</label>
     <div class="row">
-      <input id="{uid}-beans" type="range" min="1" max="2000" step="1" value={drag.beans ?? p.beans}
-        oninput={(e) => (drag.beans = e.currentTarget.value)} onchange={(e) => commit('beans', e.currentTarget.value, (v) => setInt('beans', v, 1, 2000))} />
-      <output class="num">{drag.beans ?? p.beans}</output>
+      <input id="{uid}-beans" type="range" min="1" max="2000" step="1" value={beans}
+        oninput={(e) => (beans = e.currentTarget.value)} onchange={(e) => setInt('beans', e.currentTarget.value, 1, 2000)} />
+      <output class="num">{beans}</output>
     </div>
 
     <label for="{uid}-load">{t('settings.load', lang)}</label>

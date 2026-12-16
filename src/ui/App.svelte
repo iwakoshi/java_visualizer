@@ -2,7 +2,7 @@
   import { parseConfig, type ViewConfig } from '../embed/params';
   import { simulate } from '../engine/simulate';
   import { stateAt } from '../engine/state';
-  import { STORY_TOTAL_MS, toStory } from '../engine/timescale';
+  import { STORY_TOTAL_MS, toStory, withBuildScale } from '../engine/timescale';
   import type { BlockId, LaneId } from '../engine/types';
   import { detectLang, t } from '../i18n/i18n';
   import type { Lang } from '../i18n/types';
@@ -49,11 +49,14 @@
 
   const scenario = $derived(SCENARIOS[config.scenario] ?? SCENARIOS[DEFAULT_SCENARIO_ID]);
   // Re-simulates whenever any param changes; the clock (and its storyMs) is untouched.
-  const timeline = $derived(simulate(scenario, $state.snapshot(config.params)));
+  const simulated = $derived(simulate(scenario, $state.snapshot(config.params)));
+  /** Lanes on screen set the build scale; the map also counts its lane in focus, which Compare may have hidden. */
+  const scaleLanes = $derived<LaneId[]>(config.mode === 'compare' ? [...config.lanes] : [...config.lanes, config.lane]);
+  const timeline = $derived(withBuildScale(simulated, scaleLanes));
 
   const clock = createClock({
     totalMs: STORY_TOTAL_MS,
-    eventStoryTimes: () => timeline.lanes.flatMap((l) => l.events.map((e) => toStory(e.phase, e.t, timeline))),
+    eventStoryTimes: () => timeline.lanes.filter((l) => scaleLanes.includes(l.lane)).flatMap((l) => l.events.map((e) => toStory(e.phase, e.t, timeline))),
     initialMs: start.t,
     autoplay: wantsAutoplay && !gate,
   });
