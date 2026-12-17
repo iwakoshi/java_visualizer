@@ -58,6 +58,8 @@ export const SURVIVOR_MB = YOUNG_MB * 0.1;        // each of the two
 export const OLD_MB = HEAP_MAX_MB - YOUNG_MB;
 /** Segmented code cache of JDK 25 (ReservedCodeCacheSize=240 MB). */
 export const CODE_SEGMENT_MB = { 'non-nmethods': 5.6, profiled: 117.2, 'non-profiled': 117.2 } as const;
+/** Without tiered compilation (or stopping at level 1) JDK 25 uses one 48 MB code cache, with no segments. */
+export const CODE_CACHE_UNSEGMENTED_MB = 48;
 export const NON_NMETHODS_USED_MB = 2.4;          // interpreter + stubs, from boot
 export const CODE_BLOB_KB = { 1: 6, 2: 8, 3: 10, 4: 14 } as const;
 /** Sim ms a replaced ("not entrant") blob stays visible before it is swept. */

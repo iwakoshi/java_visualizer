@@ -2,7 +2,7 @@ import { fireEvent, render, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EDEN_MB } from '../../src/engine/constants';
-import type { ViewConfig } from '../../src/embed/params';
+import { DEFAULT_PARAMS, type ViewConfig } from '../../src/embed/params';
 import { toStory } from '../../src/engine/timescale';
 import type { LaneId, Phase } from '../../src/engine/types';
 import { t } from '../../src/i18n/i18n';
@@ -169,3 +169,36 @@ describe('memory miniature', () => {
     expect(text(tile)).toMatch(/\d+(\.\d+)? MB/);
   });
 });
+
+describe('memory zoom: final review fixes', () => {
+  it('shows a single 48 MB code cache without tiered compilation', async () => {
+    const { getByTestId, queryByTestId, ctx } = mk({ params: { ...DEFAULT_PARAMS, tieredCompilation: false } });
+    await seek(ctx, 'run', 60000);
+    expect(queryByTestId('segment-profiled')).toBeNull();
+    expect(getByTestId('segment-unified')).toBeTruthy();
+    expect(text(getByTestId('mem-codecache'))).toContain('48 MB');
+    expect(text(getByTestId('mem-codecache'))).not.toContain('240');
+  });
+
+  it('holds the eden bar and highlights the counter when collections are too fast to animate', async () => {
+    const fast = mk({ params: { ...DEFAULT_PARAMS, load: 100000 } });
+    await seek(fast.ctx, 'run', 60000);
+    expect(fast.getByTestId('heap-gcs').dataset.fast).toBe('true');
+    expect(fast.getByTestId('heap-eden').dataset.fast).toBe('true');
+    expect(text(fast.getByTestId('heap-eden'))).toContain(t('mem.heap.fast', 'en'));
+    fast.unmount();
+    const slow = mk();
+    await seek(slow.ctx, 'run', 60000);
+    expect(slow.getByTestId('heap-gcs').dataset.fast).toBe('false');
+  });
+});
+
+describe('memory miniature at high load', () => {
+  it('holds the heap bar instead of flickering', async () => {
+    const { getAllByTestId, ctx } = mk({ zoom: null, params: { ...DEFAULT_PARAMS, load: 100000 } });
+    await seek(ctx, 'run', 60000);
+    const heap = getAllByTestId('mini-bar').at(-1)!;
+    expect(heap.dataset.fast).toBe('true');
+  });
+});
+

@@ -177,3 +177,32 @@ describe('memoryAt', () => {
     for (const id of ALL_LANES) expect(run.lanes[id].memory).toEqual(at(tl, id, run.simMs));
   });
 });
+
+describe('final review fixes', () => {
+  it('uses one 48 MB unsegmented code cache without tiered compilation or when stopping at level 1', () => {
+    for (const over of [{ tieredCompilation: false }, { tieredStopAtLevel: 1 as const }]) {
+      const x = sim({ ...over, beans: 2000, load: 100000 });
+      for (const t of instants(x, 10)) {
+        const cc = at(x, 'traditional', t).codeCache!;
+        expect(cc.segmented).toBe(false);
+        expect(cc.reservedMb).toBe(C.CODE_CACHE_UNSEGMENTED_MB);
+        const total = cc.usedMb['non-nmethods'] + cc.usedMb.profiled + cc.usedMb['non-profiled'];
+        expect(total).toBeLessThanOrEqual(C.CODE_CACHE_UNSEGMENTED_MB);
+      }
+    }
+    const seg = at(tl, 'traditional', tl.runEndMs).codeCache!;
+    expect(seg.segmented).toBe(true);
+    expect(seg.reservedMb).toBeCloseTo(240, 9);
+  });
+
+  it('gives the time between young collections at the current allocation rate', () => {
+    expect(at(tl, 'traditional', 0).heap.gcIntervalMs).toBeNull();
+    const big = sim({ load: 100000 });
+    const fast = at(big, 'quarkus-jvm', big.runEndMs).heap.gcIntervalMs!;
+    const slow = at(tl, 'quarkus-jvm', tl.runEndMs).heap.gcIntervalMs!;
+    expect(fast).toBeLessThan(slow);
+    const rps = Math.min(1000, laneOf(tl, 'quarkus-jvm').samples.at(-1)!.rps);
+    expect(slow).toBeCloseTo(C.EDEN_MB / ((rps * C.ALLOC_PER_REQUEST_KB) / 1024) * 1000, 6);
+  });
+});
+

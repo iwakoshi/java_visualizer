@@ -37,7 +37,7 @@ function served(lane: LaneTimeline, load: number): Served {
   return out;
 }
 
-function codeCache(lane: LaneTimeline, s: Scenario, simMs: number, sample: LaneSample): NonNullable<MemoryState['codeCache']> {
+function codeCache(lane: LaneTimeline, s: Scenario, p: Params, simMs: number, sample: LaneSample): NonNullable<MemoryState['codeCache']> {
   const hot = new Set(s.hotMethods.map((h) => h.id));
   const blobs: { blob: CodeBlob; discardedAt: number | null }[] = [];
   const live = new Map<string, (typeof blobs)[number]>();
@@ -71,12 +71,20 @@ function codeCache(lane: LaneTimeline, s: Scenario, simMs: number, sample: LaneS
     kb[SEGMENT_OF[m.tier]] += C.CODE_BLOB_KB[m.tier];
   }
   shown.forEach((b) => { kb[b.segment] += C.CODE_BLOB_KB[b.tier]; });
-  const usedMb: Record<CodeSegment, number> = {
-    'non-nmethods': C.NON_NMETHODS_USED_MB,
-    profiled: Math.min(C.CODE_SEGMENT_MB.profiled, kb.profiled / 1024),
-    'non-profiled': Math.min(C.CODE_SEGMENT_MB['non-profiled'], kb['non-profiled'] / 1024),
-  };
-  return { usedMb, blobs: shown, others };
+  const segmented = p.tieredCompilation && p.tieredStopAtLevel === 4;
+  const room = C.CODE_CACHE_UNSEGMENTED_MB - C.NON_NMETHODS_USED_MB;
+  const usedMb: Record<CodeSegment, number> = segmented
+    ? {
+      'non-nmethods': C.NON_NMETHODS_USED_MB,
+      profiled: Math.min(C.CODE_SEGMENT_MB.profiled, kb.profiled / 1024),
+      'non-profiled': Math.min(C.CODE_SEGMENT_MB['non-profiled'], kb['non-profiled'] / 1024),
+    }
+    // one heap: only tiers 1 and 4 exist, so everything compiled counts as non-profiled
+    : { 'non-nmethods': C.NON_NMETHODS_USED_MB, profiled: 0, 'non-profiled': Math.min(room, (kb.profiled + kb['non-profiled']) / 1024) };
+  const reservedMb = segmented
+    ? C.CODE_SEGMENT_MB['non-nmethods'] + C.CODE_SEGMENT_MB.profiled + C.CODE_SEGMENT_MB['non-profiled']
+    : C.CODE_CACHE_UNSEGMENTED_MB;
+  return { segmented, reservedMb, usedMb, blobs: shown, others };
 }
 
 /**
@@ -106,7 +114,7 @@ export function memoryAt(lane: LaneTimeline, s: Scenario, p: Params, simMs: numb
 
   return {
     metaspaceMb,
-    codeCache: native ? null : codeCache(lane, s, simMs, sample),
+    codeCache: native ? null : codeCache(lane, s, p, simMs, sample),
     heap: {
       edenMb: allocatedMb - youngGcs * C.EDEN_MB,
       survivorMb: youngGcs > 0 ? C.SURVIVOR_FILL * C.SURVIVOR_MB : 0,
@@ -114,6 +122,7 @@ export function memoryAt(lane: LaneTimeline, s: Scenario, p: Params, simMs: numb
       imageHeapMb: native ? C.IMAGE_HEAP_BASE_MB + C.IMAGE_HEAP_PER_BEAN_MB * p.beans : null,
       youngGcs,
       allocatedMb,
+      gcIntervalMs: sv.perSec[si] > 0 ? (C.EDEN_MB / ((sv.perSec[si] * C.ALLOC_PER_REQUEST_KB) / 1024)) * 1000 : null,
     },
   };
 }

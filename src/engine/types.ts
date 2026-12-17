@@ -90,11 +90,13 @@ export interface CodeBlob { method: string; tier: 1 | 2 | 3 | 4; segment: Exclud
 export interface MemoryState {
   metaspaceMb: number | null;                       // null on native
   codeCache: {
+    segmented: boolean;                             // false with -TieredCompilation or TieredStopAtLevel=1
+    reservedMb: number;                             // 240 segmented, 48 unsegmented (JDK 25)
     usedMb: Record<CodeSegment, number>;
     blobs: CodeBlob[];                              // hot methods only, oldest first
     others: Record<'profiled' | 'non-profiled', number>;  // anonymous methods compiled in each segment
   } | null;                                         // null on native
-  heap: { edenMb: number; survivorMb: number; oldMb: number; imageHeapMb: number | null; youngGcs: number; allocatedMb: number };
+  heap: { edenMb: number; survivorMb: number; oldMb: number; imageHeapMb: number | null; youngGcs: number; allocatedMb: number; gcIntervalMs: number | null };   // gcIntervalMs: sim ms between young GCs at the current request rate (null when serving none)
 }
 export interface SimState {
   storyMs: number; phase: Phase; simMs: number;

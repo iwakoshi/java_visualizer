@@ -6,6 +6,7 @@
   import { motionAllowed } from '../../motion';
   import Band from './Band.svelte';
   import { fmtMb, pct } from './format';
+  import { gcStoryGap, isFastGc } from './gcPace';
 
   let { lane }: { lane: LaneId } = $props();
   const jv = getJv();
@@ -13,15 +14,16 @@
   const heap = $derived(jv.state.lanes[lane].memory?.heap ?? null);
   const motion = motionAllowed();
 
-  /** Last eden seen: a drop is a young collection, which snaps instead of animating. Plain variable on purpose. */
-  let lastEden = 0;
-  const dropped = $derived.by(() => {
-    const eden = heap?.edenMb ?? 0;
-    const d = eden < lastEden;
-    lastEden = eden;
-    return d;
-  });
-  const animate = $derived(motion && !dropped);
+  /**
+   * Young collections already drawn: a render where the count changed is a collection, and its bars snap instead of
+   * animating. Updated after the DOM, so the render that sees the new count still compares against the old one.
+   */
+  let drawnGcs = $state(0);
+  $effect(() => { drawnGcs = heap?.youngGcs ?? 0; });
+  const storyGap = $derived(gcStoryGap(heap ?? undefined, jv.state.simMs, jv.timeline));
+  const fast = $derived(isFastGc(storyGap));
+  const perSecond = $derived(storyGap ? Math.round(1000 / storyGap) : 0);
+  const animate = $derived(motion && !fast && (heap?.youngGcs ?? 0) === drawnGcs);
   const areas = $derived(heap ? [
     { id: 'eden', label: t('mem.heap.eden', lang), used: heap.edenMb, size: EDEN_MB, color: '#34d399' },
     { id: 'survivor', label: t('mem.heap.survivor', lang), used: heap.survivorMb, size: SURVIVOR_MB, color: '#2dd4bf' },
@@ -41,13 +43,17 @@
     {/if}
     <div class="areas">
       {#each areas as a (a.id)}
-        <div class="area" data-testid="heap-{a.id}" style:flex-grow={a.size / HEAP_MAX_MB}>
-          <span class="lbl">{a.label} · {fmtMb(a.used, lang)} / {fmtMb(a.size, lang)}</span>
-          <div class="bar"><span class="fill" class:animate data-motion={String(motion)} style:width={pct(a.used, a.size)} style:background={a.color}></span></div>
+        {@const held = fast && a.id === 'eden'}
+        <div class="area" data-testid="heap-{a.id}" data-fast={String(held)} style:flex-grow={a.size / HEAP_MAX_MB}>
+          <span class="lbl">{a.label} · {held ? t('mem.heap.fast', lang) : `${fmtMb(a.used, lang)} / ${fmtMb(a.size, lang)}`}</span>
+          <div class="bar"><span class="fill" class:animate class:held data-motion={String(motion)}
+            style:width={held ? '100%' : pct(a.used, a.size)} style:background={a.color}></span></div>
         </div>
       {/each}
     </div>
-    <p class="gcs" data-testid="heap-gcs"><b>{heap.youngGcs}</b> {t('mem.heap.gcs', lang)}</p>
+    <p class="gcs" class:fast data-testid="heap-gcs" data-fast={String(fast)}>
+      <b>{heap.youngGcs}</b> {t('mem.heap.gcs', lang)}{#if fast} · ~{perSecond} {t('mem.heap.perSecond', lang)}{/if}
+    </p>
   {/if}
 </Band>
 
@@ -61,6 +67,9 @@
   .fill { display: block; height: 100%; }
   .fill.animate { transition: width .3s linear; }
   .gcs { margin: 5px 0 0; font-size: 11px; color: #9ca3af; }
+  .fill.held { opacity: .45; background-image: repeating-linear-gradient(45deg, transparent 0 6px, #0b112055 6px 12px); }
+  .gcs.fast { color: #e5e7eb; font-size: 13px; }
+  .gcs.fast b { color: #34d399; }
   .gcs b { color: #e5e7eb; font-family: ui-monospace, Menlo, monospace; }
   @container map (max-width: 440px) {
     .areas { flex-direction: column; }

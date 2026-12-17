@@ -379,6 +379,13 @@ export const UI_STRINGS = {
   'mem.seg.profiled': { pt: 'Profiled (C1 com profiling)', en: 'Profiled (C1 with profiling)' },
   'mem.seg.non-profiled': { pt: 'Non-profiled (C2 e C1 sem profiling)', en: 'Non-profiled (C2 and C1 without profiling)' },
   'mem.seg.jvm': { pt: 'interpretador e stubs, desde o boot', en: 'interpreter and stubs, since boot' },
+  'mem.seg.unified': { pt: 'Code cache único (sem segmentos)', en: 'Single code cache (no segments)' },
+  'mem.seg.unifiedNote': {
+    pt: 'Sem compilação em camadas (ou parando no nível 1), o JDK 25 usa um code cache só, de 48 MB, sem segmentos.',
+    en: 'Without tiered compilation (or stopping at level 1), JDK 25 uses a single 48 MB code cache, with no segments.',
+  },
+  'mem.heap.fast': { pt: 'enche e esvazia rápido demais para animar', en: 'fills and empties too fast to animate' },
+  'mem.heap.perSecond': { pt: 'coletas jovens por segundo', en: 'young collections per second' },
   'mem.discarded': { pt: 'descartado', en: 'discarded' },
   'mem.others': { pt: 'métodos do resto da app', en: 'other methods of the app' },
   'mem.stacks.caption': {
