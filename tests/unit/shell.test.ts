@@ -5,6 +5,8 @@ import { DEFAULT_PARAMS } from '../../src/embed/params';
 import { toStory } from '../../src/engine/timescale';
 import App from '../../src/ui/App.svelte';
 import ExplanationPanel from '../../src/ui/panels/ExplanationPanel.svelte';
+import SettingsPanel from '../../src/ui/panels/SettingsPanel.svelte';
+import { AOT_REJECTED_WARNING } from '../../src/engine/constants';
 import FlagsPanel from '../../src/ui/panels/FlagsPanel.svelte';
 import { jvContext } from './helpers/jv.svelte';
 
@@ -186,5 +188,39 @@ describe('FlagsPanel', () => {
   it('on JVM lanes, JIT flags apply', () => {
     const { getByTestId } = flagsOf({ lane: 'quarkus-jvm' });
     expect(getByTestId('flag-CICompilerCount').dataset.na).toBe('false');
+  });
+
+  it('traditional-aot with the cache rejected shows -XX:+UseZGC and the exact JVM warning', () => {
+    const { getByTestId } = flagsOf({ lane: 'traditional-aot', params: { ...DEFAULT_PARAMS, aotCache: 'rejected' } });
+    const block = getByTestId('flags-aot-rejected');
+    expect(block.textContent).toContain('-XX:+UseZGC');
+    expect(block.textContent).toContain(AOT_REJECTED_WARNING);
+    expect(getByTestId('flag-AOTCache')).toBeTruthy();
+  });
+
+  it('no rejected block when the cache is accepted', () => {
+    expect(flagsOf({ lane: 'traditional-aot' }).queryByTestId('flags-aot-rejected')).toBeNull();
+  });
+
+  it('no rejected block on another lane, where the aot flags are n/a', () => {
+    const { queryByTestId, getByTestId } = flagsOf({ lane: 'traditional', params: { ...DEFAULT_PARAMS, aotCache: 'rejected' } });
+    expect(queryByTestId('flags-aot-rejected')).toBeNull();
+    expect(getByTestId('flag-AOTCache').getAttribute('data-na')).toBe('true');
+  });
+});
+
+describe('SettingsPanel AOT cache', () => {
+  it('the AOT cache select applies on change', async () => {
+    const { getByLabelText } = render(SettingsPanel, { context: jvContext({ lang: 'en' }).context });
+    const sel = getByLabelText('AOT cache') as HTMLSelectElement;
+    expect(sel.value).toBe('accepted');
+    await fireEvent.change(sel, { target: { value: 'rejected' } });
+    expect(sel.value).toBe('rejected');
+  });
+  it('writes config.params.aotCache', async () => {
+    const { ctx, context } = jvContext({ lang: 'en' });
+    const { getByLabelText } = render(SettingsPanel, { context });
+    await fireEvent.change(getByLabelText('AOT cache'), { target: { value: 'rejected' } });
+    expect(ctx.config.params.aotCache).toBe('rejected');
   });
 });

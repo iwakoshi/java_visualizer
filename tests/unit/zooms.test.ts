@@ -2,6 +2,7 @@ import { fireEvent, render, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PARAMS, type ViewConfig } from '../../src/embed/params';
+import { AOT_REJECTED_WARNING } from '../../src/engine/constants';
 import { methodIds } from '../../src/engine/throughput';
 import { toStory } from '../../src/engine/timescale';
 import type { LaneId, Phase, TimelineEvent } from '../../src/engine/types';
@@ -182,7 +183,7 @@ describe('AOT cache in class loading and engine zooms', () => {
     const cl = getByTestId('block-classloading');
     expect(cl.querySelectorAll('[data-testid="from-cache"]').length).toBeGreaterThan(0);
     expect(text(cl)).toContain('from cache');
-    expect(text(cl)).not.toContain('Unable to use AOT cache');
+    expect(text(cl)).not.toContain(AOT_REJECTED_WARNING);
     expect(cl.querySelector('[data-phase="load"]')!.getAttribute('data-on')).toBe('true');
     expect(cl.querySelector('[data-phase="verify"]')!.getAttribute('data-on')).toBe('true');
   });
@@ -191,9 +192,17 @@ describe('AOT cache in class loading and engine zooms', () => {
     const { getByTestId, ctx } = mk({ ...aot, zoom: 'classloading', params: { ...DEFAULT_PARAMS, aotCache: 'rejected' } });
     await seek(ctx, 'run', 1500);
     const cl = getByTestId('block-classloading');
-    expect(text(cl)).toContain('[warning][aot] Unable to use AOT cache.');
+    expect(text(cl)).toContain(AOT_REJECTED_WARNING);
     expect(text(cl)).toContain('-XX:+UseZGC');
     expect(cl.querySelectorAll('[data-testid="from-cache"]')).toHaveLength(0);
+  });
+
+  it('does not show the rejected warning during the build phase, only once the run has started', async () => {
+    const { getByTestId, ctx } = mk({ ...aot, zoom: 'classloading', params: { ...DEFAULT_PARAMS, aotCache: 'rejected' } });
+    await seek(ctx, 'build', 500);
+    expect(text(getByTestId('block-classloading'))).not.toContain(AOT_REJECTED_WARNING);
+    await seek(ctx, 'run', 100);
+    expect(text(getByTestId('block-classloading'))).toContain(AOT_REJECTED_WARNING);
   });
 
   it('shows the training-profile badge on PriceCalculator.total and the t2 legend', () => {

@@ -6,7 +6,7 @@ export interface FlagValue {
   flag: string;
   value: string;
   source: FlagSource;
-  area: 'cpu' | 'jit' | 'gc';
+  area: 'cpu' | 'jit' | 'gc' | 'aot';
   rule: Localized;
 }
 
@@ -122,6 +122,20 @@ export function computeFlags(p: Params): FlagValue[] {
       rule: {
         pt: 'O pool comum do ForkJoin usa CPUs − 1 threads (mínimo 1), pois a thread chamadora também trabalha.',
         en: 'The ForkJoin common pool uses CPUs − 1 threads (minimum 1), since the calling thread also does work.',
+      },
+    },
+    {
+      flag: 'AOTCacheOutput', value: 'app.aot', source: 'explicit', area: 'aot',
+      rule: {
+        pt: 'Usada no build: roda a app uma vez (treino) e cria o arquivo de AOT cache com as classes e os perfis. JDK 25 (JEP 483, 514, 515).',
+        en: 'Used at build time: runs the app once (training) and creates the AOT cache file with the classes and profiles. JDK 25 (JEP 483, 514, 515).',
+      },
+    },
+    {
+      flag: 'AOTCache', value: 'app.aot', source: 'explicit', area: 'aot',
+      rule: {
+        pt: 'Usada na execução: a JVM carrega as classes e os perfis do arquivo em vez de refazer esse trabalho. Se o cache não servir, a JVM avisa e segue sem ele.',
+        en: 'Used at run time: the JVM takes the classes and profiles from the file instead of redoing that work. If the cache is unusable, the JVM warns and carries on without it.',
       },
     },
   ];

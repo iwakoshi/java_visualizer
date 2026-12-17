@@ -45,6 +45,16 @@ export const UI_STRINGS = {
   'flag.source.default': { pt: 'padrão', en: 'default' },
   'flag.source.derived': { pt: 'derivada', en: 'derived' },
   'flag.source.explicit': { pt: 'explícita', en: 'explicit' },
+  'flag.na.aot': { pt: 'não se aplica (sem AOT cache)', en: 'n/a (no AOT cache)' },
+  'flag.na.aot.hint': { pt: 'Só na pista tradicional + AOT cache.', en: 'Only on the traditional + AOT cache lane.' },
+  'flag.aot.rejected': {
+    pt: 'Cache rejeitado: o treino usou outro GC e a execução usa -XX:+UseZGC. A JVM imprime o aviso abaixo e segue sem o cache.',
+    en: 'Cache rejected: the training run used a different GC and this run uses -XX:+UseZGC. The JVM prints the warning below and carries on without the cache.',
+  },
+  'settings.aotCache': { pt: 'AOT cache', en: 'AOT cache' },
+  'settings.aotCache.accepted': { pt: 'aceito', en: 'accepted' },
+  'settings.aotCache.rejected': { pt: 'rejeitado (GC diferente do treino)', en: 'rejected (GC differs from training)' },
+  'settings.aotCache.hint': { pt: 'Só afeta a pista tradicional + AOT cache.', en: 'Only affects the traditional + AOT cache lane.' },
   'flag.na.native': { pt: 'não se aplica (native)', en: 'n/a (native)' },
   'flag.na.native.hint': {
     pt: 'O executável nativo não tem JIT: o código já foi compilado no build, então esta flag não tem efeito.',

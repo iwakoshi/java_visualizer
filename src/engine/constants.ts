@@ -11,6 +11,8 @@ export const SCAN_PER_BEAN_MS = 12;
 export const REFLECTION_PER_BEAN_MS = 10;
 export const DI_PER_BEAN_MS = 8;
 export const QUARKUS_START_PER_BEAN_MS = 2;
+/** Exact text the JVM prints when it cannot use the AOT cache (shown verbatim, never translated). */
+export const AOT_REJECTED_WARNING = '[warning][aot] Unable to use AOT cache.';
 export const AOT_TRAIN_BASE_MS = 10000;
 export const AOT_TRAIN_PER_BEAN_MS = 40;
 export const AOT_CREATE_BASE_MS = 1500;

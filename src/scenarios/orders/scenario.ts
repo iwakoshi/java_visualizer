@@ -1,3 +1,4 @@
+import { AOT_REJECTED_WARNING } from '../../engine/constants';
 import type {
   ApRound, EventKind, GeneratedArtifact, HotMethod, MethodBytecode, Scenario, SourceFile,
 } from '../../engine/types';
@@ -101,8 +102,8 @@ const captions: Record<EventKind, Localized> = {
     'O JDK cria o arquivo de AOT cache (app.aot) com as classes já carregadas e ligadas e com os perfis do treino.',
     'The JDK creates the AOT cache file (app.aot) with the already loaded and linked classes and the training profiles.'),
   'aot.rejected': c(
-    'A JVM avisa "[warning][aot] Unable to use AOT cache." e segue sem o cache: o GC da execução (ZGC) difere do usado no treino.',
-    'The JVM warns "[warning][aot] Unable to use AOT cache." and carries on without the cache: the run uses a different GC (ZGC) than the training run.'),
+    `A JVM avisa "${AOT_REJECTED_WARNING}" e segue sem o cache: o GC da execução (ZGC) difere do usado no treino.`,
+    `The JVM warns "${AOT_REJECTED_WARNING}" and carries on without the cache: the run uses a different GC (ZGC) than the training run.`),
   'jit.deopt': c(
     'Uma suposição do JIT deixou de valer, por exemplo uma nova subclasse tornou a chamada polimórfica; o método volta ao interpretador.',
     'A JIT assumption no longer holds, for example a new subclass made the call polymorphic; the method falls back to the interpreter.'),

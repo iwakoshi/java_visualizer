@@ -7,13 +7,18 @@
    * The CPU zoom also shows CICompilerCount: it is derived from the CPU count (spec §6.2, item 6).
    */
   export function inFocus(zoom: BlockId | null, f: FlagValue): boolean {
+    if (zoom === 'aot-cache') return f.area === 'aot';
     if (zoom === 'engine') return f.area === 'jit';
     if (zoom === 'cpu') return f.area === 'cpu' || f.flag === 'CICompilerCount';
     return true;
   }
 
-  /** On the native lane there is no JIT, and GraalVM Community's default Serial GC has no parallel or concurrent threads. */
+  /**
+   * AOT-cache flags only exist on the traditional-aot lane. On the native lane there is no JIT, and
+   * GraalVM Community's default Serial GC has no parallel or concurrent threads.
+   */
   export function appliesTo(lane: LaneId, f: FlagValue): boolean {
+    if (f.area === 'aot') return lane === 'traditional-aot';
     return !(lane === 'native' && (f.area === 'jit' || f.area === 'gc'));
   }
 
@@ -26,6 +31,7 @@
 </script>
 
 <script lang="ts">
+  import { AOT_REJECTED_WARNING } from '../../engine/constants';
   import { computeFlags } from '../../flags/rules';
   import { loc, t } from '../../i18n/i18n';
   import { getJv } from '../context';
@@ -36,6 +42,11 @@
   const flags = $derived(computeFlags(jv.timeline.params)
     .filter((f) => inFocus(jv.config.zoom, f))
     .map((f) => ({ ...f, applies: appliesTo(jv.config.lane, f) })));
+  const rejected = $derived(jv.config.lane === 'traditional-aot' && jv.timeline.params.aotCache === 'rejected');
+  /** Why a flag is shown as not applicable on this lane: [badge text, hint]. */
+  const naText = (f: FlagValue) => f.area === 'aot'
+    ? ([t('flag.na.aot', lang), t('flag.na.aot.hint', lang)] as const)
+    : ([t('flag.na.native', lang), t(f.area === 'gc' ? 'flag.na.native.gcHint' : 'flag.na.native.hint', lang)] as const);
 </script>
 
 <Panel title={t('panel.flags', lang)} color="#a78bfa" icon="flag" count={flags.length} testid="flags-panel">
@@ -47,13 +58,21 @@
           {#if f.applies}
             <span class="badge {f.source}">{t(`flag.source.${f.source}` as const, lang)}</span>
           {:else}
-            <span class="badge na" title={t(f.area === 'gc' ? 'flag.na.native.gcHint' : 'flag.na.native.hint', lang)}>{t('flag.na.native', lang)}</span>
+            {@const na = naText(f)}
+            <span class="badge na" title={na[1]}>{na[0]}</span>
           {/if}
         </div>
         <p class="rule">{loc(f.rule, lang)}</p>
       </li>
     {/each}
   </ul>
+  {#if rejected}
+    <div class="rejected" data-testid="flags-aot-rejected">
+      <code>-XX:+UseZGC</code>
+      <p class="rule">{t('flag.aot.rejected', lang)}</p>
+      <code class="warning">{AOT_REJECTED_WARNING}</code>
+    </div>
+  {/if}
 </Panel>
 
 <style>
@@ -69,5 +88,7 @@
   .badge.explicit { color: #fbbf24; }
   .badge.na { color: #fb7185; }
   li.na code { color: #6b7280; text-decoration: line-through; }
+  .rejected { margin-top: 10px; padding: 6px 8px; border: 1px solid #fcd34d88; border-radius: 6px; }
+  .warning { color: #fcd34d; }
   .rule { margin: 2px 0 0; color: #9ca3af; font-size: 11px; line-height: 1.4; }
 </style>

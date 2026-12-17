@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { AOT_REJECTED_WARNING } from '../../../engine/constants';
   import type { LaneId, Scenario } from '../../../engine/types';
   import { t } from '../../../i18n/i18n';
   import { getJv } from '../../context';
@@ -34,7 +35,8 @@
   const loadTimes = $derived(laneTl?.events.filter((e) => e.kind === 'cl.load').map((e) => e.t) ?? []);
   /** Classes the JVM took from the AOT cache (loaded and linked at boot). */
   const fromCache = $derived(new Set(laneTl?.events.filter((e) => e.kind === 'cl.load' && e.data.source === 'aot-cache').map((e) => e.data.class as string) ?? []));
-  const cacheRejected = $derived(laneTl?.events.some((e) => e.kind === 'aot.rejected') ?? false);
+  /** The JVM prints the rejection at boot, so it is only shown once the run phase has started. */
+  const cacheRejected = $derived(jv.state.phase === 'run' && (laneTl?.events.some((e) => e.kind === 'aot.rejected') ?? false));
   const inits = $derived(laneTl ? initWindows(laneTl) : []);
   const loaderOf = $derived(new Map(jv.scenario.classes.map((c) => [c.name, c.loader])));
   /** Startup work of a traditional framework, whose cost grows with the number of beans. */
@@ -127,7 +129,7 @@
 
     {#if cacheRejected}
       <section class="box warn" data-testid="cl-cache-rejected">
-        <code>[warning][aot] Unable to use AOT cache.</code>
+        <code>{AOT_REJECTED_WARNING}</code>
         <p class="note">{t('zoom.cl.cacheRejected', lang)}</p>
       </section>
     {/if}
