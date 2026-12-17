@@ -53,6 +53,7 @@ describe('memory zoom: metaspace and code cache', () => {
     await tick();
     expect(text(getByTestId('mem-metaspace'))).toContain(t('mem.fromBuild', 'en'));
     expect(text(getByTestId('mem-codecache'))).toContain(t('mem.fromBuild', 'en'));
+    expect(text(getByTestId('mem-codecache'))).not.toContain(t('mem.reserved', 'en'));
   });
 
   it('lists the code cache segments with the JDK 25 sizes, in the reader language', async () => {

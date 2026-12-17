@@ -17,7 +17,7 @@
   const short = (id: string) => id.split('.').at(-1) ?? id;
 </script>
 
-<Band testid="mem-codecache" title={t('mem.codecache.title', lang)} value={`${fmtMb(total, lang)} ${t('mem.reserved', lang)}`}
+<Band testid="mem-codecache" title={t('mem.codecache.title', lang)} value={cc === null ? '' : `${fmtMb(total, lang)} ${t('mem.reserved', lang)}`}
   caption={t('mem.codecache.caption', lang)} href="https://openjdk.org/jeps/197">
   {#if cc === null}
     <FromBuild {lane} text={t('mem.codecache.native', lang)} />
