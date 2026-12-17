@@ -381,6 +381,25 @@ export const UI_STRINGS = {
   'mem.seg.jvm': { pt: 'interpretador e stubs, desde o boot', en: 'interpreter and stubs, since boot' },
   'mem.discarded': { pt: 'descartado', en: 'discarded' },
   'mem.others': { pt: 'métodos do resto da app', en: 'other methods of the app' },
+  'mem.stacks.caption': {
+    pt: 'Cada thread tem a sua pilha, reservada quando a thread nasce (1 MB por padrão, -Xss). Cada chamada de método empilha um frame com as variáveis locais; quando o método retorna, o frame sai.',
+    en: 'Every thread has its own stack, reserved when the thread starts (1 MB by default, -Xss). Each method call pushes a frame with its local variables; when the method returns, the frame is popped.',
+  },
+  'mem.stacks.each': { pt: '1 MB reservado por thread', en: '1 MB reserved per thread' },
+  'mem.stacks.idle': { pt: 'ociosa', en: 'idle' },
+  'mem.stacks.simplified': { pt: 'todos os workers mostram a mesma requisição (simplificação)', en: 'every worker shows the same request (a simplification)' },
+  'mem.heap.caption': {
+    pt: 'Os objetos nascem no eden. Quando ele enche, uma coleta jovem copia os que ainda estão vivos para um survivor e esvazia o eden; quem sobrevive a várias coletas vai para o old.',
+    en: 'Objects are born in eden. When it fills up, a young collection copies the ones still alive to a survivor space and empties eden; objects that survive several collections move to old.',
+  },
+  'mem.heap.simplified': { pt: 'coleta simplificada — o GC detalhado vem na próxima fase', en: 'simplified collection — detailed GC comes in the next phase' },
+  'mem.heap.max': { pt: 'Heap máximo de exemplo: 512 MB (25% de uma máquina de 2 GB)', en: 'Example max heap: 512 MB (25% of a 2 GB machine)' },
+  'mem.heap.eden': { pt: 'Eden', en: 'Eden' },
+  'mem.heap.survivor': { pt: 'Survivor', en: 'Survivor' },
+  'mem.heap.old': { pt: 'Old', en: 'Old' },
+  'mem.heap.image': { pt: 'Image heap (objetos do build)', en: 'Image heap (objects from the build)' },
+  'mem.heap.gcs': { pt: 'coletas jovens', en: 'young collections' },
+  'mem.mini.threads': { pt: 'threads', en: 'threads' },
 } as const satisfies Record<string, Localized>;
 
 export type UiKey = keyof typeof UI_STRINGS;

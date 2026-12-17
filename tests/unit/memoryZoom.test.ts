@@ -1,6 +1,7 @@
 import { fireEvent, render, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { EDEN_MB } from '../../src/engine/constants';
 import type { ViewConfig } from '../../src/embed/params';
 import { toStory } from '../../src/engine/timescale';
 import type { LaneId, Phase } from '../../src/engine/types';
@@ -10,7 +11,7 @@ import MapView from '../../src/ui/map/MapView.svelte';
 import { jvContext } from './helpers/jv.svelte';
 
 function mk(over: Partial<ViewConfig> = {}) {
-  const { ctx, context } = jvContext({ mode: 'map', lang: 'en', zoom: 'memory', ...over });
+  const { ctx, context } = jvContext({ mode: 'map', lang: 'en', zoom: 'memory', lane: 'traditional', ...over });
   const r = render(MapView, { context });
   return { ...r, ctx };
 }
@@ -90,5 +91,80 @@ describe('memory zoom: metaspace and code cache', () => {
     const others = ctx.state.lanes.traditional.memory!.codeCache!.others;
     const line = text(getByTestId('mem-codecache-others'));
     expect(line).toContain(String(others.profiled + others['non-profiled']));
+  });
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('memory zoom: stacks and heap', () => {
+  it('shows one stack per thread with 1 MB reserved, and only main before ready', async () => {
+    const { getByTestId, ctx } = mk();
+    const tr = lane(ctx, 'traditional');
+    await seek(ctx, 'run', tr.readyMs / 2);
+    const before = within(getByTestId('mem-stacks')).getAllByTestId('stack');
+    expect(before.map((x) => x.dataset.thread)).toEqual(['main']);
+    await seek(ctx, 'run', 60000);
+    const after = within(getByTestId('mem-stacks')).getAllByTestId('stack');
+    expect(after).toHaveLength(ctx.state.lanes.traditional.threads.length);
+    expect(text(getByTestId('mem-stacks'))).toContain('1 MB');
+  });
+
+  it('ends the worker stack in the active method', async () => {
+    const { getByTestId, ctx } = mk();
+    await seek(ctx, 'run', 60000);
+    const worker = within(getByTestId('mem-stacks')).getAllByTestId('stack').find((x) => x.dataset.thread === 'worker-1')!;
+    const frames = within(worker).getAllByTestId('frame').map((f) => f.textContent?.trim());
+    expect(frames[0]).toContain('OrderService.process');
+  });
+
+  it('shows the example max heap and the simplification label in both languages', async () => {
+    const { getByTestId, ctx } = mk();
+    await seek(ctx, 'run', 30000);
+    expect(text(getByTestId('mem-heap'))).toContain('simplified collection — detailed GC comes in the next phase');
+    expect(text(getByTestId('mem-heap'))).toContain('512 MB');
+    ctx.config.lang = 'pt';
+    await tick();
+    expect(text(getByTestId('mem-heap'))).toContain('coleta simplificada — o GC detalhado vem na próxima fase');
+  });
+
+  it('fills eden by edenMb and counts the young collections', async () => {
+    const { getByTestId, ctx } = mk();
+    await seek(ctx, 'run', 50000);
+    const h = ctx.state.lanes.traditional.memory!.heap;
+    const fill = getByTestId('heap-eden').querySelector<HTMLElement>('.fill')!;
+    expect(parseFloat(fill.style.width)).toBeCloseTo((h.edenMb / EDEN_MB) * 100, 4);
+    expect(text(getByTestId('heap-gcs'))).toContain(String(h.youngGcs));
+  });
+
+  it('shows a full image heap on native only', async () => {
+    const { getByTestId, queryByTestId, ctx } = mk();
+    await seek(ctx, 'run', 30000);
+    expect(queryByTestId('heap-image')).toBeNull();
+    ctx.config.lane = 'native';
+    await tick();
+    expect(getByTestId('heap-image')).toBeTruthy();
+  });
+
+  it('animates heap bars only when motion is allowed', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: true, media: q }));
+    const r1 = mk();
+    await seek(r1.ctx, 'run', 30000);
+    expect(r1.getByTestId('heap-eden').querySelector<HTMLElement>('.fill')!.dataset.motion).toBe('false');
+    r1.unmount();
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: false, media: q }));
+    const r2 = mk();
+    await seek(r2.ctx, 'run', 30000);
+    expect(r2.getByTestId('heap-eden').querySelector<HTMLElement>('.fill')!.dataset.motion).toBe('true');
+  });
+});
+
+describe('memory miniature', () => {
+  it('shows four live values and no illustrative label', async () => {
+    const { getByTestId, ctx } = mk({ zoom: null });
+    await seek(ctx, 'run', 30000);
+    const tile = getByTestId('block-memory');
+    expect(within(tile).getAllByTestId('mini-bar')).toHaveLength(4);
+    expect(text(tile)).not.toContain(t('map.illustrative', 'en'));
+    expect(text(tile)).toMatch(/\d+(\.\d+)? MB/);
   });
 });

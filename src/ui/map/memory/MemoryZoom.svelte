@@ -2,9 +2,10 @@
   import type { LaneId } from '../../../engine/types';
   import { t } from '../../../i18n/i18n';
   import { getJv } from '../../context';
-  import Band from './Band.svelte';
   import CodeCacheBand from './CodeCacheBand.svelte';
+  import HeapBand from './HeapBand.svelte';
   import MetaspaceBand from './MetaspaceBand.svelte';
+  import StacksBand from './StacksBand.svelte';
 
   let { lane }: { lane: LaneId } = $props();
   const jv = getJv();
@@ -18,8 +19,8 @@
   {:else}
     <MetaspaceBand {lane} />
     <CodeCacheBand {lane} />
-    <Band testid="mem-stacks" title={t('map.stacks', lang)} caption="" href="https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html" />
-    <Band testid="mem-heap" title={t('map.heap', lang)} caption="" href="https://docs.oracle.com/en/java/javase/25/gctuning/" />
+    <StacksBand {lane} />
+    <HeapBand {lane} />
   {/if}
 </div>
 
