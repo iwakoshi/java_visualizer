@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { LaneId, MethodState } from '../../../engine/types';
+  import { cacheAccepted } from '../../../engine/lanes';
   import { computeFlags, activeProcessorCount, ciCompilerCount } from '../../../flags/rules';
   import { t } from '../../../i18n/i18n';
   import { getJv } from '../../context';
@@ -19,7 +20,7 @@
   const params = $derived(jv.timeline.params);
   const named = $derived(jv.scenario.hotMethods.map((h) => {
     const m = st.methods.find((x) => x.id === h.id);
-    return { hot: h, id: h.id, tier: m?.tier ?? 0, label: tierLabel(m?.tier ?? 0), invocations: m?.invocations ?? 0, compiling: m?.compiling ?? false };
+    return { hot: h, id: h.id, tier: m?.tier ?? 0, label: tierLabel(m?.tier ?? 0), invocations: m?.invocations ?? 0, compiling: m?.compiling ?? false, profiled: m?.profiled ?? false };
   }));
   const codeCache = $derived(codeCachePct(st.methods));
   const fmt = (n: number) => Math.round(n).toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US');
@@ -61,10 +62,20 @@
     const done = st.methods.filter((m) => m.tier !== 0);
     return { named: done.filter((m) => namedIds.has(m.id)), others: done.filter((m) => !namedIds.has(m.id)).length };
   });
-  const flow = $derived(!params.tieredCompilation ? ['t0', 't4'] as const
-    : params.tieredStopAtLevel === 1 ? ['t0', 't1'] as const : ['t0', 't3', 't4'] as const);
+  type Flow = { label: 'zoom.jit.flowProfile' | 'zoom.jit.flowNoProfile' | null; steps: readonly ('t0' | 't1' | 't2' | 't3' | 't4')[] };
+  /** Tier paths a method can take; with the cache accepted, a method has the training profile until it deopts, then goes the usual way. */
+  const flows = $derived.by((): Flow[] => {
+    if (!params.tieredCompilation) return [{ label: null, steps: ['t0', 't4'] }];
+    if (params.tieredStopAtLevel === 1) return [{ label: null, steps: ['t0', 't1'] }];
+    if (cacheAccepted(lane, params)) return [
+      { label: 'zoom.jit.flowProfile', steps: ['t0', 't2', 't4'] },
+      { label: 'zoom.jit.flowNoProfile', steps: ['t0', 't3', 't4'] },
+    ];
+    return [{ label: null, steps: ['t0', 't3', 't4'] }];
+  });
   const countersNote = $derived(!params.tieredCompilation ? 'zoom.jit.countersNoTiered' as const
-    : params.tieredStopAtLevel === 1 ? 'zoom.jit.countersStopAt1' as const : 'zoom.jit.countersNote' as const);
+    : params.tieredStopAtLevel === 1 ? 'zoom.jit.countersStopAt1' as const
+    : cacheAccepted(lane, params) ? 'zoom.jit.countersNoteProfile' as const : 'zoom.jit.countersNote' as const);
 </script>
 
 {#snippet codeCacheBar()}
@@ -85,6 +96,7 @@
             <div class="mh">
               <code>{m.id}()</code>
               <span class="tier {m.label}">{t(`seg.${m.label}`, lang)}</span>
+              {#if m.profiled}<span class="prof" data-testid="profile-badge">{t('zoom.jit.profileFromCache', lang)}</span>{/if}
               {#if m.compiling}<span class="q">{t('zoom.jit.queue', lang)}</span>{/if}
               <span class="calls">{fmt(m.invocations)} {t('map.calls', lang)}</span>
             </div>
@@ -115,12 +127,15 @@
 
     <section class="box">
       <h4>{t('zoom.jit.tiers', lang)}</h4>
-      <div class="flow">
-        {#each flow as f, i (f)}
-          {#if i > 0}<span class="to" aria-hidden="true">→</span>{/if}
-          <span class="tier {f === 't0' ? 'interp' : f === 't4' ? 'c2' : 'c1'}">{t(`zoom.jit.${f}`, lang)}</span>
-        {/each}
-      </div>
+      {#each flows as fl (fl.steps.join())}
+        {#if fl.label}<div class="dim flowlabel">{t(fl.label, lang)}</div>{/if}
+        <div class="flow">
+          {#each fl.steps as f, i (f)}
+            {#if i > 0}<span class="to" aria-hidden="true">→</span>{/if}
+            <span class="tier {f === 't0' ? 'interp' : f === 't4' ? 'c2' : 'c1'}">{t(`zoom.jit.${f}`, lang)}</span>
+          {/each}
+        </div>
+      {/each}
       {#each (['c1', 'c2'] as const) as c (c)}
         {#if ci[c] > 0}
           <div class="queue {c}" data-testid="jit-queue-{c}">
@@ -159,6 +174,7 @@
     {#each named as m (m.id)}
       <li>
         <span class="tier {m.label}">{t(`seg.${m.label}`, lang)}</span>
+        {#if m.profiled}<span class="prof" data-testid="profile-badge" title={t('zoom.jit.profileFromCache', lang)} aria-label={t('zoom.jit.profileFromCache', lang)}>P</span>{/if}
         <code>{m.id}()</code>
         <span class="calls">{m.compiling ? t('map.compiling', lang) : `${fmt(m.invocations)} ${t('map.calls', lang)}`}</span>
       </li>
@@ -175,6 +191,8 @@
   .tier.interp { background: #9ca3af; }
   .tier.c1 { background: #22d3ee; }
   .tier.c2 { background: #a78bfa; }
+  .prof { flex: none; background: #2dd4bf33; color: #5eead4; border-radius: 4px; padding: 0 5px; font-size: 10px; }
+  .flowlabel { font-size: 11px; }
   .tier.aot { background: #34d399; }
   code { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .calls { margin-left: auto; flex: none; color: #9ca3af; font-size: 10px; font-variant-numeric: tabular-nums; }

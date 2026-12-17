@@ -7,7 +7,12 @@
   const lang = $derived(jv.lang);
   const lane = $derived(jv.config.lane);
   const latest = $derived(jv.state.lanes[lane].lastEvents.at(-1) ?? null);
-  const caption = $derived(latest ? jv.scenario.captions[latest.kind] : undefined);
+  const caption = $derived.by(() => {
+    if (!latest) return undefined;
+    const source = latest.data.source;
+    const bySource = typeof source === 'string' ? jv.scenario.sourceCaptions?.[source]?.[latest.kind] : undefined;
+    return bySource ?? jv.scenario.captions[latest.kind];
+  });
   const ref = $derived(latest ? jv.scenario.laneRefs?.[lane]?.[latest.kind] ?? jv.scenario.refs[latest.kind] : undefined);
 </script>
 

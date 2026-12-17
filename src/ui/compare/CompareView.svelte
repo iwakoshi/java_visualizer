@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ALL_LANES } from '../../engine/lanes';
   import type { BlockId, LaneId } from '../../engine/types';
   import { t } from '../../i18n/i18n';
   import { getJv } from '../context';
@@ -12,7 +13,6 @@
   const lang = $derived(jv.lang);
   const uid = $props.id();
 
-  const ALL_LANES: LaneId[] = ['traditional', 'quarkus-jvm', 'native'];
   const active = $derived(jv.timeline.lanes.filter((l) => jv.config.lanes.includes(l.lane)));
 
   function toggle(lane: LaneId, on: boolean) {
@@ -50,7 +50,7 @@
         <label class="toggle">
           <input type="checkbox" checked={on} disabled={on && jv.config.lanes.length === 1}
             onchange={(e) => toggle(lane, e.currentTarget.checked)} />
-          <span class="swatch" class:dashed={lane === 'native'} class:dotted={lane === 'traditional'} style:--lane={LANE_COLORS[lane]}></span>
+          <span class="swatch" class:dashed={lane === 'native'} class:dotted={lane === 'traditional'} class:dashdot={lane === 'traditional-aot'} style:--lane={LANE_COLORS[lane]}></span>
           {t(`lane.${lane}`, lang)}
         </label>
       {/each}
@@ -84,6 +84,7 @@
   .swatch { display: inline-block; width: 14px; height: 0; border-top: 3px solid var(--lane); }
   .swatch.dashed { border-top-style: dashed; }
   .swatch.dotted { border-top-style: dotted; }
+  .swatch.dashdot { border-top-style: dashed; border-top-width: 2px; border-image: repeating-linear-gradient(90deg, var(--lane) 0 6px, transparent 6px 8px, var(--lane) 8px 9px, transparent 9px 11px) 1; }
   .disclaimer { font-style: italic; }
   @container compare (max-width: 560px) {
     .row { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); row-gap: 13px; }

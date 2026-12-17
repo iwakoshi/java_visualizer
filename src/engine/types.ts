@@ -1,9 +1,9 @@
 import type { Localized } from '../i18n/types';
 
-export type LaneId = 'traditional' | 'quarkus-jvm' | 'native';
-export type BlockId = 'source' | 'javac' | 'classloading' | 'memory' | 'engine' | 'cpu' | 'augmentation' | 'native-image';
+export type LaneId = 'traditional' | 'traditional-aot' | 'quarkus-jvm' | 'native';
+export type BlockId = 'source' | 'javac' | 'classloading' | 'memory' | 'engine' | 'cpu' | 'augmentation' | 'native-image' | 'aot-cache';
 export type Phase = 'build' | 'run';
-export type Tier = 0 | 1 | 3 | 4;           // 0 interpretado, 1 C1 sem profiling, 3 C1 com profiling, 4 C2
+export type Tier = 0 | 1 | 2 | 3 | 4;       // 0 interpretado, 1 C1 sem profiling, 2 C1 com profiling leve, 3 C1 com profiling, 4 C2
 export type NativeTier = 'aot';
 
 export interface Params {
@@ -13,6 +13,7 @@ export interface Params {
   load: number;                     // req/s oferecidas, 1..100000
   tieredCompilation: boolean;
   tieredStopAtLevel: 1 | 4;
+  aotCache: 'accepted' | 'rejected';   // JDK 25 AOT cache of the traditional-aot lane: usable or rejected at run time
 }
 
 export interface SourceFile { path: string; code: string }
@@ -39,19 +40,23 @@ export interface Scenario {
   anonymousHotMethods: number;      // métodos "do resto da app" que entram na fila do JIT
   captions: Partial<Record<EventKind, Localized>>;
   refs: Partial<Record<EventKind, string>>;   // URL da fonte oficial
+  /** Captions for events that carry `data.source` (e.g. classes served from the AOT cache), overriding `captions`. */
+  sourceCaptions?: Partial<Record<string, Partial<Record<EventKind, Localized>>>>;
   laneRefs?: Partial<Record<LaneId, Partial<Record<EventKind, string>>>>;   // exceções de refs por pista
 }
 
 export type EventKind =
   | 'javac.parse' | 'ap.round' | 'javac.emit' | 'augment.generate' | 'native.analysis' | 'native.compile'
   | 'jvm.boot' | 'native.boot' | 'cl.load' | 'cl.scan' | 'reflection' | 'di.wire' | 'ready'
-  | 'jit.enqueue' | 'jit.compiled' | 'jit.inline' | 'jit.deopt';
+  | 'jit.enqueue' | 'jit.compiled' | 'jit.inline' | 'jit.deopt'
+  | 'aot.train' | 'aot.create' | 'aot.rejected';
 
 const EVENT_KIND_SET: Record<EventKind, true> = {
   'javac.parse': true, 'ap.round': true, 'javac.emit': true, 'augment.generate': true,
   'native.analysis': true, 'native.compile': true, 'jvm.boot': true, 'native.boot': true, 'cl.load': true,
   'cl.scan': true, 'reflection': true, 'di.wire': true, 'ready': true,
   'jit.enqueue': true, 'jit.compiled': true, 'jit.inline': true, 'jit.deopt': true,
+  'aot.train': true, 'aot.create': true, 'aot.rejected': true,
 };
 /** Todos os EventKind; o Record acima falha na compilação se a união mudar. */
 export const EVENT_KINDS = Object.keys(EVENT_KIND_SET) as readonly EventKind[];
@@ -77,7 +82,8 @@ export interface LaneTimeline {
 export interface LaneSample { t: number; rps: number; methods: MethodState[]; compilingThreads: number }
 export interface Timeline { scenarioId: string; params: Params; lanes: LaneTimeline[]; runEndMs: number; maxBuildMs: number }
 
-export interface MethodState { id: string; tier: Tier | NativeTier; invocations: number; compiling: boolean }
+/** `profiled`: the AOT cache's training profile still holds for this method (tier 0 → 2 → 4 instead of 0 → 3 → 4). */
+export interface MethodState { id: string; tier: Tier | NativeTier; invocations: number; compiling: boolean; profiled: boolean }
 export interface SimState {
   storyMs: number; phase: Phase; simMs: number;
   lanes: Record<LaneId, {

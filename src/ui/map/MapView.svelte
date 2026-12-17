@@ -8,7 +8,8 @@
   import MemoryBlock from './blocks/MemoryBlock.svelte';
   import SourceBlock from './blocks/SourceBlock.svelte';
 
-  type MapBlockId = Exclude<BlockId, 'augmentation' | 'native-image'>;
+  type BuildBlockId = 'augmentation' | 'native-image' | 'aot-cache';
+  type MapBlockId = Exclude<BlockId, BuildBlockId>;
   type BlockProps = { lane: LaneId; zoomed?: boolean };
 
   /** Level-1 order (the path from source code to the CPU); memory has no detailed zoom in v1. */
@@ -21,7 +22,7 @@
     { id: 'cpu', view: CpuBlock, zoomable: true },
   ];
 
-  const isBuildView = (b: BlockId): b is 'augmentation' | 'native-image' => b === 'augmentation' || b === 'native-image';
+  const isBuildView = (b: BlockId): b is BuildBlockId => b === 'augmentation' || b === 'native-image' || b === 'aot-cache';
 </script>
 
 <script lang="ts">
@@ -34,6 +35,7 @@
   import MovedToBuild from './MovedToBuild.svelte';
   import { motionAllowed } from '../motion';
   import AugmentationView from './build/AugmentationView.svelte';
+  import AotCacheView from './build/AotCacheView.svelte';
   import NativeImageView from './build/NativeImageView.svelte';
 
   const jv = getJv();
@@ -114,6 +116,8 @@
       <div data-zoom-region tabindex="-1" in:scale={{ duration, start: 0.85 }}>
         {#if zoom === 'augmentation'}
           <AugmentationView {lane} />
+        {:else if zoom === 'aot-cache'}
+          <AotCacheView {lane} />
         {:else}
           <NativeImageView {lane} />
         {/if}

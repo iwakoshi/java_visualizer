@@ -29,7 +29,7 @@ export const callsPerRequestMap = (s: Scenario): Map<string, number> =>
 
 /** Native lane: every method is AOT machine code from the start; no JIT, all CPUs serve the app. */
 export function runNative(s: Scenario, p: Params, readyMs: number, runEndMs: number): { samples: ThroughputSample<0>[] } {
-  const methods: MethodState[] = methodIds(s).map((id) => ({ id, tier: 'aot', invocations: 0, compiling: false }));
+  const methods: MethodState[] = methodIds(s).map((id) => ({ id, tier: 'aot', invocations: 0, compiling: false, profiled: false }));
   const calls = callsPerRequestMap(s);
   const capacity = capacityRps(methods, calls, activeProcessorCount(p));
   const samples: ThroughputSample<0>[] = [];

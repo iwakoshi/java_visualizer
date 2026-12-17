@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ALL_LANES } from '../../engine/lanes';
   import type { LaneId } from '../../engine/types';
   import { t } from '../../i18n/i18n';
   import { getJv } from '../context';
@@ -9,7 +10,7 @@
   const p = $derived(jv.config.params);
   const uid = $props.id();
 
-  const LANES: LaneId[] = ['traditional', 'quarkus-jvm', 'native'];
+  const LANES = ALL_LANES;
   const MAX_CORES = 64;
 
   const clampInt = (v: string, min: number, max: number): number | null => {
@@ -95,6 +96,13 @@
       <option value="4">{t('settings.stopAt.4', lang)}</option>
       <option value="1">{t('settings.stopAt.1', lang)}</option>
     </select>
+
+    <label for="{uid}-aot">{t('settings.aotCache', lang)}</label>
+    <select id="{uid}-aot" value={p.aotCache} onchange={(e) => (p.aotCache = e.currentTarget.value === 'rejected' ? 'rejected' : 'accepted')}>
+      <option value="accepted">{t('settings.aotCache.accepted', lang)}</option>
+      <option value="rejected">{t('settings.aotCache.rejected', lang)}</option>
+    </select>
+    <p class="hint">{t('settings.aotCache.hint', lang)}</p>
   </div>
 </Panel>
 
@@ -110,6 +118,7 @@
     border: 1px solid #374151; border-radius: 4px; padding: 3px 4px; max-width: 100%;
   }
   .num-input { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .hint { margin: 0; color: #6b7280; font-size: 11px; }
   select:disabled { opacity: .5; }
   input:focus-visible, select:focus-visible { outline: 2px solid #93c5fd; outline-offset: 1px; }
 </style>

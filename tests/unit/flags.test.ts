@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { activeProcessorCount, ciCompilerCount, computeFlags } from '../../src/flags/rules';
+import { ALL_LANES } from '../../src/engine/lanes';
+import { appliesTo, cliForm, inFocus } from '../../src/ui/panels/FlagsPanel.svelte';
 import type { Params } from '../../src/engine/types';
 
-const base: Params = { cores: 4, containerCpuLimit: null, beans: 50, load: 1000, tieredCompilation: true, tieredStopAtLevel: 4 };
+const base: Params = { cores: 4, containerCpuLimit: null, beans: 50, load: 1000, tieredCompilation: true, tieredStopAtLevel: 4, aotCache: 'accepted' };
 const get = (p: Params, flag: string) => computeFlags(p).find((f) => f.flag === flag)!;
 
 describe('activeProcessorCount', () => {
@@ -62,5 +64,19 @@ describe('computeFlags', () => {
     expect(get(base, 'ParallelGCThreads').rule.pt).toMatch(/SerialGC/);
     expect(get(base, 'ConcGCThreads').rule.en).toMatch(/SerialGC/);
     expect(get(base, 'ActiveProcessorCount').rule.en).toMatch(/-XX:ActiveProcessorCount/);
+  });
+});
+
+describe('AOT cache flags', () => {
+  const aotFlags = () => computeFlags(base).filter((x) => x.area === 'aot');
+  it('lists AOTCacheOutput and AOTCache as aot flags', () => {
+    expect(aotFlags().map((x) => cliForm(x))).toEqual(['-XX:AOTCacheOutput=app.aot', '-XX:AOTCache=app.aot']);
+    expect(aotFlags().every((x) => x.source === 'explicit')).toBe(true);
+  });
+  it('aot flags apply only to traditional-aot', () => {
+    for (const l of ALL_LANES) for (const f of aotFlags()) expect(appliesTo(l, f)).toBe(l === 'traditional-aot');
+  });
+  it('the aot-cache zoom shows only aot flags', () => {
+    for (const f of computeFlags(base)) expect(inFocus('aot-cache', f)).toBe(f.area === 'aot');
   });
 });

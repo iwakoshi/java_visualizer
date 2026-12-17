@@ -1,9 +1,9 @@
 <script lang="ts" module>
   import type { LaneId } from '../../engine/types';
 
-  /** Lane colors of the chart and the lane toggles; native (long dashes) and traditional (dots) are drawn dashed. */
+  /** Lane colors of the chart and the lane toggles; native (long dashes), traditional (dots) and traditional + AOT cache (dash-dot) are drawn dashed. */
   export const LANE_COLORS: Record<LaneId, string> = {
-    traditional: '#fbbf24', 'quarkus-jvm': '#f472b6', native: '#fb7185',
+    traditional: '#fbbf24', 'traditional-aot': '#38bdf8', 'quarkus-jvm': '#f472b6', native: '#fb7185',
   };
 </script>
 
@@ -39,9 +39,9 @@
     return out.join(' ');
   }
 
-  /** Traditional is drawn last, dashed, so it stays visible where it overlaps Quarkus JVM at peak. */
-  const DRAW_ORDER: LaneId[] = ['native', 'quarkus-jvm', 'traditional'];
-  const DASH: Record<LaneId, string | undefined> = { native: '5 3', 'quarkus-jvm': undefined, traditional: '2 3' };
+  /** Traditional is drawn last, dashed, so it stays visible where it overlaps Quarkus JVM at peak; the dash-dot AOT cache lane goes just before it. */
+  const DRAW_ORDER: LaneId[] = ['native', 'quarkus-jvm', 'traditional-aot', 'traditional'];
+  const DASH: Record<LaneId, string | undefined> = { native: '5 3', 'quarkus-jvm': undefined, 'traditional-aot': '6 2 1 2', traditional: '2 3' };
   const lines = $derived(
     [...lanes].sort((a, b) => DRAW_ORDER.indexOf(a.lane) - DRAW_ORDER.indexOf(b.lane)).map((l) => ({ lane: l.lane, points: points(l) })),
   );

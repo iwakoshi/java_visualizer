@@ -102,3 +102,11 @@ test('web component attributes (any case) configure it and changes re-render it'
   expect(link).toContain('cpuLimit=2');
   expect(await wc.getByLabel('Embed as a web component').inputValue()).toMatch(/src="http:\/\/localhost:\d+\/wc\/jvm-visualizer\.js"/);
 });
+
+test('the AOT lane appears only when requested', async ({ page }) => {
+  await page.goto('/embed.html');
+  await expect(page.getByTestId('lane-row')).toHaveCount(3);
+  await page.goto('/embed.html?lanes=traditional,traditional-aot,quarkus-jvm,native');
+  await expect(page.getByTestId('lane-row')).toHaveCount(4);
+  await expect(page.locator('[data-testid="lane-row"][data-lane="traditional-aot"]')).toBeVisible();
+});

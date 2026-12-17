@@ -2,10 +2,11 @@ import { fireEvent, render } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import App from '../../src/ui/App.svelte';
 import CompareView from '../../src/ui/compare/CompareView.svelte';
+import { ALL_LANES } from '../../src/engine/lanes';
 import { jvContext } from './helpers/jv.svelte';
 
-function mk() {
-  const { ctx, context } = jvContext();
+function mk(over: Parameters<typeof jvContext>[0] = {}) {
+  const { ctx, context } = jvContext(over);
   const onZoom = vi.fn();
   const r = render(CompareView, { props: { onZoom }, context });
   return { ...r, ctx, onZoom };
@@ -40,6 +41,25 @@ describe('CompareView', () => {
     const { container, onZoom } = mk();
     await fireEvent.click(seg(container, '[data-lane="quarkus-jvm"][data-kind="augment.generate"]'));
     expect(onZoom).toHaveBeenCalledWith({ lane: 'quarkus-jvm', block: 'augmentation' });
+  });
+
+  it('shows the AOT cache lane only when requested, with its build segments', () => {
+    expect(mk().container.querySelector('[data-testid="lane-row"][data-lane="traditional-aot"]')).toBeNull();
+    const { container } = mk({ lanes: [...ALL_LANES] });
+    const row = container.querySelector('[data-testid="lane-row"][data-lane="traditional-aot"]')!;
+    expect(row).not.toBeNull();
+    const build = row.querySelector('[data-testid="lane-bar"][data-phase="build"]')!;
+    expect(build.querySelector('[data-kind="aot.train"]')).not.toBeNull();
+    expect(build.querySelector('[data-kind="aot.create"]')).not.toBeNull();
+    const bg = (kind: string) => build.querySelector<HTMLElement>(`[data-kind="${kind}"]`)!.style.background;
+    expect(bg('aot.train')).toBe('rgb(56, 189, 248)');
+    expect(bg('aot.create')).toBe('rgb(125, 211, 252)');
+  });
+
+  it('clicking the AOT training segment zooms into the aot-cache block', async () => {
+    const { container, onZoom } = mk({ lanes: [...ALL_LANES] });
+    await fireEvent.click(seg(container, '[data-lane="traditional-aot"][data-kind="aot.train"]'));
+    expect(onZoom).toHaveBeenCalledWith({ lane: 'traditional-aot', block: 'aot-cache' });
   });
 
   it('draws one throughput polyline per active lane', async () => {

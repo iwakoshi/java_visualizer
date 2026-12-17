@@ -2,9 +2,9 @@ import { buildLane } from './startup';
 import { runJit } from './jit';
 import { callsPerRequestMap, runNative } from './throughput';
 import * as C from './constants';
+import { ALL_LANES } from './lanes';
 import type { LaneId, LaneSample, LaneTimeline, Params, Scenario, Segment, Tier, Timeline, TimelineEvent } from './types';
 
-const LANES: LaneId[] = ['traditional', 'quarkus-jvm', 'native'];
 const WARM_FRACTION = 0.95;
 
 type Label = 'interp' | 'c1' | 'c2';
@@ -40,7 +40,7 @@ function warmupSegments(lane: LaneId, samples: LaneSample[], readyMs: number, ru
 export function simulate(s: Scenario, p: Params): Timeline {
   const runEndMs = C.RUN_END_MS;
   const calls = callsPerRequestMap(s);
-  const lanes: LaneTimeline[] = LANES.map((lane) => {
+  const lanes: LaneTimeline[] = ALL_LANES.map((lane) => {
     const b = buildLane(lane, s, p);
     let samples: LaneSample[];
     let events: TimelineEvent[] = b.events;

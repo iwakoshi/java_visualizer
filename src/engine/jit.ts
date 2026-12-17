@@ -1,16 +1,16 @@
 import { activeProcessorCount, ciCompilerCount } from '../flags/rules';
 import type { EventKind, HotMethod, MethodState, Params, Scenario, Tier, TimelineEvent } from './types';
 import * as C from './constants';
+import { cacheAccepted, type JitLane } from './lanes';
 import { callsPerRequestMap, capacityRps, methodIds, type ThroughputSample } from './throughput';
 
-type JitLane = 'traditional' | 'quarkus-jvm';
 type Compiler = 'c1' | 'c2';
 
 interface SimMethod extends MethodState {
   tier: Tier;
   calls: number;
   hot?: HotMethod;
-  tierBase: number;   // invocations when the method entered tier 3 (tier 3 → 4 counts from here)
+  tierBase: number;   // invocations when the method entered tier 2/3 (the step to tier 4 counts from here)
   deopted: boolean;   // the polymorphic call site already caused its deopt
 }
 interface Job { m: SimMethod; target: Tier; enqueuedAt: number }
@@ -30,8 +30,10 @@ export function runJit(
 
   const calls = callsPerRequestMap(s);
   const hotById = new Map(s.hotMethods.map((h) => [h.id, h]));
+  // the training profile only helps when tiered compilation can reach C2
+  const profiled = cacheAccepted(lane, p) && p.tieredCompilation && p.tieredStopAtLevel === 4;
   const methods: SimMethod[] = methodIds(s).map((id) => ({
-    id, tier: 0, invocations: 0, compiling: false, calls: calls.get(id) ?? 1, hot: hotById.get(id), tierBase: 0, deopted: false,
+    id, tier: 0, invocations: 0, compiling: false, calls: calls.get(id) ?? 1, hot: hotById.get(id), tierBase: 0, deopted: false, profiled,
   }));
   const queues: Record<Compiler, Job[]> = { c1: [], c2: [] };
   const threads: CompilerThread[] = [
@@ -47,7 +49,7 @@ export function runJit(
     const { m, target } = job;
     m.tier = target;
     m.compiling = false;
-    if (target === 3) m.tierBase = m.invocations;
+    if (target === 2 || target === 3) m.tierBase = m.invocations;
     emit(t, 'jit.compiled', target === 4 && m.hot?.escapeAnalysis
       ? { method: m.id, tier: target, escapeAnalysis: true }
       : { method: m.id, tier: target });
@@ -65,14 +67,16 @@ export function runJit(
       return m.tier === 0 && m.invocations >= C.NO_TIERED_INVOCATION_THRESHOLD ? { target: 4, compiler: 'c2' } : null;
     }
     if (m.tier === 0 && m.invocations >= C.TIER3_INVOCATION_THRESHOLD) {
+      if (m.profiled) return { target: 2, compiler: 'c1' };
       return p.tieredStopAtLevel === 1 ? { target: 1, compiler: 'c1' } : { target: 3, compiler: 'c1' };
     }
+    if (m.tier === 2 && m.invocations - m.tierBase >= C.AOT_PROFILED_TIER4_THRESHOLD) return { target: 4, compiler: 'c2' };
     if (m.tier === 3 && m.invocations - m.tierBase >= C.TIER4_INVOCATION_THRESHOLD) return { target: 4, compiler: 'c2' };
     return null;
   };
 
   const snapshot = (): MethodState[] =>
-    methods.map(({ id, tier, invocations, compiling }) => ({ id, tier, invocations, compiling }));
+    methods.map(({ id, tier, invocations, compiling, profiled }) => ({ id, tier, invocations, compiling, profiled }));
 
   const samples: ThroughputSample[] = [];
   const dtS = C.SIM_STEP_MS / 1000;
@@ -100,6 +104,7 @@ export function runJit(
         m.tier = 0;
         m.invocations = 0;
         m.tierBase = 0;
+        m.profiled = false;   // the training profile no longer describes this method
         emit(t, 'jit.deopt', { method: m.id, tier: 0 });
       }
     }

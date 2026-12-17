@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { AOT_REJECTED_WARNING } from '../../../engine/constants';
   import type { LaneId, Scenario } from '../../../engine/types';
   import { t } from '../../../i18n/i18n';
   import { getJv } from '../../context';
@@ -32,6 +33,10 @@
   const laneTl = $derived(jv.timeline.lanes.find((l) => l.lane === lane) ?? null);
   /** Run ms of each cl.load, in load order. */
   const loadTimes = $derived(laneTl?.events.filter((e) => e.kind === 'cl.load').map((e) => e.t) ?? []);
+  /** Classes the JVM took from the AOT cache (loaded and linked at boot). */
+  const fromCache = $derived(new Set(laneTl?.events.filter((e) => e.kind === 'cl.load' && e.data.source === 'aot-cache').map((e) => e.data.class as string) ?? []));
+  /** The JVM prints the rejection at boot, so it is only shown once the run phase has started. */
+  const cacheRejected = $derived(jv.state.phase === 'run' && (laneTl?.events.some((e) => e.kind === 'aot.rejected') ?? false));
   const inits = $derived(laneTl ? initWindows(laneTl) : []);
   const loaderOf = $derived(new Map(jv.scenario.classes.map((c) => [c.name, c.loader])));
   /** Startup work of a traditional framework, whose cost grows with the number of beans. */
@@ -54,6 +59,7 @@
   function phaseState(i: number, k: number): { on: boolean; now: boolean } {
     const ms = jv.state.simMs;
     if (PHASES[k] === 'init') return { on: ms >= inits[i].start, now: ms >= inits[i].start && ms < inits[i].end };
+    if (fromCache.has(st.loadedClasses[i])) return { on: true, now: false };   // load and link were done at boot
     const last = i === st.loadedClasses.length - 1;
     return { on: !last || k <= phaseIdx, now: last && k === phaseIdx };
   }
@@ -104,6 +110,7 @@
             {@const last = i === st.loadedClasses.length - 1}
             <li class:last>
               <span class="idx">{i + 1}</span><code title={n}>{n}</code>
+              {#if fromCache.has(n)}<span class="cache" data-testid="from-cache">{t('zoom.cl.fromCache', lang)}</span>{/if}
               <span class="phases">
                 {#each PHASES as ph, k (ph)}
                   {@const s = phaseState(i, k)}
@@ -117,7 +124,15 @@
         <p class="none">{t('zoom.cl.none', lang)}</p>
       {/if}
       <p class="note">{t('zoom.cl.phasesNote', lang)}</p>
+      {#if fromCache.size}<p class="note">{t('zoom.cl.fromCacheNote', lang)}</p>{/if}
     </section>
+
+    {#if cacheRejected}
+      <section class="box warn" data-testid="cl-cache-rejected">
+        <code>{AOT_REJECTED_WARNING}</code>
+        <p class="note">{t('zoom.cl.cacheRejected', lang)}</p>
+      </section>
+    {/if}
 
     {#if runtimeSegs.length}
       <section class="box cost" data-testid="cl-runtime-cost">
@@ -173,6 +188,9 @@
   .ph.on { background: #34d39933; color: #34d399; }
   .ph.now { background: #60a5fa; color: #0b1120; font-weight: 600; }
   .order li:not(.last) .phases { opacity: .55; }
+  .cache { flex: none; background: #2dd4bf33; color: #5eead4; border-radius: 3px; padding: 0 4px; font-size: 10px; }
+  .warn { grid-column: 1 / -1; border-color: #fcd34d88; }
+  .warn > code { color: #fcd34d; }
   .none { margin: 0; color: #6b7280; }
   .note { margin: 6px 0 0; color: #6b7280; font-size: 11.5px; line-height: 1.4; }
   .zoom > .note { grid-column: 1 / -1; margin: 0; }
