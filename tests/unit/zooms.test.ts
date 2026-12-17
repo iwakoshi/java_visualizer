@@ -213,6 +213,16 @@ describe('AOT cache in class loading and engine zooms', () => {
     expect(text(e)).toContain('tier 3 C1 + profiling');          // the path without a profile, after a deopt
   });
 
+  it('the counters note says the C2 threshold counts from tier 2 with the accepted cache', () => {
+    expect(text(mk({ ...aot, zoom: 'engine' }).getByTestId('block-engine'))).toContain('counts from tier 2');
+  });
+
+  it('the counters note keeps the tier 3 wording with the cache rejected', () => {
+    const rej = text(mk({ ...aot, zoom: 'engine', params: { ...DEFAULT_PARAMS, aotCache: 'rejected' } }).getByTestId('block-engine'));
+    expect(rej).not.toContain('counts from tier 2');
+    expect(rej).toContain('from entering tier 3');
+  });
+
   it('badges a profiled method, and drops the badge after its deopt', async () => {
     const { getByTestId, ctx } = mk({ ...aot, zoom: 'engine' });
     const enq = event(ctx, 'traditional-aot', (e) => e.kind === 'jit.enqueue' && e.data.method === 'PriceCalculator.total');
@@ -298,6 +308,7 @@ describe('build views', () => {
     expect(v).toContain(`${ctx.scenario.classes.length} classes`);
     expect(v).toContain(`${methodIds(ctx.scenario).length} method profiles`);
     expect(v).toContain('C1 and C2 still compile at runtime');
+    expect(v).toContain('also holds the JDK classes');
     expect(v).not.toContain('only exists in the traditional-aot lane');
   });
 

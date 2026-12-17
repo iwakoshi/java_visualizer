@@ -40,6 +40,8 @@ export interface Scenario {
   anonymousHotMethods: number;      // métodos "do resto da app" que entram na fila do JIT
   captions: Partial<Record<EventKind, Localized>>;
   refs: Partial<Record<EventKind, string>>;   // URL da fonte oficial
+  /** Captions for events that carry `data.source` (e.g. classes served from the AOT cache), overriding `captions`. */
+  sourceCaptions?: Partial<Record<string, Partial<Record<EventKind, Localized>>>>;
   laneRefs?: Partial<Record<LaneId, Partial<Record<EventKind, string>>>>;   // exceções de refs por pista
 }
 

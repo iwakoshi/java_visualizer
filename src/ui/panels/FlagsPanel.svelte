@@ -70,6 +70,7 @@
     <div class="rejected" data-testid="flags-aot-rejected">
       <code>-XX:+UseZGC</code>
       <p class="rule">{t('flag.aot.rejected', lang)}</p>
+      <p class="rule" data-testid="flags-aot-gc-note">{t('flag.aot.rejectedGcNote', lang)}</p>
       <code class="warning">{AOT_REJECTED_WARNING}</code>
     </div>
   {/if}

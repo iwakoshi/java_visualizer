@@ -42,6 +42,7 @@
       <p>{t('zoom.aot.trainText', lang)}</p>
       <pre><code>{BUILD_CMD}</code></pre>
       <p class="rec">{t('zoom.aot.recorded', lang)}: <b>{classCount}</b> {t('zoom.aot.classes', lang)}, <b>{profileCount}</b> {t('zoom.aot.profiles', lang)}</p>
+      <p class="recnote">{t('zoom.aot.recordedNote', lang)}</p>
     </section>
 
     <section class:on={create?.status === 'active'}>
@@ -67,6 +68,7 @@
   h4 { margin: 0 0 4px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #2dd4bf; }
   p { margin: 4px 0 0; max-width: 75ch; line-height: 1.45; }
   .rec b { color: #2dd4bf; font-variant-numeric: tabular-nums; }
+  .recnote { color: #9ca3af; font-size: 12px; }
   .nocode { color: #fcd34d; font-size: 12px; }
   pre { margin: 6px 0 0; padding: 6px 8px; background: #0b1120; border-radius: 6px; overflow-x: auto; }
   code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }

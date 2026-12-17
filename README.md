@@ -66,7 +66,7 @@ próprios; vários na mesma página não interferem entre si. Mudar um atributo 
 | `mode` | `compare`, `map` | `compare` | Comparar pistas ou mapa de uma pista |
 | `lanes` | lista de `traditional`, `traditional-aot`, `quarkus-jvm`, `native` | `traditional`, `quarkus-jvm`, `native` | Pistas exibidas no modo comparar |
 | `lane` | `traditional`, `traditional-aot`, `quarkus-jvm`, `native` | `quarkus-jvm` | Pista do mapa |
-| `zoom` | `source`, `javac`, `classloading`, `memory`, `engine`, `cpu`, `augmentation`, `native-image` | nenhum | Bloco do mapa aberto em detalhe |
+| `zoom` | `source`, `javac`, `classloading`, `memory`, `engine`, `cpu`, `augmentation`, `native-image`, `aot-cache` | nenhum | Bloco do mapa aberto em detalhe |
 | `t` | segundos (≥ 0) | `0` | Instante inicial da animação |
 | `autoplay` | `1` | desligado | Toca sozinho ao ficar visível |
 | `speed` | `0.25`, `0.5`, `1`, `2`, `4` | `1` | Velocidade |

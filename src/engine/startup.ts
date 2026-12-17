@@ -77,10 +77,11 @@ export function buildLane(lane: LaneId, s: Scenario, p: Params): LaneBuild {
   const readyMs = run.endMs;
 
   const events: TimelineEvent[] = [...build.events];
+  events.push(...run.events);
   if (lane === 'traditional-aot' && p.aotCache === 'rejected') {
+    // pushed after the run events so the stable sort places it after jvm.boot (both at t=0)
     events.push({ lane, phase: 'run', t: 0, kind: 'aot.rejected', block: 'classloading', data: { reason: 'gc' } });
   }
-  events.push(...run.events);
   if (lane !== 'native') {
     // class loading spreads over jvm.boot (+ cl.scan when the classes are not served from the cache)
     const spanEnd = fromCache

@@ -57,7 +57,7 @@ Quando a pista nova está ligada, a ordem é: tradicional, **tradicional + AOT c
 
 | Pista | Build | Execução |
 |---|---|---|
-| Tradicional + AOT cache | javac + AP + **treino** + **cria cache** | boot (classes do cache) → scan → reflection → monta DI, todos mais curtos → interpretado → C1 → C2 → aquecido, mais cedo |
+| Tradicional + AOT cache | javac + AP + **treino** + **cria cache** | boot (classes do cache) → scan → reflection → monta DI (scan e reflection mais curtos; boot e DI inalterados) → interpretado → C1 → C2 → aquecido, mais cedo |
 
 Cor e traço próprios no gráfico de requisições/s, distintos das três pistas atuais. Com o cache rejeitado, a barra de execução e a curva coincidem com as da tradicional, e o build continua mais longo.
 
@@ -84,7 +84,7 @@ Legendas em PT e EN para os eventos novos (treino, criação do cache, classes d
 
 ### 6.2 Start
 - Com o cache aceito, o tempo até "pronto" é **menor** que o da tradicional e **maior** que o do Quarkus JVM e o da native.
-- O ganho vem de carregar e ligar classes: o boot e a parte de scan e reflection encolhem; a montagem de DI (executar código da app) não muda.
+- O ganho vem de carregar e ligar classes: a parte de scan e reflection encolhe; o boot e a montagem de DI não mudam (o ganho medido fora do main foi pequeno, ~440→410 ms).
 
 ### 6.3 Aquecimento
 - Os métodos quentes chegam ao C2 **antes** que na tradicional, e o pico é **o mesmo** (mesmo JIT).

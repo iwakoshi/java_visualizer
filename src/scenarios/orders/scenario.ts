@@ -109,6 +109,15 @@ const captions: Record<EventKind, Localized> = {
     'A JIT assumption no longer holds, for example a new subclass made the call polymorphic; the method falls back to the interpreter.'),
 };
 
+/** Class loading from the AOT cache is a different story from the generic cl.load caption. */
+const sourceCaptions: Scenario['sourceCaptions'] = {
+  'aot-cache': {
+    'cl.load': c(
+      'A classe chega já carregada e ligada do AOT cache: sem ler o .class, sem parsear e sem verificar o bytecode em runtime. A inicialização continua esperando o primeiro uso ativo.',
+      'The class arrives already loaded and linked from the AOT cache: no .class reading, parsing or bytecode verification at runtime. Initialization still waits for the first active use.'),
+  },
+};
+
 const refs: Record<EventKind, string> = {
   'javac.parse': JAVAC,
   'ap.round': `${API}java.compiler/javax/annotation/processing/Processor.html`,
@@ -157,6 +166,7 @@ export const orders: Scenario = {
   hotMethods,
   anonymousHotMethods: 60,
   captions,
+  sourceCaptions,
   refs,
   laneRefs,
 };

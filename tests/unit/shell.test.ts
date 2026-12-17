@@ -158,6 +158,36 @@ describe('ExplanationPanel', () => {
   });
 });
 
+describe('ExplanationPanel AOT cache captions', () => {
+  const captionAt = async (over: Parameters<typeof jvContext>[0], kind: string, pick: 'first' | 'last' = 'first') => {
+    const { ctx, context } = jvContext({ lang: 'en', ...over });
+    const { container } = render(ExplanationPanel, { context });
+    const lane = ctx.timeline.lanes.find((l) => l.lane === ctx.config.lane)!;
+    const evs = lane.events.filter((e) => e.kind === kind);
+    ctx.clock.seek(toStory('run', evs[pick === 'first' ? 0 : evs.length - 1].t, ctx.timeline) + 1);
+    await tick();
+    return container.textContent ?? '';
+  };
+
+  it('a class loaded from the cache shows the cache caption, the traditional lane the generic one', async () => {
+    const cached = await captionAt({ lane: 'traditional-aot' }, 'cl.load');
+    expect(cached).toContain('already loaded and linked from the AOT cache');
+    expect(cached).not.toContain('finds the .class');
+    const plain = await captionAt({ lane: 'traditional' }, 'cl.load');
+    expect(plain).toContain('finds the .class');
+    expect(plain).not.toContain('from the AOT cache');
+  });
+
+  it('shows the aot.rejected caption at the start of the run when the cache is rejected', async () => {
+    const { ctx, context } = jvContext({ lang: 'en', lane: 'traditional-aot', params: { ...DEFAULT_PARAMS, aotCache: 'rejected' } });
+    const { getByTestId } = render(ExplanationPanel, { context });
+    ctx.clock.seek(toStory('run', 0, ctx.timeline) + 1);
+    await tick();
+    expect(ctx.state.lanes['traditional-aot'].lastEvents.at(-1)!.kind).toBe('aot.rejected');
+    expect(getByTestId('explanation-panel').textContent).toContain('carries on without the cache');
+  });
+});
+
 describe('FlagsPanel', () => {
   const flagsOf = (over: Parameters<typeof jvContext>[0]) => {
     const { context } = jvContext({ lang: 'pt', ...over });
@@ -196,6 +226,7 @@ describe('FlagsPanel', () => {
     expect(block.textContent).toContain('-XX:+UseZGC');
     expect(block.textContent).toContain(AOT_REJECTED_WARNING);
     expect(getByTestId('flag-AOTCache')).toBeTruthy();
+    expect(getByTestId('flags-aot-gc-note').textContent).toContain('G1');
   });
 
   it('no rejected block when the cache is accepted', () => {

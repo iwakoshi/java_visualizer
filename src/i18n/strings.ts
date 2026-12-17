@@ -51,6 +51,10 @@ export const UI_STRINGS = {
     pt: 'Cache rejeitado: o treino usou outro GC e a execução usa -XX:+UseZGC. A JVM imprime o aviso abaixo e segue sem o cache.',
     en: 'Cache rejected: the training run used a different GC and this run uses -XX:+UseZGC. The JVM prints the warning below and carries on without the cache.',
   },
+  'flag.aot.rejectedGcNote': {
+    pt: 'Os valores de ParallelGCThreads e ConcGCThreads abaixo supõem o GC do treino (G1) e não são recalculados para o ZGC.',
+    en: 'The ParallelGCThreads and ConcGCThreads values shown assume the training run GC (G1) and are not recomputed for ZGC.',
+  },
   'settings.aotCache': { pt: 'AOT cache', en: 'AOT cache' },
   'settings.aotCache.accepted': { pt: 'aceito', en: 'accepted' },
   'settings.aotCache.rejected': { pt: 'rejeitado (GC diferente do treino)', en: 'rejected (GC differs from training)' },
@@ -193,6 +197,10 @@ export const UI_STRINGS = {
     pt: 'Simplificado: só o contador de invocações (o HotSpot também conta voltas de laço). O limite do C2 conta desde a entrada no tier 3.',
     en: 'Simplified: invocation counter only (HotSpot also counts loop back-edges). The C2 threshold counts from entering tier 3.',
   },
+  'zoom.jit.countersNoteProfile': {
+    pt: 'Simplificado: só o contador de invocações (o HotSpot também conta voltas de laço). Com o perfil do treino, o limite do C2 conta desde o tier 2; sem o perfil, desde a entrada no tier 3.',
+    en: 'Simplified: invocation counter only (HotSpot also counts loop back-edges). With the training profile the C2 threshold counts from tier 2; without it, from entering tier 3.',
+  },
   'zoom.jit.countersNoTiered': {
     pt: 'Sem TieredCompilation: interpretado até cerca de 6650 invocações (as últimas 5000 coletando perfil), depois direto para o C2.',
     en: 'Without TieredCompilation: interpreted up to about 6650 invocations (the last 5000 collecting a profile), then straight to C2.',
@@ -260,7 +268,11 @@ export const UI_STRINGS = {
     pt: 'A JVM lê o cache no boot; se ele for rejeitado (por exemplo, GC diferente do treino), segue sem ele.',
     en: 'The JVM reads the cache at boot; if it is rejected (for example, a different GC than the training run), it carries on without it.',
   },
-  'zoom.aot.recorded': { pt: 'O treino grava', en: 'The training run records' },
+  'zoom.aot.recorded': { pt: 'Neste cenário, o treino grava', en: 'In this scenario, the training run records' },
+  'zoom.aot.recordedNote': {
+    pt: 'São as classes e os métodos do cenário mostrados aqui; um cache real também guarda as classes do JDK que a app usou (milhares).',
+    en: "These are the scenario's classes and methods shown here; a real cache also holds the JDK classes the app used (thousands).",
+  },
   'zoom.aot.classes': { pt: 'classes', en: 'classes' },
   'zoom.aot.profiles': { pt: 'perfis de métodos', en: 'method profiles' },
   'zoom.aot.noCode': {

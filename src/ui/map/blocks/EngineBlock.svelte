@@ -74,7 +74,8 @@
     return [{ label: null, steps: ['t0', 't3', 't4'] }];
   });
   const countersNote = $derived(!params.tieredCompilation ? 'zoom.jit.countersNoTiered' as const
-    : params.tieredStopAtLevel === 1 ? 'zoom.jit.countersStopAt1' as const : 'zoom.jit.countersNote' as const);
+    : params.tieredStopAtLevel === 1 ? 'zoom.jit.countersStopAt1' as const
+    : cacheAccepted(lane, params) ? 'zoom.jit.countersNoteProfile' as const : 'zoom.jit.countersNote' as const);
 </script>
 
 {#snippet codeCacheBar()}

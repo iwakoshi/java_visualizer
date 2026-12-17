@@ -8,7 +8,7 @@ import type { LaneId, Params } from '../../src/engine/types';
 
 const s = SCENARIOS.orders;
 const base: Params = { cores: 4, containerCpuLimit: null, beans: 50, load: 1000, tieredCompilation: true, tieredStopAtLevel: 4, aotCache: 'accepted' };
-const lanes: LaneId[] = ['traditional', 'quarkus-jvm', 'native'];
+const lanes: readonly LaneId[] = ALL_LANES;
 const tl = simulate(s, base);
 
 describe('simulate', () => {
