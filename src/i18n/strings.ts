@@ -351,6 +351,36 @@ export const UI_STRINGS = {
     pt: 'A explicação acompanha o que está acontecendo no instante atual da reprodução.',
     en: 'The explanation follows what is happening at the current playback time.',
   },
+  'mem.notStarted': { pt: 'A JVM ainda não iniciou: o build está em andamento.', en: 'The JVM has not started yet: the build is running.' },
+  'mem.notStarted.native': { pt: 'O executável ainda está sendo gerado: não há processo rodando.', en: 'The executable is still being built: no process is running.' },
+  'mem.fromBuild': { pt: 'veio pronto do build', en: 'came ready from the build' },
+  'mem.reserved': { pt: 'reservados', en: 'reserved' },
+  'mem.of': { pt: 'de', en: 'of' },
+  'mem.metaspace.title': { pt: 'Metaspace', en: 'Metaspace' },
+  'mem.metaspace.caption': {
+    pt: 'Guarda os metadados de cada classe carregada (campos, métodos, bytecode), fora do heap. Cresce conforme as classes carregam e para quando elas param.',
+    en: 'Holds the metadata of every loaded class (fields, methods, bytecode), outside the heap. It grows as classes load and stops when they stop.',
+  },
+  'mem.metaspace.native': {
+    pt: 'Na native image, os metadados das classes que sobraram da análise ficam dentro do executável: não há metaspace para encher.',
+    en: 'In a native image, the metadata of the classes that survived the analysis lives inside the executable: there is no metaspace to fill.',
+  },
+  'mem.metaspace.appClasses': { pt: 'classes da app', en: 'app classes' },
+  'mem.codecache.title': { pt: 'Code cache', en: 'Code cache' },
+  'mem.codecache.caption': {
+    pt: 'Guarda o código de máquina gerado pelo JIT, dividido em segmentos: o código do C1 com profiling fica separado do código final do C2. Quando um método sobe de nível, a versão antiga é descartada.',
+    en: 'Holds the machine code the JIT generates, split into segments: C1 code with profiling is kept apart from the final C2 code. When a method moves up a tier, the old version is discarded.',
+  },
+  'mem.codecache.native': {
+    pt: 'Na native image, o código de máquina já está no executável, compilado no build: não há JIT nem code cache.',
+    en: 'In a native image, the machine code is already in the executable, compiled at build time: there is no JIT and no code cache.',
+  },
+  'mem.seg.non-nmethods': { pt: 'Non-nmethods (código da JVM)', en: 'Non-nmethods (JVM code)' },
+  'mem.seg.profiled': { pt: 'Profiled (C1 com profiling)', en: 'Profiled (C1 with profiling)' },
+  'mem.seg.non-profiled': { pt: 'Non-profiled (C2 e C1 sem profiling)', en: 'Non-profiled (C2 and C1 without profiling)' },
+  'mem.seg.jvm': { pt: 'interpretador e stubs, desde o boot', en: 'interpreter and stubs, since boot' },
+  'mem.discarded': { pt: 'descartado', en: 'discarded' },
+  'mem.others': { pt: 'métodos do resto da app', en: 'other methods of the app' },
 } as const satisfies Record<string, Localized>;
 
 export type UiKey = keyof typeof UI_STRINGS;

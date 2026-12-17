@@ -3,6 +3,7 @@
   import { t } from '../../../i18n/i18n';
   import { getJv } from '../../context';
   import { shortThread } from '../threads';
+  import MemoryZoom from '../memory/MemoryZoom.svelte';
 
   let { lane, zoomed = false }: { lane: LaneId; zoomed?: boolean } = $props();
 
@@ -43,8 +44,7 @@
 {/snippet}
 
 {#if zoomed}
-  <!-- Memory has no detailed zoom in v1 (heap/GC come in a later phase): scaled-up miniature. -->
-  <div class="zoomed">{@render mini()}</div>
+  <MemoryZoom {lane} />
 {:else}
   {@render mini()}
 {/if}
@@ -63,6 +63,4 @@
   .heap span { height: 9px; border-radius: 2px; background: #374151; }
   .heap .e { background: #34d399; }
   .heap .o { background: #fbbf24; }
-  .zoomed { font-size: 1.3em; }
-  .zoomed .heap span { height: 18px; }
 </style>
