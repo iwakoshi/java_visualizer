@@ -1,6 +1,7 @@
 import { activeProcessorCount } from '../flags/rules';
 import type { BlockId, EventKind, LaneId, Params, Phase, Scenario, Segment, TimelineEvent } from './types';
 import * as C from './constants';
+import { cacheAccepted } from './lanes';
 
 export interface LaneBuild {
   buildSegments: Segment[];
@@ -46,7 +47,7 @@ function runSteps(lane: LaneId, beans: number, aotCache: Params['aotCache']): St
     ];
   }
   // with the cache accepted, the classes come from it: scan and reflection have less to do
-  const classWork = lane === 'traditional-aot' && aotCache === 'accepted' ? C.AOT_CLASS_WORK_FACTOR : 1;
+  const classWork = cacheAccepted(lane, { aotCache }) ? C.AOT_CLASS_WORK_FACTOR : 1;
   return [
     { kind: 'jvm.boot', block: 'classloading', ms: C.JVM_BOOT_MS },
     { kind: 'cl.scan', block: 'classloading', ms: C.SCAN_PER_BEAN_MS * beans * classWork },
@@ -69,7 +70,7 @@ function layout(lane: LaneId, phase: Phase, steps: Step[], factor: number) {
 }
 
 export function buildLane(lane: LaneId, s: Scenario, p: Params): LaneBuild {
-  const fromCache = lane === 'traditional-aot' && p.aotCache === 'accepted';
+  const fromCache = cacheAccepted(lane, p);
   const build = layout(lane, 'build', buildSteps(lane, s, p.beans), 1);
   const startupCpuFactor = 1 / clamp(activeProcessorCount(p) / 2, 0.5, 1);
   const run = layout(lane, 'run', runSteps(lane, p.beans, p.aotCache), startupCpuFactor);

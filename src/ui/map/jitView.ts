@@ -7,7 +7,7 @@ type TierOpts = Pick<Params, 'tieredCompilation' | 'tieredStopAtLevel'>;
 /** Compiler a queued method waits for, given its current tier (same rules as the engine's JIT model). */
 export function pendingCompiler(tier: MethodState['tier'], p: TierOpts): Compiler {
   if (!p.tieredCompilation) return 'c2';
-  return tier === 3 ? 'c2' : 'c1';
+  return tier === 2 || tier === 3 ? 'c2' : 'c1';
 }
 
 /** One stretch of a counter bar: its share of the bar, the threshold at its end and how full it is (0..1). */
@@ -18,24 +18,25 @@ const TIER3_ZONE_SHARE = 0.25;
 
 /**
  * Invocation-counter bar of a method: with tiered compilation, 0..200 (→ C1, tier 3) then 0..5000 counted
- * since entering tier 3 (→ C2, tier 4); TieredStopAtLevel=1 stops at the first; without tiered, 0..6650 (→ C2).
+ * since entering tier 3 (→ C2, tier 4; 3000 for a method with the AOT cache's profile, which enters at tier 2); TieredStopAtLevel=1 stops at the first; without tiered, 0..6650 (→ C2).
  * `tier3Base` is the invocation count when the method entered tier 3.
  */
-export function counterZones(m: Pick<MethodState, 'tier' | 'invocations'>, tier3Base: number, p: TierOpts): CounterZone[] {
+export function counterZones(m: Pick<MethodState, 'tier' | 'invocations' | 'profiled'>, tier3Base: number, p: TierOpts): CounterZone[] {
   const frac = (n: number, of: number) => Math.min(1, Math.max(0, n / of));
   if (!p.tieredCompilation) {
     return [{ share: 1, threshold: C.NO_TIERED_INVOCATION_THRESHOLD, fill: m.tier === 4 ? 1 : frac(m.invocations, C.NO_TIERED_INVOCATION_THRESHOLD) }];
   }
   const first = { threshold: C.TIER3_INVOCATION_THRESHOLD, fill: m.tier === 0 ? frac(m.invocations, C.TIER3_INVOCATION_THRESHOLD) : 1 };
   if (p.tieredStopAtLevel === 1) return [{ share: 1, ...first }];
-  const second = m.tier === 0 ? 0 : m.tier === 4 ? 1 : frac(m.invocations - tier3Base, C.TIER4_INVOCATION_THRESHOLD);
+  const secondThreshold = m.profiled ? C.AOT_PROFILED_TIER4_THRESHOLD : C.TIER4_INVOCATION_THRESHOLD;
+  const second = m.tier === 0 ? 0 : m.tier === 4 ? 1 : frac(m.invocations - tier3Base, secondThreshold);
   return [
     { share: TIER3_ZONE_SHARE, ...first },
-    { share: 1 - TIER3_ZONE_SHARE, threshold: C.TIER4_INVOCATION_THRESHOLD, fill: second },
+    { share: 1 - TIER3_ZONE_SHARE, threshold: secondThreshold, fill: second },
   ];
 }
 
-/** Run ms (sample times) at which method `id` entered tier 3, with its invocation count then. */
+/** Run ms (sample times) at which method `id` entered tier 3 (or 2, with the AOT cache's profile), with its invocation count then. */
 export function tier3Entries(lane: LaneTimeline, id: string): { t: number; base: number }[] {
   const idx = lane.samples[0]?.methods.findIndex((m) => m.id === id) ?? -1;
   if (idx < 0) return [];
@@ -43,7 +44,8 @@ export function tier3Entries(lane: LaneTimeline, id: string): { t: number; base:
   let prev: MethodState['tier'] = 0;
   for (const s of lane.samples) {
     const m = s.methods[idx];
-    if (m.tier === 3 && prev !== 3) out.push({ t: s.t, base: m.invocations });
+    const inC1 = m.tier === 2 || m.tier === 3;
+    if (inC1 && prev !== m.tier) out.push({ t: s.t, base: m.invocations });
     prev = m.tier;
   }
   return out;

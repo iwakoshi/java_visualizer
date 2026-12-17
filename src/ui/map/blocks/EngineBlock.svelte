@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { LaneId, MethodState } from '../../../engine/types';
+  import { cacheAccepted } from '../../../engine/lanes';
   import { computeFlags, activeProcessorCount, ciCompilerCount } from '../../../flags/rules';
   import { t } from '../../../i18n/i18n';
   import { getJv } from '../../context';
@@ -19,7 +20,7 @@
   const params = $derived(jv.timeline.params);
   const named = $derived(jv.scenario.hotMethods.map((h) => {
     const m = st.methods.find((x) => x.id === h.id);
-    return { hot: h, id: h.id, tier: m?.tier ?? 0, label: tierLabel(m?.tier ?? 0), invocations: m?.invocations ?? 0, compiling: m?.compiling ?? false };
+    return { hot: h, id: h.id, tier: m?.tier ?? 0, label: tierLabel(m?.tier ?? 0), invocations: m?.invocations ?? 0, compiling: m?.compiling ?? false, profiled: m?.profiled ?? false };
   }));
   const codeCache = $derived(codeCachePct(st.methods));
   const fmt = (n: number) => Math.round(n).toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US');
@@ -62,7 +63,8 @@
     return { named: done.filter((m) => namedIds.has(m.id)), others: done.filter((m) => !namedIds.has(m.id)).length };
   });
   const flow = $derived(!params.tieredCompilation ? ['t0', 't4'] as const
-    : params.tieredStopAtLevel === 1 ? ['t0', 't1'] as const : ['t0', 't3', 't4'] as const);
+    : params.tieredStopAtLevel === 1 ? ['t0', 't1'] as const
+    : cacheAccepted(lane, params) ? ['t0', 't2', 't4'] as const : ['t0', 't3', 't4'] as const);
   const countersNote = $derived(!params.tieredCompilation ? 'zoom.jit.countersNoTiered' as const
     : params.tieredStopAtLevel === 1 ? 'zoom.jit.countersStopAt1' as const : 'zoom.jit.countersNote' as const);
 </script>

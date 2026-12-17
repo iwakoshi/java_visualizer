@@ -9,7 +9,7 @@ import type { LaneId, MethodState, Params } from '../../src/engine/types';
 const s = SCENARIOS.orders;
 const base: Params = { cores: 4, containerCpuLimit: null, beans: 50, load: 1000, tieredCompilation: true, tieredStopAtLevel: 4, aotCache: 'accepted' };
 
-type Sample = { t: number; rps: number };
+type Sample = { t: number; rps: number; methods: MethodState[] };
 
 function samples(lane: LaneId, p: Partial<Params> = {}): Sample[] {
   const params = { ...base, ...p };
@@ -63,8 +63,8 @@ describe('sample grid', () => {
 describe('capacityRps', () => {
   it('is appCpus * 1e6 / Σ(callsPerRequest * cost), anonymous methods counting 1 call', () => {
     const methods: MethodState[] = [
-      { id: 'a', tier: 0, invocations: 0, compiling: false },   // 2 calls × 10 µs
-      { id: 'anon-0', tier: 4, invocations: 0, compiling: false }, // 1 call × 1 µs
+      { id: 'a', tier: 0, invocations: 0, compiling: false, profiled: false },   // 2 calls × 10 µs
+      { id: 'anon-0', tier: 4, invocations: 0, compiling: false, profiled: false }, // 1 call × 1 µs
     ];
     expect(capacityRps(methods, new Map([['a', 2]]), 2)).toBeCloseTo((2 * 1e6) / 21, 6);
   });
@@ -153,5 +153,39 @@ describe('Review Focus 2: extreme settings', () => {
 
   it.each(combos.filter((p) => p.load! >= 1000))('native still crosses quarkus-jvm for %o', (p) => {
     expect(crosses(p)).toBe(true);
+  });
+});
+
+const firstTier4 = (xs: Sample[], id: string): number =>
+  xs.find((x) => x.methods.find((m) => m.id === id)!.tier === 4)!.t;
+
+describe('AOT cache profile (JEP 515)', () => {
+  it('profiled methods reach C2 earlier than on the traditional lane, through tier 2', () => {
+    const aot = samples('traditional-aot'), tr = samples('traditional');
+    expect(firstTier4(aot, 'PriceCalculator.total')).toBeLessThan(firstTier4(tr, 'PriceCalculator.total'));
+    expect(aot.some((x) => x.methods.some((m) => m.tier === 2))).toBe(true);
+    expect(aot.some((x) => x.methods.some((m) => m.tier === 3 && m.profiled))).toBe(false);
+  });
+  it('same peak as traditional (within 2%)', () => {
+    expect(Math.abs(peak(samples('traditional-aot')) / peak(samples('traditional')) - 1)).toBeLessThan(0.02);
+  });
+  it('rejected cache: JIT samples equal to the traditional lane', () => {
+    expect(samples('traditional-aot', { aotCache: 'rejected' })).toEqual(samples('traditional'));
+  });
+  it('TieredStopAtLevel=1 or -TieredCompilation: no profile effect, equal to traditional', () => {
+    // the cache still speeds up start-up, so both lanes run the JIT from the same ready time
+    for (const p of [{ tieredStopAtLevel: 1 as const }, { tieredCompilation: false }]) {
+      const params = { ...base, ...p };
+      const readyMs = buildLane('traditional-aot', s, params).readyMs;
+      expect(runJit('traditional-aot', s, params, readyMs, RUN_END_MS).samples)
+        .toEqual(runJit('traditional', s, params, readyMs, RUN_END_MS).samples);
+    }
+  });
+  it('after the deopt a method recompiles without the profile (tier 3)', () => {
+    const xs = samples('traditional-aot');
+    const tier = (x: Sample) => x.methods.find((m) => m.id === 'PriceCalculator.total')!.tier;
+    const deoptAt = xs.findIndex((x, i) => i > 0 && tier(xs[i - 1]) === 4 && tier(x) === 0);
+    expect(deoptAt).toBeGreaterThan(0);
+    expect(xs.slice(deoptAt).some((x) => tier(x) === 3)).toBe(true);
   });
 });

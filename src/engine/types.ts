@@ -3,7 +3,7 @@ import type { Localized } from '../i18n/types';
 export type LaneId = 'traditional' | 'traditional-aot' | 'quarkus-jvm' | 'native';
 export type BlockId = 'source' | 'javac' | 'classloading' | 'memory' | 'engine' | 'cpu' | 'augmentation' | 'native-image' | 'aot-cache';
 export type Phase = 'build' | 'run';
-export type Tier = 0 | 1 | 3 | 4;           // 0 interpretado, 1 C1 sem profiling, 3 C1 com profiling, 4 C2
+export type Tier = 0 | 1 | 2 | 3 | 4;       // 0 interpretado, 1 C1 sem profiling, 2 C1 com profiling leve, 3 C1 com profiling, 4 C2
 export type NativeTier = 'aot';
 
 export interface Params {
@@ -80,7 +80,8 @@ export interface LaneTimeline {
 export interface LaneSample { t: number; rps: number; methods: MethodState[]; compilingThreads: number }
 export interface Timeline { scenarioId: string; params: Params; lanes: LaneTimeline[]; runEndMs: number; maxBuildMs: number }
 
-export interface MethodState { id: string; tier: Tier | NativeTier; invocations: number; compiling: boolean }
+/** `profiled`: the AOT cache's training profile still holds for this method (tier 0 → 2 → 4 instead of 0 → 3 → 4). */
+export interface MethodState { id: string; tier: Tier | NativeTier; invocations: number; compiling: boolean; profiled: boolean }
 export interface SimState {
   storyMs: number; phase: Phase; simMs: number;
   lanes: Record<LaneId, {

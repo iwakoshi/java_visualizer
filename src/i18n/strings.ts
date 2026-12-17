@@ -194,6 +194,7 @@ export const UI_STRINGS = {
   'zoom.jit.tiers': { pt: 'Compilação em camadas', en: 'Tiered compilation' },
   'zoom.jit.t0': { pt: 'tier 0 interpretado', en: 'tier 0 interpreted' },
   'zoom.jit.t1': { pt: 'tier 1 C1 sem profiling', en: 'tier 1 C1, no profiling' },
+  'zoom.jit.t2': { pt: 'tier 2 C1 + profiling leve', en: 'tier 2 C1 + light profiling' },
   'zoom.jit.t3': { pt: 'tier 3 C1 + profiling', en: 'tier 3 C1 + profiling' },
   'zoom.jit.t4': { pt: 'tier 4 C2 otimizado', en: 'tier 4 optimized C2' },
   'zoom.jit.queue': { pt: 'na fila / compilando', en: 'queued / compiling' },
