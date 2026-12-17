@@ -25,6 +25,7 @@ export interface HotMethod {
   inlines?: string[];               // ids de HotMethod inlinados quando em tier 4
   escapeAnalysis?: boolean;
   polymorphicAfterMs?: number;      // simMs de run em que o call site vira polimórfico → deopt
+  stack?: string[];                 // frames below this method during a request, outermost first (memory map)
 }
 export interface GeneratedArtifact { name: string; kind: 'di' | 'config' | 'proxy' | 'other'; code: string }
 export interface ApRound { round: number; annotations: string[]; generated: SourceFile[] }
