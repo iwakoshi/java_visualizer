@@ -24,6 +24,10 @@ describe('parseConfig', () => {
     expect(parse('zoom=jit').zoom).toBe('engine');
     expect(toQuery(parse('zoom=jit'))).toBe('zoom=engine');
   });
+  it('accepts zoom=aot-cache', () => {
+    expect(parse('zoom=aot-cache').zoom).toBe('aot-cache');
+    expect(toQuery(parse('zoom=aot-cache'))).toBe('zoom=aot-cache');
+  });
   it('falls back on invalid values', () => {
     const c = parse('zoom=foo&t=-5&lanes=&lang=fr&cores=abc&speed=3&scenario=nope&stopAt=2');
     expect(c.zoom).toBeNull();

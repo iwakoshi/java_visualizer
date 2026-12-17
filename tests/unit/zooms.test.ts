@@ -2,6 +2,7 @@ import { fireEvent, render, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PARAMS, type ViewConfig } from '../../src/embed/params';
+import { methodIds } from '../../src/engine/throughput';
 import { toStory } from '../../src/engine/timescale';
 import type { LaneId, Phase, TimelineEvent } from '../../src/engine/types';
 import type { JvContext } from '../../src/ui/context';
@@ -171,6 +172,56 @@ describe('engine zoom', () => {
   });
 });
 
+describe('AOT cache in class loading and engine zooms', () => {
+  const aot = { lane: 'traditional-aot' as const };
+  const total = (root: HTMLElement) => within(root).getByTestId('engine-method-PriceCalculator.total');
+
+  it('marks the classes as from the cache after boot, with load and link already done', async () => {
+    const { getByTestId, ctx } = mk({ ...aot, zoom: 'classloading' });
+    await seek(ctx, 'run', 1500);
+    const cl = getByTestId('block-classloading');
+    expect(cl.querySelectorAll('[data-testid="from-cache"]').length).toBeGreaterThan(0);
+    expect(text(cl)).toContain('from cache');
+    expect(text(cl)).not.toContain('Unable to use AOT cache');
+    expect(cl.querySelector('[data-phase="load"]')!.getAttribute('data-on')).toBe('true');
+    expect(cl.querySelector('[data-phase="verify"]')!.getAttribute('data-on')).toBe('true');
+  });
+
+  it('with the cache rejected shows the exact JVM warning, the reason and no badge', async () => {
+    const { getByTestId, ctx } = mk({ ...aot, zoom: 'classloading', params: { ...DEFAULT_PARAMS, aotCache: 'rejected' } });
+    await seek(ctx, 'run', 1500);
+    const cl = getByTestId('block-classloading');
+    expect(text(cl)).toContain('[warning][aot] Unable to use AOT cache.');
+    expect(text(cl)).toContain('-XX:+UseZGC');
+    expect(cl.querySelectorAll('[data-testid="from-cache"]')).toHaveLength(0);
+  });
+
+  it('shows the training-profile badge on PriceCalculator.total and the t2 legend', () => {
+    const { getByTestId } = mk({ ...aot, zoom: 'engine' });
+    const e = getByTestId('block-engine');
+    expect(text(total(e))).toContain('training profile');       // the profile is loaded with the cache, before any compile
+    expect(text(e)).toContain('tier 2 C1 + light profiling');
+    expect(text(e)).toContain('tier 3 C1 + profiling');          // the path without a profile, after a deopt
+  });
+
+  it('badges a profiled method, and drops the badge after its deopt', async () => {
+    const { getByTestId, ctx } = mk({ ...aot, zoom: 'engine' });
+    const enq = event(ctx, 'traditional-aot', (e) => e.kind === 'jit.enqueue' && e.data.method === 'PriceCalculator.total');
+    await seek(ctx, 'run', enq.t + 10);
+    expect(text(total(getByTestId('block-engine')))).toContain('training profile');
+    const deopt = event(ctx, 'traditional-aot', (e) => e.kind === 'jit.deopt' && e.data.method === 'PriceCalculator.total');
+    await seek(ctx, 'run', deopt.t + 50);
+    expect(text(total(getByTestId('block-engine')))).not.toContain('training profile');
+  });
+
+  it('does not show the badge or the t2 path on the traditional lane', async () => {
+    const { getByTestId, ctx } = mk({ zoom: 'engine', lane: 'traditional' });
+    await seek(ctx, 'run', 3000);
+    expect(text(getByTestId('block-engine'))).not.toContain('training profile');
+    expect(text(getByTestId('block-engine'))).not.toContain('tier 2');
+  });
+});
+
 describe('cpu zoom', () => {
   it('with cores=1 shows the waiting queue while a JIT thread compiles', async () => {
     const { getByTestId, ctx } = mk({ zoom: 'cpu', params: { ...DEFAULT_PARAMS, cores: 1 } });
@@ -228,6 +279,22 @@ describe('build views', () => {
     const v = text(getByTestId('build-view-native-image'));
     expect(v).toContain('main');
     expect(v).toContain('no PGO in GraalVM Community');
+  });
+
+  it('AotCacheView shows both steps, both commands and what the training run records', () => {
+    const { getByTestId, ctx } = mk({ lane: 'traditional-aot', zoom: 'aot-cache' });
+    const v = text(getByTestId('build-view-aot-cache'));
+    expect(v).toContain('java -XX:AOTCacheOutput=app.aot -cp app.jar');
+    expect(v).toContain('java -XX:AOTCache=app.aot -cp app.jar');
+    expect(v).toContain(`${ctx.scenario.classes.length} classes`);
+    expect(v).toContain(`${methodIds(ctx.scenario).length} method profiles`);
+    expect(v).toContain('C1 and C2 still compile at runtime');
+    expect(v).not.toContain('only exists in the traditional-aot lane');
+  });
+
+  it('AotCacheView on another lane says the step only exists in traditional-aot', () => {
+    const { getByTestId } = mk({ lane: 'traditional', zoom: 'aot-cache' });
+    expect(text(getByTestId('build-view-aot-cache'))).toContain('only exists in the traditional-aot lane');
   });
 
   it('going back from a build view focuses the first tile button', async () => {

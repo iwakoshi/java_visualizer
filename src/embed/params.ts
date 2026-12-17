@@ -15,7 +15,7 @@ export const DEFAULT_PARAMS: Params = {
   cores: 4, containerCpuLimit: null, beans: 50, load: 1000, tieredCompilation: true, tieredStopAtLevel: 4, aotCache: 'accepted',
 };
 
-const BLOCKS: BlockId[] = ['source', 'javac', 'classloading', 'memory', 'engine', 'cpu', 'augmentation', 'native-image'];
+const BLOCKS: BlockId[] = ['source', 'javac', 'classloading', 'memory', 'engine', 'cpu', 'augmentation', 'native-image', 'aot-cache'];
 /** Friendlier zoom names accepted in URLs (spec §8 uses `zoom=jit`). */
 const ZOOM_ALIASES = new Map<string, BlockId>([['jit', 'engine']]);
 const SPEEDS: Speed[] = [0.25, 0.5, 1, 2, 4];

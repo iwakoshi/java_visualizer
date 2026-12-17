@@ -234,6 +234,41 @@ export const UI_STRINGS = {
     pt: 'A pista tradicional não tem augmentation: este trabalho acontece no startup, com scan e reflection.',
     en: 'The traditional lane has no augmentation: this work happens at startup, with scanning and reflection.',
   },
+  'zoom.aot.onlyAot': { pt: 'Este passo só existe na pista traditional-aot.', en: 'This step only exists in the traditional-aot lane.' },
+  'zoom.aot.train': { pt: '1. Execução de treino', en: '1. Training run' },
+  'zoom.aot.trainText': {
+    pt: 'A app roda uma vez com a flag abaixo; o JDK observa quais classes são carregadas e como os métodos se comportam (perfis).',
+    en: 'The app runs once with the flag below; the JDK watches which classes get loaded and how the methods behave (profiles).',
+  },
+  'zoom.aot.create': { pt: '2. Criação do cache', en: '2. Cache creation' },
+  'zoom.aot.createText': {
+    pt: 'O JDK grava o arquivo app.aot com as classes já carregadas e ligadas e com os perfis do treino.',
+    en: 'The JDK writes the app.aot file with the already loaded and linked classes and the training profiles.',
+  },
+  'zoom.aot.run': { pt: 'Na execução', en: 'At run time' },
+  'zoom.aot.runText': {
+    pt: 'A JVM lê o cache no boot; se ele for rejeitado (por exemplo, GC diferente do treino), segue sem ele.',
+    en: 'The JVM reads the cache at boot; if it is rejected (for example, a different GC than the training run), it carries on without it.',
+  },
+  'zoom.aot.recorded': { pt: 'O treino grava', en: 'The training run records' },
+  'zoom.aot.classes': { pt: 'classes', en: 'classes' },
+  'zoom.aot.profiles': { pt: 'perfis de métodos', en: 'method profiles' },
+  'zoom.aot.noCode': {
+    pt: 'No JDK 25 o código de máquina não vai para o cache: o C1 e o C2 ainda compilam em runtime (código compilado no cache é o JEP 544, ainda não no JDK 25).',
+    en: 'In JDK 25 machine code does not go into the cache: C1 and C2 still compile at runtime (compiled code in the cache is JEP 544, not yet in JDK 25).',
+  },
+  'zoom.cl.fromCache': { pt: 'do cache', en: 'from cache' },
+  'zoom.cl.fromCacheNote': {
+    pt: 'Carregar e ligar já foram feitos no boot, a partir do AOT cache; a inicialização acontece no primeiro uso.',
+    en: 'Loading and linking were already done at boot, from the AOT cache; initialization happens on first use.',
+  },
+  'zoom.cl.cacheRejected': {
+    pt: 'A JVM seguiu sem o cache porque o GC da execução (-XX:+UseZGC) difere do usado no treino.',
+    en: 'The JVM carried on without the cache because the run uses a different GC (-XX:+UseZGC) than the training run.',
+  },
+  'zoom.jit.profileFromCache': { pt: 'perfil do treino', en: 'training profile' },
+  'zoom.jit.flowProfile': { pt: 'com perfil do treino', en: 'with training profile' },
+  'zoom.jit.flowNoProfile': { pt: 'sem perfil (depois de um deopt)', en: 'without a profile (after a deopt)' },
   'zoom.ni.onlyNative': { pt: 'Só a pista native usa o native-image.', en: 'Only the native lane uses native-image.' },
   'zoom.ni.reach': { pt: '1. Análise de alcançabilidade', en: '1. Reachability analysis' },
   'zoom.ni.reachText': {
