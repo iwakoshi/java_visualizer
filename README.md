@@ -64,8 +64,8 @@ próprios; vários na mesma página não interferem entre si. Mudar um atributo 
 | --- | --- | --- | --- |
 | `scenario` | `orders` | `orders` | Cenário (programa Java de exemplo) |
 | `mode` | `compare`, `map` | `compare` | Comparar pistas ou mapa de uma pista |
-| `lanes` | lista de `traditional`, `quarkus-jvm`, `native` | as três | Pistas exibidas no modo comparar |
-| `lane` | `traditional`, `quarkus-jvm`, `native` | `quarkus-jvm` | Pista do mapa |
+| `lanes` | lista de `traditional`, `traditional-aot`, `quarkus-jvm`, `native` | `traditional`, `quarkus-jvm`, `native` | Pistas exibidas no modo comparar |
+| `lane` | `traditional`, `traditional-aot`, `quarkus-jvm`, `native` | `quarkus-jvm` | Pista do mapa |
 | `zoom` | `source`, `javac`, `classloading`, `memory`, `engine`, `cpu`, `augmentation`, `native-image` | nenhum | Bloco do mapa aberto em detalhe |
 | `t` | segundos (≥ 0) | `0` | Instante inicial da animação |
 | `autoplay` | `1` | desligado | Toca sozinho ao ficar visível |
@@ -77,6 +77,7 @@ próprios; vários na mesma página não interferem entre si. Mudar um atributo 
 | `load` | 1–100000 | `1000` | Requisições por segundo |
 | `tiered` | `0` | ligado | `0` = `-XX:-TieredCompilation` |
 | `stopAt` | `1` | `4` | `1` = `-XX:TieredStopAtLevel=1` |
+| `aotCache` | `accepted`, `rejected` | `accepted` | `rejected` = o cache AOT do treino não vale na execução (pista `traditional-aot`) |
 
 Valores inválidos são ignorados (cai no padrão).
 

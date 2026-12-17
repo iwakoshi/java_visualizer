@@ -1,6 +1,6 @@
 import type { Localized } from '../i18n/types';
 
-export type LaneId = 'traditional' | 'quarkus-jvm' | 'native';
+export type LaneId = 'traditional' | 'traditional-aot' | 'quarkus-jvm' | 'native';
 export type BlockId = 'source' | 'javac' | 'classloading' | 'memory' | 'engine' | 'cpu' | 'augmentation' | 'native-image';
 export type Phase = 'build' | 'run';
 export type Tier = 0 | 1 | 3 | 4;           // 0 interpretado, 1 C1 sem profiling, 3 C1 com profiling, 4 C2
@@ -13,6 +13,7 @@ export interface Params {
   load: number;                     // req/s oferecidas, 1..100000
   tieredCompilation: boolean;
   tieredStopAtLevel: 1 | 4;
+  aotCache: 'accepted' | 'rejected';   // JDK 25 AOT cache of the traditional-aot lane: usable or rejected at run time
 }
 
 export interface SourceFile { path: string; code: string }

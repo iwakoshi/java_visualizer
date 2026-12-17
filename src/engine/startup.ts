@@ -61,10 +61,12 @@ function layout(lane: LaneId, phase: Phase, steps: Step[], factor: number) {
   return { segments, events, endMs: t };
 }
 
-export function buildLane(lane: LaneId, s: Scenario, p: Params): LaneBuild {
-  const build = layout(lane, 'build', buildSteps(lane, s, p.beans), 1);
+export function buildLane(requested: LaneId, s: Scenario, p: Params): LaneBuild {
+  // Task 1: the AOT-cache lane still behaves like the traditional one; `requested` only labels segments/events.
+  const lane: LaneId = requested === 'traditional-aot' ? 'traditional' : requested;
+  const build = layout(requested, 'build', buildSteps(lane, s, p.beans), 1);
   const startupCpuFactor = 1 / clamp(activeProcessorCount(p) / 2, 0.5, 1);
-  const run = layout(lane, 'run', runSteps(lane, p.beans), startupCpuFactor);
+  const run = layout(requested, 'run', runSteps(lane, p.beans), startupCpuFactor);
   const readyMs = run.endMs;
 
   const events: TimelineEvent[] = [...build.events, ...run.events];
@@ -74,12 +76,12 @@ export function buildLane(lane: LaneId, s: Scenario, p: Params): LaneBuild {
       ?? run.segments.find((x) => x.kind === 'jvm.boot')!.end;
     const n = s.classes.length;
     s.classes.forEach((c, i) => events.push({
-      lane, phase: 'run', t: ((i + 0.5) / n) * spanEnd, kind: 'cl.load', block: 'classloading',
+      lane: requested, phase: 'run', t: ((i + 0.5) / n) * spanEnd, kind: 'cl.load', block: 'classloading',
       data: { class: c.name, loader: c.loader },
     }));
   }
   events.push({
-    lane, phase: 'run', t: readyMs, kind: 'ready', block: lane === 'native' ? 'native-image' : 'engine', data: {},
+    lane: requested, phase: 'run', t: readyMs, kind: 'ready', block: lane === 'native' ? 'native-image' : 'engine', data: {},
   });
 
   const order = (e: TimelineEvent) => (e.phase === 'build' ? 0 : 1);

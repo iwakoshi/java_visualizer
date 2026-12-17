@@ -1,9 +1,9 @@
 import { activeProcessorCount, ciCompilerCount } from '../flags/rules';
 import type { EventKind, HotMethod, MethodState, Params, Scenario, Tier, TimelineEvent } from './types';
 import * as C from './constants';
+import type { JitLane } from './lanes';
 import { callsPerRequestMap, capacityRps, methodIds, type ThroughputSample } from './throughput';
 
-type JitLane = 'traditional' | 'quarkus-jvm';
 type Compiler = 'c1' | 'c2';
 
 interface SimMethod extends MethodState {

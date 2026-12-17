@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { ALL_LANES } from '../../engine/lanes';
   import type { LaneId } from '../../engine/types';
   import { t } from '../../i18n/i18n';
   import { LANE_COLORS } from '../compare/ThroughputChart.svelte';
   import { getJv } from '../context';
 
-  const LANES: LaneId[] = ['traditional', 'quarkus-jvm', 'native'];
+  const LANES = ALL_LANES;
 
   const jv = getJv();
   const lang = $derived(jv.lang);

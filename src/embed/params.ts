@@ -1,6 +1,7 @@
 import type { BlockId, LaneId, Params } from '../engine/types';
 import type { Lang } from '../i18n/types';
 import { STORY_TOTAL_MS } from '../engine/timescale';
+import { ALL_LANES, DEFAULT_LANES } from '../engine/lanes';
 export { startHeightReporter } from './resize';
 
 export type Mode = 'map' | 'compare';
@@ -11,10 +12,9 @@ export interface ViewConfig {
 }
 
 export const DEFAULT_PARAMS: Params = {
-  cores: 4, containerCpuLimit: null, beans: 50, load: 1000, tieredCompilation: true, tieredStopAtLevel: 4,
+  cores: 4, containerCpuLimit: null, beans: 50, load: 1000, tieredCompilation: true, tieredStopAtLevel: 4, aotCache: 'accepted',
 };
 
-const ALL_LANES: LaneId[] = ['traditional', 'quarkus-jvm', 'native'];
 const BLOCKS: BlockId[] = ['source', 'javac', 'classloading', 'memory', 'engine', 'cpu', 'augmentation', 'native-image'];
 /** Friendlier zoom names accepted in URLs (spec §8 uses `zoom=jit`). */
 const ZOOM_ALIASES = new Map<string, BlockId>([['jit', 'engine']]);
@@ -37,7 +37,7 @@ export function parseConfig(q: URLSearchParams, knownScenarios: string[]): ViewC
   const mode: Mode = q.get('mode') === 'map' ? 'map' : 'compare';
   const requested = (q.get('lanes') ?? '').split(',').map(s => s.trim());
   const picked = ALL_LANES.filter(l => requested.includes(l));
-  const lanes = picked.length ? picked : [...ALL_LANES];
+  const lanes = picked.length ? picked : [...DEFAULT_LANES];
   const ln = q.get('lane');
   const lane = ALL_LANES.find(l => l === ln) ?? 'quarkus-jvm';
   const z = q.get('zoom');
@@ -56,6 +56,7 @@ export function parseConfig(q: URLSearchParams, knownScenarios: string[]): ViewC
     load: int(q.get('load'), DEFAULT_PARAMS.load, 1, 100000),
     tieredCompilation: q.get('tiered') === '0' ? false : true,
     tieredStopAtLevel: q.get('stopAt') === '1' ? 1 : 4,
+    aotCache: q.get('aotCache') === 'rejected' ? 'rejected' : 'accepted',
   };
   return { scenario, mode, lanes, lane, zoom, t, autoplay: q.get('autoplay') === '1', speed, lang, params };
 }
@@ -63,7 +64,7 @@ export function parseConfig(q: URLSearchParams, knownScenarios: string[]): ViewC
 /** Every URL query key, in its canonical case. */
 export const CONFIG_KEYS = [
   'scenario', 'mode', 'lanes', 'lane', 'zoom', 't', 'autoplay', 'speed', 'lang',
-  'cores', 'cpuLimit', 'beans', 'load', 'tiered', 'stopAt',
+  'cores', 'cpuLimit', 'beans', 'load', 'tiered', 'stopAt', 'aotCache',
 ] as const;
 
 /**
@@ -87,7 +88,8 @@ export function toQuery(c: ViewConfig): string {
   if (c.scenario !== DEFAULT_SCENARIO) q.set('scenario', c.scenario);
   if (c.mode !== 'compare') q.set('mode', c.mode);
   const lanes = ALL_LANES.filter(l => c.lanes.includes(l));
-  if (lanes.length && lanes.length !== ALL_LANES.length) q.set('lanes', lanes.join(','));
+  const isDefault = lanes.length === DEFAULT_LANES.length && DEFAULT_LANES.every((l) => lanes.includes(l));
+  if (lanes.length && !isDefault) q.set('lanes', lanes.join(','));
   if (c.lane !== 'quarkus-jvm') q.set('lane', c.lane);
   if (c.zoom) q.set('zoom', c.zoom);
   if (c.t !== 0) q.set('t', String(Math.round(c.t) / 1000));
@@ -100,5 +102,6 @@ export function toQuery(c: ViewConfig): string {
   if (p.load !== d.load) q.set('load', String(p.load));
   if (!p.tieredCompilation) q.set('tiered', '0');
   if (p.tieredStopAtLevel !== d.tieredStopAtLevel) q.set('stopAt', String(p.tieredStopAtLevel));
+  if (p.aotCache === 'rejected') q.set('aotCache', 'rejected');
   return q.toString();
 }

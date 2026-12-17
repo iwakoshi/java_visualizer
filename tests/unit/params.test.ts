@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { parseConfig, toQuery, startHeightReporter, DEFAULT_PARAMS } from '../../src/embed/params';
+import { parseConfig, toQuery, queryFromAttributes, startHeightReporter, DEFAULT_PARAMS } from '../../src/embed/params';
 import { startHeightReporter as reporter } from '../../src/embed/resize';
 
 const known = ['orders'];
@@ -62,5 +62,29 @@ describe('startHeightReporter', () => {
     stop();
     expect(disconnect).toHaveBeenCalled();
     expect(reporter).toBe(startHeightReporter);
+  });
+  it('defaults to the three v1 lanes when lanes= is absent', () => {
+    expect(parseConfig(new URLSearchParams(''), ['orders']).lanes).toEqual(['traditional', 'quarkus-jvm', 'native']);
+  });
+  it('accepts traditional-aot in lanes= and lane=, in canonical order', () => {
+    const c = parseConfig(new URLSearchParams('lanes=native,traditional-aot&lane=traditional-aot'), ['orders']);
+    expect(c.lanes).toEqual(['traditional-aot', 'native']);
+    expect(c.lane).toBe('traditional-aot');
+  });
+  it('round-trips all four lanes (omits lanes= only for the default three)', () => {
+    const all = parseConfig(new URLSearchParams('lanes=traditional,traditional-aot,quarkus-jvm,native'), ['orders']);
+    expect(parseConfig(new URLSearchParams(toQuery(all)), ['orders']).lanes).toHaveLength(4);
+    const def = parseConfig(new URLSearchParams(''), ['orders']);
+    expect(toQuery(def)).not.toContain('lanes=');
+  });
+  it('parses and serializes aotCache, keeping it whatever the map lane', () => {
+    const c = parseConfig(new URLSearchParams('aotCache=rejected&lane=traditional'), ['orders']);
+    expect(c.params.aotCache).toBe('rejected');
+    expect(toQuery(c)).toContain('aotCache=rejected');
+    expect(parseConfig(new URLSearchParams('aotCache=bogus'), ['orders']).params.aotCache).toBe('accepted');
+    expect(toQuery(parseConfig(new URLSearchParams(''), ['orders']))).not.toContain('aotCache');
+  });
+  it('maps the aotcache attribute to the aotCache key', () => {
+    expect(queryFromAttributes([{ name: 'aotcache', value: 'rejected' }]).get('aotCache')).toBe('rejected');
   });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ALL_LANES } from '../../src/engine/lanes';
 import { simulate } from '../../src/engine/simulate';
 import { stateAt } from '../../src/engine/state';
 import { STARTUP_SIM_MS, STORY_BUILD_MS, STORY_TOTAL_MS, toSim, toStory } from '../../src/engine/timescale';
@@ -6,7 +7,7 @@ import { SCENARIOS } from '../../src/scenarios';
 import type { LaneId, Params } from '../../src/engine/types';
 
 const s = SCENARIOS.orders;
-const base: Params = { cores: 4, containerCpuLimit: null, beans: 50, load: 1000, tieredCompilation: true, tieredStopAtLevel: 4 };
+const base: Params = { cores: 4, containerCpuLimit: null, beans: 50, load: 1000, tieredCompilation: true, tieredStopAtLevel: 4, aotCache: 'accepted' };
 const lanes: LaneId[] = ['traditional', 'quarkus-jvm', 'native'];
 const tl = simulate(s, base);
 
@@ -104,6 +105,9 @@ describe('stateAt', () => {
     const th = st.lanes['quarkus-jvm'].threads;
     expect(th.some((t) => t.kind.startsWith('jit') && t.core === 0)).toBe(true);
     expect(th.filter((t) => t.kind === 'app').some((t) => t.core === null)).toBe(true);
+  });
+  it('simulates every lane in ALL_LANES, in order', () => {
+    expect(simulate(SCENARIOS.orders, base).lanes.map((l) => l.lane)).toEqual([...ALL_LANES]);
   });
 });
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ALL_LANES } from '../../engine/lanes';
   import type { LaneId } from '../../engine/types';
   import { t } from '../../i18n/i18n';
   import { getJv } from '../context';
@@ -9,7 +10,7 @@
   const p = $derived(jv.config.params);
   const uid = $props.id();
 
-  const LANES: LaneId[] = ['traditional', 'quarkus-jvm', 'native'];
+  const LANES = ALL_LANES;
   const MAX_CORES = 64;
 
   const clampInt = (v: string, min: number, max: number): number | null => {

@@ -2,6 +2,7 @@ import type { Localized } from './types';
 
 export const UI_STRINGS = {
   'lane.traditional': { pt: 'Framework tradicional (reflection em runtime)', en: 'Traditional framework (runtime reflection)' },
+  'lane.traditional-aot': { pt: 'Framework tradicional + AOT cache', en: 'Traditional framework + AOT cache' },
   'lane.quarkus-jvm': { pt: 'Quarkus (modo JVM)', en: 'Quarkus (JVM mode)' },
   'lane.native': { pt: 'Quarkus native (GraalVM AOT)', en: 'Quarkus native (GraalVM AOT)' },
   'disclaimer.illustrative': { pt: 'valores ilustrativos, não benchmark', en: 'illustrative values, not a benchmark' },
