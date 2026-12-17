@@ -11,6 +11,12 @@ export const SCAN_PER_BEAN_MS = 12;
 export const REFLECTION_PER_BEAN_MS = 10;
 export const DI_PER_BEAN_MS = 8;
 export const QUARKUS_START_PER_BEAN_MS = 2;
+export const AOT_TRAIN_BASE_MS = 10000;
+export const AOT_TRAIN_PER_BEAN_MS = 40;
+export const AOT_CREATE_BASE_MS = 1500;
+export const AOT_CREATE_PER_BEAN_MS = 5;
+/** Share of the scan/reflection work left with the AOT cache accepted: measured on a local JDK 25, main's work fell from ~290 to ~130 ms. */
+export const AOT_CLASS_WORK_FACTOR = 0.45;
 export const NATIVE_START_BASE_MS = 15;
 export const NATIVE_START_PER_BEAN_MS = 0.05;
 

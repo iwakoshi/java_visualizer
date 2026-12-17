@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_LANES } from '../../src/engine/lanes';
+import { ALL_LANES, DEFAULT_LANES } from '../../src/engine/lanes';
 import { simulate } from '../../src/engine/simulate';
 import { stateAt } from '../../src/engine/state';
-import { STARTUP_SIM_MS, STORY_BUILD_MS, STORY_TOTAL_MS, toSim, toStory } from '../../src/engine/timescale';
+import { STARTUP_SIM_MS, STORY_BUILD_MS, STORY_TOTAL_MS, toSim, toStory, withBuildScale } from '../../src/engine/timescale';
 import { SCENARIOS } from '../../src/scenarios';
 import type { LaneId, Params } from '../../src/engine/types';
 
@@ -33,6 +33,10 @@ describe('simulate', () => {
 });
 
 describe('timescale', () => {
+  it('hiding traditional-aot leaves the build scale of the v1 lanes untouched', () => {
+    const v1Max = Math.max(...tl.lanes.filter((l) => DEFAULT_LANES.includes(l.lane)).map((l) => l.buildEndMs));
+    expect(withBuildScale(tl, [...DEFAULT_LANES]).maxBuildMs).toBe(v1Max);
+  });
   it('toStory inverts toSim', () => {
     for (const x of [0, 4000, 8000, 10000, 14000, 30000, 38000]) {
       const { phase, simMs } = toSim(x, tl);

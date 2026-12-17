@@ -1,7 +1,7 @@
 import type { Localized } from '../i18n/types';
 
 export type LaneId = 'traditional' | 'traditional-aot' | 'quarkus-jvm' | 'native';
-export type BlockId = 'source' | 'javac' | 'classloading' | 'memory' | 'engine' | 'cpu' | 'augmentation' | 'native-image';
+export type BlockId = 'source' | 'javac' | 'classloading' | 'memory' | 'engine' | 'cpu' | 'augmentation' | 'native-image' | 'aot-cache';
 export type Phase = 'build' | 'run';
 export type Tier = 0 | 1 | 3 | 4;           // 0 interpretado, 1 C1 sem profiling, 3 C1 com profiling, 4 C2
 export type NativeTier = 'aot';
@@ -46,13 +46,15 @@ export interface Scenario {
 export type EventKind =
   | 'javac.parse' | 'ap.round' | 'javac.emit' | 'augment.generate' | 'native.analysis' | 'native.compile'
   | 'jvm.boot' | 'native.boot' | 'cl.load' | 'cl.scan' | 'reflection' | 'di.wire' | 'ready'
-  | 'jit.enqueue' | 'jit.compiled' | 'jit.inline' | 'jit.deopt';
+  | 'jit.enqueue' | 'jit.compiled' | 'jit.inline' | 'jit.deopt'
+  | 'aot.train' | 'aot.create' | 'aot.rejected';
 
 const EVENT_KIND_SET: Record<EventKind, true> = {
   'javac.parse': true, 'ap.round': true, 'javac.emit': true, 'augment.generate': true,
   'native.analysis': true, 'native.compile': true, 'jvm.boot': true, 'native.boot': true, 'cl.load': true,
   'cl.scan': true, 'reflection': true, 'di.wire': true, 'ready': true,
   'jit.enqueue': true, 'jit.compiled': true, 'jit.inline': true, 'jit.deopt': true,
+  'aot.train': true, 'aot.create': true, 'aot.rejected': true,
 };
 /** Todos os EventKind; o Record acima falha na compilação se a união mudar. */
 export const EVENT_KINDS = Object.keys(EVENT_KIND_SET) as readonly EventKind[];

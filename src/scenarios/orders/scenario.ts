@@ -94,6 +94,15 @@ const captions: Record<EventKind, Localized> = {
   'jit.inline': c(
     'O C2 embute (inline) o método chamado no chamador, o que abre caminho para outras otimizações como escape analysis.',
     'C2 inlines the callee into the caller, which opens the way for further optimizations such as escape analysis.'),
+  'aot.train': c(
+    'Execução de treino: a app roda uma vez com -XX:AOTCacheOutput e o JDK grava as classes carregadas e os perfis de execução.',
+    'Training run: the app runs once with -XX:AOTCacheOutput and the JDK records the loaded classes and the execution profiles.'),
+  'aot.create': c(
+    'O JDK cria o arquivo de AOT cache (app.aot) com as classes já carregadas e ligadas e com os perfis do treino.',
+    'The JDK creates the AOT cache file (app.aot) with the already loaded and linked classes and the training profiles.'),
+  'aot.rejected': c(
+    'A JVM avisa "Unable to use AOT cache." e segue sem o cache: o GC da execução (ZGC) difere do usado no treino.',
+    'The JVM warns "Unable to use AOT cache." and carries on without the cache: the run uses a different GC (ZGC) than the training run.'),
   'jit.deopt': c(
     'Uma suposição do JIT deixou de valer, por exemplo uma nova subclasse tornou a chamada polimórfica; o método volta ao interpretador.',
     'A JIT assumption no longer holds, for example a new subclass made the call polymorphic; the method falls back to the interpreter.'),
@@ -117,6 +126,9 @@ const refs: Record<EventKind, string> = {
   'jit.compiled': JAVA_CMD,
   'jit.inline': HOTSPOT_PERF,
   'jit.deopt': JAVA_CMD,
+  'aot.train': 'https://openjdk.org/jeps/514',
+  'aot.create': 'https://openjdk.org/jeps/483',
+  'aot.rejected': JAVA_CMD,
 };
 
 /** The traditional lane is framework-neutral: its sources must not be Quarkus guides. */
@@ -124,6 +136,12 @@ const laneRefs: Scenario['laneRefs'] = {
   traditional: {
     'di.wire': 'https://jakarta.ee/specifications/dependency-injection/2.0/',
     'ready': 'https://kubernetes.io/docs/concepts/workloads/pods/probes/',
+  },
+  'traditional-aot': {
+    'di.wire': 'https://jakarta.ee/specifications/dependency-injection/2.0/',
+    'ready': 'https://kubernetes.io/docs/concepts/workloads/pods/probes/',
+    'cl.load': 'https://openjdk.org/jeps/483',
+    'jit.compiled': 'https://openjdk.org/jeps/515',
   },
 };
 

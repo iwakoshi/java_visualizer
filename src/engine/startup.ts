@@ -19,7 +19,7 @@ function buildSteps(lane: LaneId, s: Scenario, beans: number): Step[] {
   const steps: Step[] = [{ kind: 'javac.parse', block: 'javac', ms: javac * 0.4 }];
   s.apRounds.forEach((r) => steps.push({ kind: 'ap.round', block: 'javac', ms: C.AP_MS, data: { round: r.round } }));
   steps.push({ kind: 'javac.emit', block: 'javac', ms: javac * 0.6 });
-  if (lane !== 'traditional') {
+  if (lane === 'quarkus-jvm' || lane === 'native') {
     steps.push({ kind: 'augment.generate', block: 'augmentation', ms: C.AUGMENT_BASE_MS + C.AUGMENT_PER_BEAN_MS * beans });
   }
   if (lane === 'native') {
@@ -27,10 +27,15 @@ function buildSteps(lane: LaneId, s: Scenario, beans: number): Step[] {
     steps.push({ kind: 'native.analysis', block: 'native-image', ms: native * 0.4 });
     steps.push({ kind: 'native.compile', block: 'native-image', ms: native * 0.6 });
   }
+  if (lane === 'traditional-aot') {
+    // JDK 25 AOT cache: a training run of the app, then the cache is created from what it recorded.
+    steps.push({ kind: 'aot.train', block: 'aot-cache', ms: C.AOT_TRAIN_BASE_MS + C.AOT_TRAIN_PER_BEAN_MS * beans });
+    steps.push({ kind: 'aot.create', block: 'aot-cache', ms: C.AOT_CREATE_BASE_MS + C.AOT_CREATE_PER_BEAN_MS * beans });
+  }
   return steps;
 }
 
-function runSteps(lane: LaneId, beans: number): Step[] {
+function runSteps(lane: LaneId, beans: number, aotCache: Params['aotCache']): Step[] {
   if (lane === 'native') {
     return [{ kind: 'native.boot', block: 'native-image', ms: C.NATIVE_START_BASE_MS + C.NATIVE_START_PER_BEAN_MS * beans }];
   }
@@ -40,10 +45,12 @@ function runSteps(lane: LaneId, beans: number): Step[] {
       { kind: 'di.wire', block: 'augmentation', ms: C.QUARKUS_START_PER_BEAN_MS * beans },
     ];
   }
+  // with the cache accepted, the classes come from it: scan and reflection have less to do
+  const classWork = lane === 'traditional-aot' && aotCache === 'accepted' ? C.AOT_CLASS_WORK_FACTOR : 1;
   return [
     { kind: 'jvm.boot', block: 'classloading', ms: C.JVM_BOOT_MS },
-    { kind: 'cl.scan', block: 'classloading', ms: C.SCAN_PER_BEAN_MS * beans },
-    { kind: 'reflection', block: 'classloading', ms: C.REFLECTION_PER_BEAN_MS * beans },
+    { kind: 'cl.scan', block: 'classloading', ms: C.SCAN_PER_BEAN_MS * beans * classWork },
+    { kind: 'reflection', block: 'classloading', ms: C.REFLECTION_PER_BEAN_MS * beans * classWork },
     { kind: 'di.wire', block: 'classloading', ms: C.DI_PER_BEAN_MS * beans },
   ];
 }
@@ -61,27 +68,31 @@ function layout(lane: LaneId, phase: Phase, steps: Step[], factor: number) {
   return { segments, events, endMs: t };
 }
 
-export function buildLane(requested: LaneId, s: Scenario, p: Params): LaneBuild {
-  // Task 1: the AOT-cache lane still behaves like the traditional one; `requested` only labels segments/events.
-  const lane: LaneId = requested === 'traditional-aot' ? 'traditional' : requested;
-  const build = layout(requested, 'build', buildSteps(lane, s, p.beans), 1);
+export function buildLane(lane: LaneId, s: Scenario, p: Params): LaneBuild {
+  const fromCache = lane === 'traditional-aot' && p.aotCache === 'accepted';
+  const build = layout(lane, 'build', buildSteps(lane, s, p.beans), 1);
   const startupCpuFactor = 1 / clamp(activeProcessorCount(p) / 2, 0.5, 1);
-  const run = layout(requested, 'run', runSteps(lane, p.beans), startupCpuFactor);
+  const run = layout(lane, 'run', runSteps(lane, p.beans, p.aotCache), startupCpuFactor);
   const readyMs = run.endMs;
 
-  const events: TimelineEvent[] = [...build.events, ...run.events];
+  const events: TimelineEvent[] = [...build.events];
+  if (lane === 'traditional-aot' && p.aotCache === 'rejected') {
+    events.push({ lane, phase: 'run', t: 0, kind: 'aot.rejected', block: 'classloading', data: { reason: 'gc' } });
+  }
+  events.push(...run.events);
   if (lane !== 'native') {
-    // class loading spreads over jvm.boot (+ cl.scan on the traditional lane)
-    const spanEnd = run.segments.find((x) => x.kind === 'cl.scan')?.end
-      ?? run.segments.find((x) => x.kind === 'jvm.boot')!.end;
+    // class loading spreads over jvm.boot (+ cl.scan when the classes are not served from the cache)
+    const spanEnd = fromCache
+      ? run.segments.find((x) => x.kind === 'jvm.boot')!.end
+      : run.segments.find((x) => x.kind === 'cl.scan')?.end ?? run.segments.find((x) => x.kind === 'jvm.boot')!.end;
     const n = s.classes.length;
     s.classes.forEach((c, i) => events.push({
-      lane: requested, phase: 'run', t: ((i + 0.5) / n) * spanEnd, kind: 'cl.load', block: 'classloading',
-      data: { class: c.name, loader: c.loader },
+      lane, phase: 'run', t: ((i + 0.5) / n) * spanEnd, kind: 'cl.load', block: 'classloading',
+      data: { class: c.name, loader: c.loader, ...(fromCache ? { source: 'aot-cache' } : {}) },
     }));
   }
   events.push({
-    lane: requested, phase: 'run', t: readyMs, kind: 'ready', block: lane === 'native' ? 'native-image' : 'engine', data: {},
+    lane, phase: 'run', t: readyMs, kind: 'ready', block: lane === 'native' ? 'native-image' : 'engine', data: {},
   });
 
   const order = (e: TimelineEvent) => (e.phase === 'build' ? 0 : 1);

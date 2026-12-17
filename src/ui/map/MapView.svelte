@@ -8,7 +8,7 @@
   import MemoryBlock from './blocks/MemoryBlock.svelte';
   import SourceBlock from './blocks/SourceBlock.svelte';
 
-  type MapBlockId = Exclude<BlockId, 'augmentation' | 'native-image'>;
+  type MapBlockId = Exclude<BlockId, 'augmentation' | 'native-image' | 'aot-cache'>;
   type BlockProps = { lane: LaneId; zoomed?: boolean };
 
   /** Level-1 order (the path from source code to the CPU); memory has no detailed zoom in v1. */
