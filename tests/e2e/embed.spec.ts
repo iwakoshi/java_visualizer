@@ -110,3 +110,12 @@ test('the AOT lane appears only when requested', async ({ page }) => {
   await expect(page.getByTestId('lane-row')).toHaveCount(4);
   await expect(page.locator('[data-testid="lane-row"][data-lane="traditional-aot"]')).toBeVisible();
 });
+
+test('zoom=memory shows the four memory bands without console errors', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/embed.html?mode=map&zoom=memory&lane=traditional&t=20');
+  for (const id of ['mem-metaspace', 'mem-codecache', 'mem-stacks', 'mem-heap']) await expect(page.getByTestId(id)).toBeVisible();
+  expect(errors).toEqual([]);
+});

@@ -48,3 +48,31 @@ export const COMPILER_THREAD_CPU_SHARE = 0.8;
 export const MIN_APP_CPUS = 0.25;
 /** Offered req/s that keep one CPU busy, for the compile slowdown under load. */
 export const LOAD_RPS_PER_CPU = 1000;
+
+// Memory map (spec 2026-12-17-memory-map §3, §6). Sizes are JDK 25 defaults; occupancy is illustrative.
+/** Example max heap: 25% (MaxRAMPercentage) of a 2 GB machine. */
+export const HEAP_MAX_MB = 512;
+export const YOUNG_MB = HEAP_MAX_MB / 3;          // NewRatio=2
+export const EDEN_MB = YOUNG_MB * 0.8;            // SurvivorRatio=8
+export const SURVIVOR_MB = YOUNG_MB * 0.1;        // each of the two
+export const OLD_MB = HEAP_MAX_MB - YOUNG_MB;
+/** Segmented code cache of JDK 25 (ReservedCodeCacheSize=240 MB). */
+export const CODE_SEGMENT_MB = { 'non-nmethods': 5.6, profiled: 117.2, 'non-profiled': 117.2 } as const;
+/** Without tiered compilation (or stopping at level 1) JDK 25 uses one 48 MB code cache, with no segments. */
+export const CODE_CACHE_UNSEGMENTED_MB = 48;
+export const NON_NMETHODS_USED_MB = 2.4;          // interpreter + stubs, from boot
+export const CODE_BLOB_KB = { 1: 6, 2: 8, 3: 10, 4: 14 } as const;
+/** Sim ms a replaced ("not entrant") blob stays visible before it is swept. */
+export const CODE_DISCARD_VISIBLE_MS = 5000;
+export const METASPACE_BASE_MB = 4;
+export const METASPACE_PER_BEAN_MB = 0.06;
+export const ALLOC_PER_REQUEST_KB = 20;
+export const START_ALLOC_PER_BEAN_MB = { traditional: 0.8, 'traditional-aot': 0.36, 'quarkus-jvm': 0.15, native: 0 } as const;
+export const START_LIVE_FRACTION = 0.25;          // share of the start allocation that ends in old
+export const OLD_CEILING_FRACTION = 0.6;          // old converges to this share of OLD_MB
+export const OLD_GC_SCALE = 40;                   // young GCs for old to cover ~63% of the way to the ceiling
+export const SURVIVOR_FILL = 0.4;
+export const IMAGE_HEAP_BASE_MB = 6;
+export const IMAGE_HEAP_PER_BEAN_MB = 0.05;
+/** ThreadStackSize = CompilerThreadStackSize = 1024 KB reserved per thread. */
+export const STACK_RESERVED_MB = 1;

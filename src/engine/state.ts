@@ -1,3 +1,4 @@
+import { memoryAt } from './memory';
 import { activeProcessorCount, ciCompilerCount } from '../flags/rules';
 import { STORY_TOTAL_MS, toSim } from './timescale';
 import type { LaneId, LaneTimeline, Phase, Scenario, SimState, TimelineEvent, Timeline } from './types';
@@ -46,7 +47,6 @@ function threadsFor(lane: LaneId, tl: Timeline, busy: number): Thread[] {
 }
 
 export function stateAt(tl: Timeline, s: Scenario, storyMs: number): SimState {
-  void s;
   const ms = Math.min(STORY_TOTAL_MS, Math.max(0, storyMs));
   const { phase, simMs } = toSim(ms, tl);
   const rank = (e: TimelineEvent) => (e.phase === 'build' ? 0 : 1);
@@ -68,6 +68,7 @@ export function stateAt(tl: Timeline, s: Scenario, storyMs: number): SimState {
       ready: running && simMs >= lane.readyMs,
       threads: running ? threadsFor(lane.lane, tl, sample.compilingThreads) : [],
       lastEvents: lane.events.slice(Math.max(0, reached - 5), reached),
+      memory: running ? memoryAt(lane, s, tl.params, simMs) : null,
     };
   }
   return { storyMs: ms, phase, simMs, lanes };

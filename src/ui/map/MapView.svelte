@@ -12,12 +12,12 @@
   type MapBlockId = Exclude<BlockId, BuildBlockId>;
   type BlockProps = { lane: LaneId; zoomed?: boolean };
 
-  /** Level-1 order (the path from source code to the CPU); memory has no detailed zoom in v1. */
+  /** Level-1 order (the path from source code to the CPU). */
   const BLOCKS: { id: MapBlockId; view: Component<BlockProps>; zoomable: boolean }[] = [
     { id: 'source', view: SourceBlock, zoomable: true },
     { id: 'javac', view: JavacBlock, zoomable: true },
     { id: 'classloading', view: ClassLoadingBlock, zoomable: true },
-    { id: 'memory', view: MemoryBlock, zoomable: false },
+    { id: 'memory', view: MemoryBlock, zoomable: true },
     { id: 'engine', view: EngineBlock, zoomable: true },
     { id: 'cpu', view: CpuBlock, zoomable: true },
   ];

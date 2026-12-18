@@ -25,6 +25,7 @@ export interface HotMethod {
   inlines?: string[];               // ids de HotMethod inlinados quando em tier 4
   escapeAnalysis?: boolean;
   polymorphicAfterMs?: number;      // simMs de run em que o call site vira polimórfico → deopt
+  stack?: string[];                 // frames below this method during a request, outermost first (memory map)
 }
 export interface GeneratedArtifact { name: string; kind: 'di' | 'config' | 'proxy' | 'other'; code: string }
 export interface ApRound { round: number; annotations: string[]; generated: SourceFile[] }
@@ -84,6 +85,19 @@ export interface Timeline { scenarioId: string; params: Params; lanes: LaneTimel
 
 /** `profiled`: the AOT cache's training profile still holds for this method (tier 0 → 2 → 4 instead of 0 → 3 → 4). */
 export interface MethodState { id: string; tier: Tier | NativeTier; invocations: number; compiling: boolean; profiled: boolean }
+export type CodeSegment = 'non-nmethods' | 'profiled' | 'non-profiled';
+export interface CodeBlob { method: string; tier: 1 | 2 | 3 | 4; segment: Exclude<CodeSegment, 'non-nmethods'>; discarded: boolean }
+export interface MemoryState {
+  metaspaceMb: number | null;                       // null on native
+  codeCache: {
+    segmented: boolean;                             // false with -TieredCompilation or TieredStopAtLevel=1
+    reservedMb: number;                             // 240 segmented, 48 unsegmented (JDK 25)
+    usedMb: Record<CodeSegment, number>;
+    blobs: CodeBlob[];                              // hot methods only, oldest first
+    others: Record<'profiled' | 'non-profiled', number>;  // anonymous methods compiled in each segment
+  } | null;                                         // null on native
+  heap: { edenMb: number; survivorMb: number; oldMb: number; imageHeapMb: number | null; youngGcs: number; allocatedMb: number; gcIntervalMs: number | null };   // gcIntervalMs: sim ms between young GCs at the current request rate (null when serving none)
+}
 export interface SimState {
   storyMs: number; phase: Phase; simMs: number;
   lanes: Record<LaneId, {
@@ -94,5 +108,6 @@ export interface SimState {
     ready: boolean;
     threads: { name: string; kind: 'app' | 'jit-c1' | 'jit-c2' | 'gc'; core: number | null }[];
     lastEvents: TimelineEvent[];   // até 5 mais recentes
+    memory: MemoryState | null;    // null during the build phase
   }>;
 }

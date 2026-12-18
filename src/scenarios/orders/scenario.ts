@@ -32,8 +32,9 @@ const hotMethods: HotMethod[] = [
   {
     id: 'PriceCalculator.total', className: 'PriceCalculator', method: 'total',
     callsPerRequest: 1, inlines: ['Item.price'], escapeAnalysis: true, polymorphicAfterMs: 40000,
+    stack: ['OrderService.process'],
   },
-  { id: 'Item.price', className: 'Item', method: 'price', callsPerRequest: 5 },
+  { id: 'Item.price', className: 'Item', method: 'price', callsPerRequest: 5, stack: ['OrderService.process', 'PriceCalculator.total'] },
   { id: 'OrderService.process', className: 'OrderService', method: 'process', callsPerRequest: 1 },
 ];
 

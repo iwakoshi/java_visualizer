@@ -1,0 +1,30 @@
+<script lang="ts">
+  import type { LaneId } from '../../../engine/types';
+  import { t } from '../../../i18n/i18n';
+  import { getJv } from '../../context';
+  import CodeCacheBand from './CodeCacheBand.svelte';
+  import HeapBand from './HeapBand.svelte';
+  import MetaspaceBand from './MetaspaceBand.svelte';
+  import StacksBand from './StacksBand.svelte';
+
+  let { lane }: { lane: LaneId } = $props();
+  const jv = getJv();
+  const lang = $derived(jv.lang);
+  const memory = $derived(jv.state.lanes[lane].memory);
+</script>
+
+<div class="memory-zoom">
+  {#if memory === null}
+    <p class="not-started" data-testid="mem-not-started">{t(lane === 'native' ? 'mem.notStarted.native' : 'mem.notStarted', lang)}</p>
+  {:else}
+    <MetaspaceBand {lane} />
+    <CodeCacheBand {lane} />
+    <StacksBand {lane} />
+    <HeapBand {lane} />
+  {/if}
+</div>
+
+<style>
+  .memory-zoom { display: flex; flex-direction: column; gap: 8px; }
+  .not-started { margin: 0; padding: 10px; color: #9ca3af; border: 1px dashed #4b5563; border-radius: 8px; font-size: 13px; }
+</style>
