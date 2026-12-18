@@ -64,8 +64,6 @@ export const ALLOC_PER_REQUEST_KB = 20;
 export const START_ALLOC_PER_BEAN_MB = { traditional: 0.8, 'traditional-aot': 0.36, 'quarkus-jvm': 0.15, native: 0 } as const;
 export const START_LIVE_FRACTION = 0.25;          // share of the start allocation that ends in old
 export const OLD_CEILING_FRACTION = 0.6;          // old converges to this share of the old generation
-export const OLD_GC_SCALE = 40;                   // young GCs for old to cover ~63% of the way to the ceiling
-export const SURVIVOR_FILL = 0.4;
 export const IMAGE_HEAP_BASE_MB = 6;
 export const IMAGE_HEAP_PER_BEAN_MB = 0.05;
 /** ThreadStackSize = CompilerThreadStackSize = 1024 KB reserved per thread. */
@@ -107,3 +105,5 @@ export const ZGC_BARRIER = 0.07;
 export const GC_CONC_CPU_SHARE = 0.8;
 /** Barrier cost per collector: Serial and Parallel have none worth modelling. */
 export const BARRIER = { serial: 0, parallel: 0, g1: G1_BARRIER, zgc: ZGC_BARRIER } as const;
+/** Story ms a stop-the-world pause stays on screen at least (labelled "stretched to be visible"). */
+export const PAUSE_MIN_STORY_MS = 300;

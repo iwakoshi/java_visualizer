@@ -26,7 +26,11 @@
   const apcFlag = $derived(flags.find((f) => f.flag === 'ActiveProcessorCount')?.value ?? '');
   const ciFlag = $derived(flags.find((f) => f.flag === 'CICompilerCount')?.value ?? '');
   const fmtCpu = (n: number) => n.toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US');
-  const LEGEND = [['app', 'zoom.cpu.app'], ['jit-c1', 'zoom.cpu.c1'], ['jit-c2', 'zoom.cpu.c2']] as const;
+  const LEGEND = [['app', 'zoom.cpu.app'], ['jit-c1', 'zoom.cpu.c1'], ['jit-c2', 'zoom.cpu.c2'], ['gc', 'zoom.cpu.gc']] as const;
+  /** Workers stopped by a GC pause: off the cores and not waiting for one. */
+  const stopped = $derived(st.threads.filter((th) => th.paused));
+  const pause = $derived(st.gc.pause);
+  const fmtMs = (ms: number) => ms.toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US', { maximumFractionDigits: ms < 10 ? 2 : 0 });
 </script>
 
 {#snippet mini()}
@@ -44,6 +48,9 @@
   </div>
   <div class="foot">
     <span>{t('map.activeCpus', lang)}: <b>{apc}</b></span>
+    {#if stopped.length}
+      <span class="stop" data-testid="cpu-stopped-mini">{t('zoom.cpu.stopped', lang)}: <b>{stopped.length}</b></span>
+    {/if}
     {#if waiting.length}
       <span class="wait">{t('map.waiting', lang)}:
         {#each waiting.slice(0, 4) as th (th.name)}<span class="chip" style:border-color={THREAD_COLORS[th.kind]}>{shortThread(th.name)}</span>{/each}
@@ -61,8 +68,15 @@
       → <code>-XX:ActiveProcessorCount={apcFlag}</code> · <code>-XX:CICompilerCount={ciFlag}</code>
     </p>
     <div class="legend">
-      {#each LEGEND as [kind, key] (kind)}<span><i style:background={THREAD_COLORS[kind]}></i>{t(key, lang)}</span>{/each}
+      {#each LEGEND as [kind, key] (kind)}<span data-kind={kind}><i style:background={THREAD_COLORS[kind]}></i>{t(key, lang)}</span>{/each}
     </div>
+    {#if pause}
+      <p class="pause" data-testid="cpu-gc-pause">
+        <b>{t('zoom.cpu.pause', lang)}</b> · <code>{pause.kind}</code> · {fmtMs(pause.durationMs)} ms{#if pause.stretched} · <em>{t('zoom.cpu.stretched', lang)}</em>{/if}
+      </p>
+    {:else if st.gc.concurrentThreads > 0}
+      <p class="pause conc" data-testid="cpu-gc-concurrent">{t('zoom.cpu.concurrent', lang)}: <b>{st.gc.concurrentThreads}</b></p>
+    {/if}
     <ol class="lanes" class:compact>
       {#each cores as c (c.i)}
         <li class="lane" data-testid="core-lane">
@@ -82,10 +96,18 @@
         {#if !waiting.length}<span class="none">{st.threads.length ? t('zoom.cpu.queueEmpty', lang) : t('zoom.cpu.notRunning', lang)}</span>{/if}
       </div>
     </div>
+    {#if stopped.length}
+      <div class="queue stopped" data-testid="cpu-stopped">
+        <span class="qh">{t('zoom.cpu.stopped', lang)}: <b>{stopped.length}</b></span>
+        <div class="chips">
+          {#each stopped as th (th.name)}<span class="chip" style:border-color={THREAD_COLORS[th.kind]}>{th.name}</span>{/each}
+        </div>
+      </div>
+    {/if}
     {#if split.idleJit.length}
       <p class="idle">{t('zoom.cpu.idleJit', lang)}: {split.idleJit.map((th) => th.name).join(', ')}</p>
     {/if}
-    <p class="note">{t('zoom.cpu.note', lang)}</p>
+    <p class="note">{t('zoom.cpu.note', lang)} {t('zoom.cpu.gcNote', lang)}</p>
   </div>
 {:else}
   {@render mini()}
@@ -109,7 +131,7 @@
   .apc { margin: 0; color: #9ca3af; }
   .apc b { color: #e5e7eb; }
   .apc code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: #c4b5fd; }
-  .legend { display: flex; gap: 12px; color: #9ca3af; font-size: 12px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; color: #9ca3af; font-size: 12px; }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
   .lanes { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
   .lanes.compact { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
@@ -124,6 +146,13 @@
   .queue .chip { margin: 0; font-size: 12px; }
   .none { color: #6b7280; font-size: 12px; }
   .idle { margin: 0; color: #9ca3af; font-size: 12px; }
+  .stop { color: #fdba74; }
+  .stop b { color: #fed7aa; }
+  .pause { margin: 0; padding: 4px 8px; border-left: 3px solid #f97316; border-radius: 4px; background: #1c1917; color: #fed7aa; font-size: 12.5px; overflow-wrap: anywhere; }
+  .pause code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  .pause em { color: #fdba74; }
+  .pause.conc { color: #e5e7eb; background: #111827; }
+  .queue.stopped { border-color: #f97316; }
   .note { margin: 0; color: #6b7280; font-size: 11.5px; line-height: 1.4; max-width: 80ch; }
   @media (prefers-reduced-motion: reduce) { .th, .run { transition: none; } }
 </style>

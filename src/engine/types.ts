@@ -1,4 +1,5 @@
 import type { Localized } from '../i18n/types';
+import type { HeapLayout } from './heap';
 
 export type LaneId = 'traditional' | 'traditional-aot' | 'quarkus-jvm' | 'native';
 export type BlockId = 'source' | 'javac' | 'classloading' | 'memory' | 'engine' | 'cpu' | 'augmentation' | 'native-image' | 'aot-cache';
@@ -118,7 +119,23 @@ export interface MemoryState {
     blobs: CodeBlob[];                              // hot methods only, oldest first
     others: Record<'profiled' | 'non-profiled', number>;  // anonymous methods compiled in each segment
   } | null;                                         // null on native
-  heap: { edenMb: number; survivorMb: number; oldMb: number; imageHeapMb: number | null; youngGcs: number; allocatedMb: number; gcIntervalMs: number | null };   // gcIntervalMs: sim ms between young GCs at the current request rate (null when serving none)
+  /** The sample's heap at simMs (eden and allocatedMb advanced inside the step), plus the lane's collector and sizes. */
+  heap: HeapSample & {
+    collector: Collector;
+    layout: HeapLayout;
+    imageHeapMb: number | null;                     // native only
+    gcIntervalMs: number | null;                    // sim ms between young GCs at the current request rate (null when serving none)
+  };
+}
+/**
+ * GC at the current story time. `pause`: a stop-the-world pause on screen, shown for at least PAUSE_MIN_STORY_MS
+ * (`stretched` when that minimum outlasts the real pause). `concurrentThreads`: GC threads of the concurrent cycle
+ * running at simMs (G1 mark, ZGC cycle), 0 when none.
+ */
+export interface GcState {
+  collector: Collector;
+  pause: { kind: EventKind; durationMs: number; stretched: boolean } | null;
+  concurrentThreads: number;
 }
 export interface SimState {
   storyMs: number; phase: Phase; simMs: number;
@@ -128,8 +145,10 @@ export interface SimState {
     methods: MethodState[];
     rps: number;
     ready: boolean;
-    threads: { name: string; kind: 'app' | 'jit-c1' | 'jit-c2' | 'gc'; core: number | null }[];
+    /** `paused`: a worker stopped by a GC pause (never on a core). */
+    threads: { name: string; kind: 'app' | 'jit-c1' | 'jit-c2' | 'gc'; core: number | null; paused?: true }[];
     lastEvents: TimelineEvent[];   // até 5 mais recentes
     memory: MemoryState | null;    // null during the build phase
+    gc: GcState;
   }>;
 }

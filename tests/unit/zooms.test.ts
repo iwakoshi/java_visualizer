@@ -253,6 +253,29 @@ describe('cpu zoom', () => {
     expect(text(within(zoom).getByTestId('cpu-waiting'))).toContain('worker-1');
     expect(text(zoom)).toContain('ActiveProcessorCount');
   });
+
+  it('shows the workers stopped by the GC during a pause, stretched to be visible', async () => {
+    const { getByTestId, queryByTestId, ctx } = mk({ zoom: 'cpu' });
+    const zoom = getByTestId('block-cpu');
+    expect(zoom.querySelector('[data-kind="gc"]')).not.toBeNull();
+    const young = event(ctx, 'quarkus-jvm', (e) => e.kind === 'gc.young' && e.t > 3000);
+    await seek(ctx, 'run', young.t);
+    expect(text(getByTestId('cpu-stopped'))).toContain('stopped by the GC');
+    expect(text(getByTestId('cpu-stopped'))).toContain('worker-1');
+    expect(text(getByTestId('cpu-gc-pause'))).toContain('stretched to be visible');
+    expect(text(within(zoom).getAllByTestId('core-lane')[0])).toContain('GC Thread#0');
+    await seek(ctx, 'run', young.t - 2000);
+    expect(queryByTestId('cpu-stopped')).toBeNull();
+    expect(queryByTestId('cpu-gc-pause')).toBeNull();
+  });
+
+  it('says parados pelo GC in Portuguese', async () => {
+    const { getByTestId, ctx } = mk({ zoom: 'cpu', lang: 'pt' });
+    const young = event(ctx, 'quarkus-jvm', (e) => e.kind === 'gc.young' && e.t > 3000);
+    await seek(ctx, 'run', young.t);
+    expect(text(getByTestId('cpu-stopped'))).toContain('parados pelo GC');
+    expect(text(getByTestId('cpu-gc-pause'))).toContain('ampliada para ficar visível');
+  });
 });
 
 describe('class loading zoom', () => {
