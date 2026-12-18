@@ -5,6 +5,7 @@ import CompareView from '../../src/ui/compare/CompareView.svelte';
 import { DEFAULT_PARAMS } from '../../src/embed/params';
 import { ALL_LANES } from '../../src/engine/lanes';
 import { jvContext } from './helpers/jv.svelte';
+import { STORY_BUILD_MS, STORY_TOTAL_MS, toStory } from '../../src/engine/timescale';
 
 function mk(over: Parameters<typeof jvContext>[0] = {}) {
   const { ctx, context } = jvContext(over);
@@ -104,13 +105,40 @@ describe('CompareView', () => {
 
 describe('CompareView GC', () => {
   const isPause = (e: { kind: string; data: Record<string, unknown> }) => e.kind.startsWith('gc.') && e.data.pause === true;
-  it('draws one gc-mark per pause event of each visible lane', () => {
-    const { container, ctx } = mk();
-    for (const l of ctx.timeline.lanes.filter((x) => ctx.config.lanes.includes(x.lane))) {
-      const n = l.events.filter(isPause).length;
-      expect(container.querySelectorAll(`[data-testid="gc-mark"][data-lane="${l.lane}"]`)).toHaveLength(n);
+  /** Viewbox x of a run ms, as ThroughputChart draws it (W = 1000). */
+  const xOf = (tl: Parameters<typeof toStory>[2], ms: number) =>
+    ((toStory('run', ms, tl) - STORY_BUILD_MS) / (STORY_TOTAL_MS - STORY_BUILD_MS)) * 1000;
+  it('draws one gc-mark per occupied pixel column per visible lane, each lane on its own row, with a title', () => {
+    const { container, ctx } = mk({ params: { ...DEFAULT_PARAMS, load: 100000 } });
+    const visible = ctx.timeline.lanes.filter((x) => ctx.config.lanes.includes(x.lane));
+    const rows = new Set<string>();
+    for (const l of visible) {
+      const cols = new Set<number>();
+      for (const e of l.events.filter((x) => x.phase === 'run' && isPause(x))) {
+        const x0 = xOf(ctx.timeline, e.t), x1 = xOf(ctx.timeline, e.t + Number(e.data.durationMs));
+        for (let c = Math.floor(x0); c < Math.max(x1, Math.floor(x0) + 1); c++) cols.add(c);
+      }
+      const marks = [...container.querySelectorAll(`[data-testid="gc-mark"][data-lane="${l.lane}"]`)];
+      expect(marks.length, l.lane).toBe(cols.size);
+      expect(new Set(marks.map((m) => m.getAttribute('x'))).size, l.lane).toBe(marks.length);
+      expect(new Set(marks.map((m) => m.getAttribute('y'))).size, l.lane).toBe(1);
+      rows.add(marks[0].getAttribute('y')!);
+      expect(marks[0].querySelector('title')?.textContent).toContain('pausa de GC');
     }
-    expect(container.querySelectorAll('[data-testid="gc-mark"]').length).toBeGreaterThan(0);
+    expect(rows.size).toBe(visible.length);
+    expect(container.querySelectorAll('[data-testid="gc-mark"]').length).toBeLessThan(1000 * visible.length);
+  });
+  it('a mostly paused lane reads far darker than ZGC at load=100000', () => {
+    const intensity = (gc: 'serial' | 'zgc') => {
+      const { container, unmount } = mk({ lanes: ['traditional'], params: { ...DEFAULT_PARAMS, load: 100000, gc } });
+      const sum = [...container.querySelectorAll('[data-testid="gc-mark"]')].reduce((a, m) => a + Number(m.getAttribute('data-share')), 0);
+      const op = [...container.querySelectorAll('[data-testid="gc-mark"]')].reduce((a, m) => a + Number(m.getAttribute('opacity')), 0);
+      unmount();
+      return { sum, op };
+    };
+    const serial = intensity('serial'), zgc = intensity('zgc');
+    expect(zgc.sum).toBeLessThan(serial.sum / 20);
+    expect(zgc.op).toBeLessThan(serial.op / 3);
   });
   it('hides the marks of a hidden lane', () => {
     const { container } = mk({ lanes: ['traditional'] });

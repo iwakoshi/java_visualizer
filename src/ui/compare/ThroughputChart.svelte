@@ -1,5 +1,30 @@
 <script lang="ts" module>
-  import type { LaneId } from '../../engine/types';
+  import type { LaneId, TimelineEvent } from '../../engine/types';
+
+  /** A column of pause marks: viewBox x (1 unit wide) and the share of its time spent paused. */
+  export interface PauseColumn { col: number; share: number }
+
+  /**
+   * Bins a lane's pauses (run-phase gc.* events with data.pause) into 1-unit x columns: one entry per occupied column,
+   * with the paused share of that column (Σ of the pauses' overlap with it, in x units, capped at 1). A pause too short
+   * to span a unit still marks the column it starts in. Sorted by column.
+   */
+  export function pauseColumns(events: TimelineEvent[], xOf: (runMs: number) => number): PauseColumn[] {
+    const share = new Map<number, number>();
+    for (const e of events) {
+      if (e.phase !== 'run' || !e.kind.startsWith('gc.') || e.data.pause !== true) continue;
+      const x0 = xOf(e.t);
+      const x1 = Math.max(x0, xOf(e.t + Number(e.data.durationMs)));
+      const first = Math.floor(x0);
+      for (let c = first; c < Math.max(x1, first + 1); c++) {
+        share.set(c, (share.get(c) ?? 0) + Math.max(0, Math.min(x1, c + 1) - Math.max(x0, c)));
+      }
+    }
+    return [...share].sort((a, b) => a[0] - b[0]).map(([col, s]) => ({ col, share: Math.min(1, s) }));
+  }
+
+  /** Opacity of a mark: the square root of its paused share lifts rare pauses a little, with a faint floor. */
+  export const markOpacity = (share: number) => Math.max(0.08, Math.min(1, Math.sqrt(share)));
 
   /** Lane colors of the chart and the lane toggles; native (long dashes), traditional (dots) and traditional + AOT cache (dash-dot) are drawn dashed. */
   export const LANE_COLORS: Record<LaneId, string> = {
@@ -45,12 +70,15 @@
   const lines = $derived(
     [...lanes].sort((a, b) => DRAW_ORDER.indexOf(a.lane) - DRAW_ORDER.indexOf(b.lane)).map((l) => ({ lane: l.lane, points: points(l) })),
   );
-  /** One x per pause event (any gc.* event with data.pause). A single path per lane would hide the lane attribute, so one thin line per mark. */
+  /**
+   * Pause marks: each visible lane on its own thin row at the bottom (lane k at y = H − 3·(k + 1), 2 units high), one
+   * mark per occupied x column, darker where the column is more paused, so a mostly paused lane reads darker than ZGC.
+   */
+  const MARK_ROW = 3;
+  const MARK_H = 2;
   const marks = $derived(
-    lanes.flatMap((l) =>
-      l.events
-        .filter((e) => e.phase === 'run' && e.kind.startsWith('gc.') && e.data.pause === true)
-        .map((e) => ({ lane: l.lane, x: xOf(e.t) })),
+    lanes.flatMap((l, k) =>
+      pauseColumns(l.events, xOf).map((c) => ({ lane: l.lane, x: c.col, y: H - MARK_ROW * (k + 1), share: c.share })),
     ),
   );
   const cursorX = $derived(
@@ -75,9 +103,10 @@
           points={l.points} data-lane={l.lane}
         />
       {/each}
-      {#each marks as m, i (i)}
-        <line class="gc-mark" data-testid="gc-mark" data-lane={m.lane} x1={m.x} x2={m.x} y1={H - 10} y2={H}
-          stroke={LANE_COLORS[m.lane]} vector-effect="non-scaling-stroke" />
+      {#each marks as m (m.lane + ':' + m.x)}
+        <rect class="gc-mark" data-testid="gc-mark" data-lane={m.lane} data-share={m.share.toFixed(4)}
+          x={m.x} y={m.y} width="1" height={MARK_H} fill={LANE_COLORS[m.lane]} opacity={markOpacity(m.share).toFixed(3)}
+        ><title>{t('compare.gc.mark', lang)} · {(m.share * 100).toFixed(m.share < 0.1 ? 1 : 0)}%</title></rect>
       {/each}
       <rect class="future" x={cursorX} y="0" width={W - cursorX} height={H} />
       <line class="cursor" data-testid="chart-cursor" x1={cursorX} x2={cursorX} y1="0" y2={H} vector-effect="non-scaling-stroke" />
@@ -96,7 +125,6 @@
   svg { display: block; width: 100%; height: 120px; background: #111827; border-radius: 4px; }
   .grid { stroke: #374151; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
   .future { fill: #0b1120; opacity: .6; }
-  .gc-mark { stroke-width: 1; opacity: .7; }
   .cursor { stroke: #f9fafb; stroke-width: 2; }
   .ticks { position: relative; height: 14px; font-size: 10px; color: #6b7280; }
   .ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
