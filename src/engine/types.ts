@@ -134,7 +134,8 @@ export interface MemoryState {
  */
 export interface GcState {
   collector: Collector;
-  pause: { kind: EventKind; durationMs: number; stretched: boolean } | null;
+  /** `skipped`: real pauses since the previous displayed one that were not shown (display thinning, see state.ts). */
+  pause: { kind: EventKind; durationMs: number; stretched: boolean; skipped: number } | null;
   concurrentThreads: number;
 }
 export interface SimState {

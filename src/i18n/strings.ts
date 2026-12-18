@@ -245,6 +245,8 @@ export const UI_STRINGS = {
   'zoom.cpu.stopped': { pt: 'parados pelo GC', en: 'stopped by the GC' },
   'zoom.cpu.pause': { pt: 'Pausa do GC (stop-the-world)', en: 'GC pause (stop-the-world)' },
   'zoom.cpu.stretched': { pt: 'ampliada para ficar visível', en: 'stretched to be visible' },
+  'zoom.cpu.stretchedShort': { pt: 'ampliada', en: 'stretched' },
+  'zoom.cpu.skipped': { pt: 'pausas não mostradas', en: 'pauses not shown' },
   'zoom.cpu.concurrent': { pt: 'threads do GC concorrente disputando núcleos', en: 'concurrent GC threads competing for cores' },
   'zoom.cpu.gcNote': {
     pt: 'Numa pausa stop-the-world, os workers param e as threads do GC ocupam os núcleos. Nos ciclos concorrentes (marcação do G1, ciclos do ZGC), as threads do GC disputam núcleos com a app, como as do JIT. Durações ilustrativas.',

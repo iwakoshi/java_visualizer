@@ -1,4 +1,5 @@
-import { PAUSE_MIN_STORY_MS } from './constants';
+import { PAUSE_DISPLAY_FLOOR, PAUSE_MIN_STORY_MS } from './constants';
+import { gcSummary } from './gcSummary';
 import { memoryAt } from './memory';
 import { activeProcessorCount, ciCompilerCount } from '../flags/rules';
 import { STORY_TOTAL_MS, toSim, toStory } from './timescale';
@@ -56,29 +57,58 @@ function gcSpans(lane: LaneTimeline): GcSpans {
   return out;
 }
 
+/** A pause shown on screen: [from, until) in story ms. */
+interface ShownPause { from: number; until: number; stretched: boolean; skipped: number; event: TimelineEvent }
+const shownCache = new WeakMap<LaneTimeline, ShownPause[]>();
+
 /**
- * GC at story ms `storyMs` (run phase, run ms `simMs`). A pause is on screen from story(t) until the later of its real
- * end and story(t) + PAUSE_MIN_STORY_MS. Pauses never overlap in run time, so only the last one started can still run
- * for real; earlier ones can only still be on screen through the minimum. The latest-started match wins.
+ * Pauses shown on screen. Each shown pause lasts max(its real story length, PAUSE_MIN_STORY_MS); shown back to back
+ * they would fill the story for every collector. So they are thinned: with f = the lane's real paused share of the run
+ * (gcSummary), clamped to [PAUSE_DISPLAY_FLOOR, 1], a pause is shown only if it starts at least
+ * PAUSE_MIN_STORY_MS × (1 − f) / f after the end of the previous shown one, so the shown share tracks f. Full GCs take
+ * precedence: they only wait out that gap after the previous shown full GC (not after shorter pauses), and cut short a
+ * window they overlap. (Showing every full GC would put Parallel, with ~44 full GCs × 300 story ms, on screen ~48% of
+ * the run, above Serial.) Skipped pauses are counted on the next shown one.
  */
+function shownPauses(lane: LaneTimeline, tl: Timeline): ShownPause[] {
+  const hit = shownCache.get(lane);
+  if (hit) return hit;
+  const f = Math.min(1, Math.max(PAUSE_DISPLAY_FLOOR, gcSummary(lane).pausedPct / 100));
+  const gap = (PAUSE_MIN_STORY_MS * (1 - f)) / f;
+  const out: ShownPause[] = [];
+  let skipped = 0;
+  let lastFullUntil = -Infinity;
+  for (const p of gcSpans(lane).pauses) {
+    const from = toStory('run', p.start, tl);
+    const prev = out[out.length - 1];
+    const full = p.event.kind === 'gc.full';
+    // a full GC skips the gap after shorter pauses, but not the gap after the previous shown full GC
+    const after = full ? lastFullUntil : (prev?.until ?? -Infinity);
+    if (from < after + gap) { skipped++; continue; }
+    if (prev && prev.until > from) prev.until = from;
+    const real = toStory('run', p.end, tl);
+    const min = from + PAUSE_MIN_STORY_MS;
+    out.push({ from, until: Math.max(real, min), stretched: real < min, skipped, event: p.event });
+    if (full) lastFullUntil = Math.max(real, min);
+    skipped = 0;
+  }
+  shownCache.set(lane, out);
+  return out;
+}
+
+/** GC at story ms `storyMs` (run phase, run ms `simMs`): the shown pause covering it, and the concurrent window at simMs. */
 function gcAt(lane: LaneTimeline, tl: Timeline, storyMs: number, simMs: number, running: boolean): { gc: GcState; pauseThreads: number } {
   const gc: GcState = { collector: lane.collector, pause: null, concurrentThreads: 0 };
   let pauseThreads = 0;
   if (!running) return { gc, pauseThreads };
-  const { pauses, windows } = gcSpans(lane);
-  const last = countWhile(pauses, (x) => x.start <= simMs) - 1;
-  for (let i = last; i >= 0; i--) {
-    const from = toStory('run', pauses[i].start, tl);
-    const min = from + PAUSE_MIN_STORY_MS;
-    if (i < last && min <= storyMs) break;   // earlier pauses started (and ended) even sooner
-    const real = toStory('run', pauses[i].end, tl);
-    if (storyMs >= from && storyMs < Math.max(real, min)) {
-      const e = pauses[i].event;
-      gc.pause = { kind: e.kind, durationMs: Number(e.data.durationMs), stretched: real < min };
-      pauseThreads = Number(e.data.threads);
-      break;
-    }
+  const shown = shownPauses(lane, tl);
+  const i = countWhile(shown, (x) => x.from <= storyMs) - 1;
+  if (i >= 0 && storyMs < shown[i].until) {
+    const x = shown[i];
+    gc.pause = { kind: x.event.kind, durationMs: Number(x.event.data.durationMs), stretched: x.stretched, skipped: x.skipped };
+    pauseThreads = Number(x.event.data.threads);
   }
+  const { windows } = gcSpans(lane);
   const wi = countWhile(windows, (w) => w.start <= simMs) - 1;
   if (wi >= 0 && simMs < windows[wi].end) gc.concurrentThreads = windows[wi].threads;
   return { gc, pauseThreads };

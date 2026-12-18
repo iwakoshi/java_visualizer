@@ -107,3 +107,8 @@ export const GC_CONC_CPU_SHARE = 0.8;
 export const BARRIER = { serial: 0, parallel: 0, g1: G1_BARRIER, zgc: ZGC_BARRIER } as const;
 /** Story ms a stop-the-world pause stays on screen at least (labelled "stretched to be visible"). */
 export const PAUSE_MIN_STORY_MS = 300;
+/**
+ * Lowest displayed paused share of the story. Pauses on screen are thinned so a lane's displayed share tracks its real
+ * paused share, but at least this much, so a lane with rare short pauses still shows one now and then. Illustrative.
+ */
+export const PAUSE_DISPLAY_FLOOR = 0.03;

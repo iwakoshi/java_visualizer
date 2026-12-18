@@ -4,7 +4,7 @@ import { PAUSE_MIN_STORY_MS } from '../../src/engine/constants';
 import { gcSummary } from '../../src/engine/gcSummary';
 import { simulate } from '../../src/engine/simulate';
 import { stateAt } from '../../src/engine/state';
-import { toStory } from '../../src/engine/timescale';
+import { STORY_TOTAL_MS, toStory } from '../../src/engine/timescale';
 import type { LaneId, LaneTimeline, Params, Timeline, TimelineEvent } from '../../src/engine/types';
 import { activeProcessorCount, gcThreadCounts } from '../../src/flags/rules';
 import { shortThread, splitWaiting } from '../../src/ui/map/threads';
@@ -15,9 +15,26 @@ const sim = (over: Partial<Params> = {}) => simulate(s, { ...DEFAULT_PARAMS, ...
 const laneOf = (tl: Timeline, id: LaneId): LaneTimeline => tl.lanes.find((l) => l.lane === id)!;
 const story = (tl: Timeline, simMs: number) => toStory('run', simMs, tl);
 const pauses = (lane: LaneTimeline) => lane.events.filter((e) => e.kind.startsWith('gc.') && e.data.pause === true);
-/** Story ms at which the pause `e` leaves the screen. */
-const shownUntil = (tl: Timeline, e: TimelineEvent) =>
-  Math.max(story(tl, e.t + Number(e.data.durationMs)), story(tl, e.t) + PAUSE_MIN_STORY_MS);
+/** The first pause event matching `pred` that is shown on screen (display thinning skips some). */
+function shown(tl: Timeline, id: LaneId, pred: (e: TimelineEvent) => boolean): TimelineEvent {
+  const e = pauses(laneOf(tl, id)).find((x) => {
+    if (!pred(x)) return false;
+    const p = stateAt(tl, s, story(tl, x.t) + 1).lanes[id].gc.pause;
+    return p !== null && p.kind === x.kind && p.durationMs === x.data.durationMs;
+  });
+  if (!e) throw new Error('no shown pause');
+  return e;
+}
+/** Share of story frames (every 16 ms, from the lane's readyMs to the end) with a pause on screen. */
+function shownShare(tl: Timeline, id: LaneId): number {
+  let on = 0;
+  let n = 0;
+  for (let ms = story(tl, laneOf(tl, id).readyMs); ms < STORY_TOTAL_MS; ms += 16) {
+    n++;
+    if (stateAt(tl, s, ms).lanes[id].gc.pause) on++;
+  }
+  return on / n;
+}
 
 describe('gc pause in stateAt', () => {
   const tl = sim();
@@ -25,12 +42,11 @@ describe('gc pause in stateAt', () => {
 
   it('stretches a short young pause, stops the workers and puts GC threads on the cores', () => {
     expect(lane.collector).toBe('g1');
-    const e = pauses(lane).find((x) => x.kind === 'gc.young' && x.t > 3000)!;
-    expect(e).toBeDefined();
+    const e = shown(tl, 'quarkus-jvm', (x) => x.kind === 'gc.young' && x.t > 3000);
     expect(story(tl, e.t + Number(e.data.durationMs))).toBeLessThan(story(tl, e.t) + PAUSE_MIN_STORY_MS);
     const st = stateAt(tl, s, story(tl, e.t) + PAUSE_MIN_STORY_MS / 2).lanes['quarkus-jvm'];
     expect(st.gc.collector).toBe('g1');
-    expect(st.gc.pause).toEqual({ kind: 'gc.young', durationMs: e.data.durationMs, stretched: true });
+    expect(st.gc.pause).toMatchObject({ kind: 'gc.young', durationMs: e.data.durationMs, stretched: true });
     const workers = st.threads.filter((th) => th.kind === 'app');
     expect(workers.length).toBeGreaterThan(0);
     workers.forEach((w) => { expect(w.core).toBeNull(); expect(w.paused).toBe(true); });
@@ -47,7 +63,7 @@ describe('gc pause in stateAt', () => {
   it('names the Serial pause thread VM Thread on the native lane', () => {
     const native = laneOf(tl, 'native');
     expect(native.collector).toBe('serial');
-    const e = pauses(native).find((x) => x.t > 3000)!;
+    const e = shown(tl, 'native', (x) => x.t > 3000);
     const st = stateAt(tl, s, story(tl, e.t) + 1).lanes.native;
     expect(st.gc.collector).toBe('serial');
     expect(st.gc.pause).not.toBeNull();
@@ -56,16 +72,23 @@ describe('gc pause in stateAt', () => {
   });
 
   it('pauses no thread outside a pause', () => {
-    const list = pauses(lane).filter((x) => x.t > 3000);
-    // a moment between two pauses, after the first left the screen
-    const i = list.findIndex((x, k) => k + 1 < list.length && story(tl, list[k + 1].t) - shownUntil(tl, x) > 10);
-    expect(i).toBeGreaterThanOrEqual(0);
-    const gap = (shownUntil(tl, list[i]) + story(tl, list[i + 1].t)) / 2;
-    const st = stateAt(tl, s, gap).lanes['quarkus-jvm'];
+    const e = shown(tl, 'quarkus-jvm', (x) => x.t > 3000);
+    let ms = story(tl, e.t) + 1;
+    while (stateAt(tl, s, ms).lanes['quarkus-jvm'].gc.pause) ms += 16;
+    const st = stateAt(tl, s, ms + 8).lanes['quarkus-jvm'];
     expect(st.gc.pause).toBeNull();
     expect(st.threads.some((th) => th.paused)).toBe(false);
     expect(st.threads.some((th) => th.kind === 'app' && th.core !== null)).toBe(true);
     expect(st.threads.some((th) => th.name.startsWith('GC Thread'))).toBe(false);
+  });
+
+  it('thins the shown pauses and counts the skipped ones', () => {
+    const lane = laneOf(tl, 'quarkus-jvm');
+    const all = pauses(lane).filter((x) => x.t > 3000);
+    const later = shown(tl, 'quarkus-jvm', (x) => x.t > all[0].t + 1);
+    const p = stateAt(tl, s, story(tl, later.t) + 1).lanes['quarkus-jvm'].gc.pause!;
+    expect(p.skipped).toBeGreaterThan(0);
+    expect(shownShare(tl, 'quarkus-jvm')).toBeLessThan(0.1);
   });
 
   it('has no gc pause during the build', () => {
@@ -107,8 +130,7 @@ describe('concurrent GC threads in stateAt', () => {
   it('more GC threads than cores: no core index past the CPUs and a finite thread list', () => {
     const tl = sim({ gc: 'parallel', cores: 256, load: 100000, ramGb: 1 });
     const lane = laneOf(tl, 'quarkus-jvm');
-    const e = pauses(lane).find((x) => x.t > 3000)!;
-    expect(e).toBeDefined();
+    const e = shown(tl, 'quarkus-jvm', (x) => x.t > 3000);
     const st = stateAt(tl, s, story(tl, e.t) + 1).lanes['quarkus-jvm'];
     expect(st.gc.pause).not.toBeNull();
     expect(st.threads.length).toBeLessThan(1000);
@@ -118,10 +140,25 @@ describe('concurrent GC threads in stateAt', () => {
     expect(st.threads.filter((th) => th.kind === 'gc')).toHaveLength(gcThreadCounts('parallel', 256).parallel);
 
     const few = sim({ gc: 'parallel', cores: 2, load: 100000, ramGb: 1, containerCpuLimit: 1 });
-    const f = pauses(laneOf(few, 'quarkus-jvm')).find((x) => x.t > 3000)!;
+    const f = shown(few, 'quarkus-jvm', (x) => x.t > 3000);
     const fs = stateAt(few, s, story(few, f.t) + 1).lanes['quarkus-jvm'];
     fs.threads.forEach((th) => { if (th.core !== null) expect(th.core).toBeLessThan(1); });
   });
+});
+
+describe('pause display share', () => {
+  it('tracks the real paused share: Serial ≥ Parallel ≥ G1 ≥ ZGC, ZGC under 10%', () => {
+    const share = Object.fromEntries((['serial', 'parallel', 'g1', 'zgc'] as const).map((gc) => {
+      const tl = sim({ gc, load: 100000, ramGb: 2, cores: 4 });
+      return [gc, shownShare(tl, 'quarkus-jvm')];
+    }));
+    expect(share.zgc).toBeLessThan(0.1);
+    expect(share.zgc).toBeLessThan(share.serial);
+    expect(share.serial).toBeLessThan(0.9);
+    expect(share.serial).toBeGreaterThanOrEqual(share.parallel);
+    expect(share.parallel).toBeGreaterThanOrEqual(share.g1);
+    expect(share.g1).toBeGreaterThanOrEqual(share.zgc);
+  }, 30_000);   // ~7,000 stateAt frames per collector
 });
 
 describe('GC thread labels', () => {
