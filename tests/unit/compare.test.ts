@@ -2,6 +2,7 @@ import { fireEvent, render } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import App from '../../src/ui/App.svelte';
 import CompareView from '../../src/ui/compare/CompareView.svelte';
+import { DEFAULT_PARAMS } from '../../src/embed/params';
 import { ALL_LANES } from '../../src/engine/lanes';
 import { jvContext } from './helpers/jv.svelte';
 
@@ -98,5 +99,32 @@ describe('CompareView', () => {
     await fireEvent.click(seg(container, '[data-lane="traditional"][data-kind="cl.scan"]'));
     expect(getByTestId('main-view').getAttribute('data-mode')).toBe('map');
     expect(getByTestId('breadcrumb').textContent).toContain('Carga de classes');
+  });
+});
+
+describe('CompareView GC', () => {
+  const isPause = (e: { kind: string; data: Record<string, unknown> }) => e.kind.startsWith('gc.') && e.data.pause === true;
+  it('draws one gc-mark per pause event of each visible lane', () => {
+    const { container, ctx } = mk();
+    for (const l of ctx.timeline.lanes.filter((x) => ctx.config.lanes.includes(x.lane))) {
+      const n = l.events.filter(isPause).length;
+      expect(container.querySelectorAll(`[data-testid="gc-mark"][data-lane="${l.lane}"]`)).toHaveLength(n);
+    }
+    expect(container.querySelectorAll('[data-testid="gc-mark"]').length).toBeGreaterThan(0);
+  });
+  it('hides the marks of a hidden lane', () => {
+    const { container } = mk({ lanes: ['traditional'] });
+    expect(container.querySelector('[data-testid="gc-mark"][data-lane="quarkus-jvm"]')).toBeNull();
+  });
+  it('shows the paused share and longest pause per lane', () => {
+    const { getAllByTestId } = mk();
+    for (const s of getAllByTestId('gc-summary')) expect(s.textContent).toMatch(/em pausa: .*% · maior pausa: .+/);
+  });
+  it('shows an em dash and no NaN when a lane never paused', () => {
+    const { getAllByTestId } = mk({ params: { ...DEFAULT_PARAMS, load: 1 } });
+    for (const s of getAllByTestId('gc-summary')) {
+      expect(s.textContent).not.toMatch(/NaN|Infinity/);
+    }
+    expect(getAllByTestId('gc-summary').map((s) => s.textContent).some((x) => x!.includes('maior pausa: —'))).toBe(true);
   });
 });

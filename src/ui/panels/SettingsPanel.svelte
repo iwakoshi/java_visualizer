@@ -2,6 +2,7 @@
   import { ALL_LANES } from '../../engine/lanes';
   import type { LaneId } from '../../engine/types';
   import { t } from '../../i18n/i18n';
+  import { resolveCollector } from '../../flags/rules';
   import { getJv } from '../context';
   import Panel from './Panel.svelte';
 
@@ -12,6 +13,17 @@
 
   const LANES = ALL_LANES;
   const MAX_CORES = 64;
+  const GCS = ['serial', 'parallel', 'g1', 'zgc'] as const;
+  const GC_NAME = { serial: 'Serial', parallel: 'Parallel', g1: 'G1', zgc: 'ZGC' } as const;
+  const RAMS = [1, 2, 4, 8, 16] as const;
+
+  /** "Padrão (G1)" or "Padrão (Serial: menos de 2 CPUs)": what `gc=default` resolves to with the current cores and memory. */
+  const defaultLabel = $derived.by(() => {
+    const r = resolveCollector('traditional', { ...p, gc: 'default' });
+    const name = GC_NAME[r.collector];
+    const why = r.why === 'few-cpus' || r.why === 'little-ram' ? `: ${t(`settings.gc.why.${r.why}` as const, lang)}` : '';
+    return `${t('settings.gc.default', lang)} (${name}${why})`;
+  });
 
   const clampInt = (v: string, min: number, max: number): number | null => {
     const n = Number(v);
@@ -74,6 +86,22 @@
       </div>
     {/if}
 
+    {#if jv.config.lane === 'native'}
+      <span class="lbl">{t('settings.gc', lang)}</span>
+      <p class="hint" data-testid="gc-native-note">{t('settings.gc.native', lang)}</p>
+    {:else}
+      <label for="{uid}-gc">{t('settings.gc', lang)}</label>
+      <select id="{uid}-gc" value={p.gc} onchange={(e) => (p.gc = e.currentTarget.value as typeof p.gc)}>
+        <option value="default">{defaultLabel}</option>
+        {#each GCS as g (g)}<option value={g}>{GC_NAME[g]}</option>{/each}
+      </select>
+    {/if}
+
+    <label for="{uid}-ram">{t('settings.ram', lang)}</label>
+    <select id="{uid}-ram" value={String(p.ramGb)} onchange={(e) => (p.ramGb = Number(e.currentTarget.value) as typeof p.ramGb)}>
+      {#each RAMS as r (r)}<option value={String(r)}>{r} GB</option>{/each}
+    </select>
+
     <label for="{uid}-beans">{t('settings.beans', lang)}</label>
     <div class="row">
       <input id="{uid}-beans" type="range" min="1" max="2000" step="1" value={beans}
@@ -108,7 +136,7 @@
 
 <style>
   .form { display: flex; flex-direction: column; gap: 4px; }
-  label { color: #9ca3af; font-size: 11px; margin-top: 4px; }
+  label, .lbl { color: #9ca3af; font-size: 11px; margin-top: 4px; }
   .check { display: flex; align-items: center; gap: 6px; color: #d1d5db; }
   .row { display: flex; align-items: center; gap: 8px; }
   .row input { flex: 1; min-width: 0; accent-color: #93c5fd; }

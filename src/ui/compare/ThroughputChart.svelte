@@ -45,6 +45,14 @@
   const lines = $derived(
     [...lanes].sort((a, b) => DRAW_ORDER.indexOf(a.lane) - DRAW_ORDER.indexOf(b.lane)).map((l) => ({ lane: l.lane, points: points(l) })),
   );
+  /** One x per pause event (any gc.* event with data.pause). A single path per lane would hide the lane attribute, so one thin line per mark. */
+  const marks = $derived(
+    lanes.flatMap((l) =>
+      l.events
+        .filter((e) => e.phase === 'run' && e.kind.startsWith('gc.') && e.data.pause === true)
+        .map((e) => ({ lane: l.lane, x: xOf(e.t) })),
+    ),
+  );
   const cursorX = $derived(
     jv.clock.storyMs <= STORY_BUILD_MS ? 0 : ((jv.clock.storyMs - STORY_BUILD_MS) / (STORY_TOTAL_MS - STORY_BUILD_MS)) * W,
   );
@@ -67,6 +75,10 @@
           points={l.points} data-lane={l.lane}
         />
       {/each}
+      {#each marks as m, i (i)}
+        <line class="gc-mark" data-testid="gc-mark" data-lane={m.lane} x1={m.x} x2={m.x} y1={H - 10} y2={H}
+          stroke={LANE_COLORS[m.lane]} vector-effect="non-scaling-stroke" />
+      {/each}
       <rect class="future" x={cursorX} y="0" width={W - cursorX} height={H} />
       <line class="cursor" data-testid="chart-cursor" x1={cursorX} x2={cursorX} y1="0" y2={H} vector-effect="non-scaling-stroke" />
     </svg>
@@ -84,6 +96,7 @@
   svg { display: block; width: 100%; height: 120px; background: #111827; border-radius: 4px; }
   .grid { stroke: #374151; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
   .future { fill: #0b1120; opacity: .6; }
+  .gc-mark { stroke-width: 1; opacity: .7; }
   .cursor { stroke: #f9fafb; stroke-width: 2; }
   .ticks { position: relative; height: 14px; font-size: 10px; color: #6b7280; }
   .ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }

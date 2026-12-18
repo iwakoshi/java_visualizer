@@ -2,6 +2,7 @@
   import { ALL_LANES } from '../../engine/lanes';
   import type { BlockId, LaneId } from '../../engine/types';
   import { t } from '../../i18n/i18n';
+  import { gcSummary } from '../../engine/gcSummary';
   import { getJv } from '../context';
   import Icon from '../Icon.svelte';
   import LaneBar, { fmtMs } from './LaneBar.svelte';
@@ -14,6 +15,15 @@
   const uid = $props.id();
 
   const active = $derived(jv.timeline.lanes.filter((l) => jv.config.lanes.includes(l.lane)));
+
+  /** Tiny pauses (ZGC, 0.5 ms) keep one decimal; "< 0,1%" instead of a misleading 0%. */
+  const num = (n: number, d: number) => n.toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US', { maximumFractionDigits: d });
+  function summaryText(l: (typeof active)[number]): string {
+    const s = gcSummary(l);
+    const pct = s.pausedPct > 0 && s.pausedPct < 0.1 ? `< ${num(0.1, 1)}%` : `${num(s.pausedPct, 1)}%`;
+    const max = s.maxPauseMs === null ? '—' : `${num(s.maxPauseMs, s.maxPauseMs < 10 ? 1 : 0)} ms`;
+    return t('compare.gc.summary', lang).replace('{pct}', pct).replace('{max}', max);
+  }
 
   function toggle(lane: LaneId, on: boolean) {
     jv.config.lanes = ALL_LANES.filter((l) => (l === lane ? on : jv.config.lanes.includes(l)));
@@ -34,6 +44,7 @@
       <div class="lbl">
         <span class="name" style:--lane={LANE_COLORS[l.lane]}>{t(`lane.${l.lane}`, lang)}</span>
         <small>{t('compare.readyIn', lang)} {fmtMs(l.readyMs, lang)}</small>
+        <small data-testid="gc-summary">{summaryText(l)}</small>
       </div>
       <LaneBar lane={l.lane} phase="build" segments={l.segments.filter((s) => s.phase === 'build')} {onZoom} />
       <LaneBar lane={l.lane} phase="run" segments={l.segments.filter((s) => s.phase === 'run')} readyMs={l.readyMs} {onZoom} />
