@@ -1,6 +1,6 @@
 # Fase de GC (coletores, pausas e vazão) — Design
 
-Data: 2026-12-18 · Status: rascunho para aprovação
+Data: 2026-12-18 · Status: aprovado
 
 Complementa o design da v1 (`2026-12-08-java-visualizer-design.md`), o da pista AOT cache (`2026-12-17-aot-cache-lane-design.md`) e o do mapa de memória (`2026-12-17-memory-map-design.md`). Tudo que este documento não muda continua valendo de lá: números ilustrativos, PT/EN, embed, regras de §6.5, motor determinístico.
 
