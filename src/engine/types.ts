@@ -56,7 +56,8 @@ export type EventKind =
   | 'javac.parse' | 'ap.round' | 'javac.emit' | 'augment.generate' | 'native.analysis' | 'native.compile'
   | 'jvm.boot' | 'native.boot' | 'cl.load' | 'cl.scan' | 'reflection' | 'di.wire' | 'ready'
   | 'jit.enqueue' | 'jit.compiled' | 'jit.inline' | 'jit.deopt'
-  | 'aot.train' | 'aot.create' | 'aot.rejected';
+  | 'aot.train' | 'aot.create' | 'aot.rejected'
+  | 'gc.young' | 'gc.full' | 'gc.mixed' | 'gc.concurrent';
 
 const EVENT_KIND_SET: Record<EventKind, true> = {
   'javac.parse': true, 'ap.round': true, 'javac.emit': true, 'augment.generate': true,
@@ -64,6 +65,7 @@ const EVENT_KIND_SET: Record<EventKind, true> = {
   'cl.scan': true, 'reflection': true, 'di.wire': true, 'ready': true,
   'jit.enqueue': true, 'jit.compiled': true, 'jit.inline': true, 'jit.deopt': true,
   'aot.train': true, 'aot.create': true, 'aot.rejected': true,
+  'gc.young': true, 'gc.full': true, 'gc.mixed': true, 'gc.concurrent': true,
 };
 /** Todos os EventKind; o Record acima falha na compilação se a união mudar. */
 export const EVENT_KINDS = Object.keys(EVENT_KIND_SET) as readonly EventKind[];

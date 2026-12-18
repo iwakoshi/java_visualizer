@@ -44,6 +44,7 @@ const API = 'https://docs.oracle.com/en/java/javase/25/docs/api/';
 const JAVA_CMD = 'https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html';
 const HOTSPOT_PERF = 'https://docs.oracle.com/en/java/javase/25/vm/java-hotspot-virtual-machine-performance-enhancements.html';
 const NATIVE = 'https://www.graalvm.org/latest/reference-manual/native-image/';
+const GC_TUNING = 'https://docs.oracle.com/en/java/javase/25/gctuning/';
 
 const c = (pt: string, en: string): Localized => ({ pt, en });
 
@@ -105,6 +106,19 @@ const captions: Record<EventKind, Localized> = {
   'aot.rejected': c(
     `A JVM avisa "${AOT_REJECTED_WARNING}" e segue sem o cache: o GC da execução (ZGC) difere do usado no treino.`,
     `The JVM warns "${AOT_REJECTED_WARNING}" and carries on without the cache: the run uses a different GC (ZGC) than the training run.`),
+  // Provisional GC captions (GC phase Task 3); Task 8 writes the final text and sources.
+  'gc.young': c(
+    'Coleta jovem: o eden encheu; a app para, os objetos vivos vão para o survivor e os mais velhos são promovidos ao old.',
+    'Young collection: the eden filled up; the app stops, live objects move to the survivor and the older ones are promoted to old.'),
+  'gc.full': c(
+    'Coleta cheia: o old passou do limite; a app para enquanto o old inteiro é marcado e compactado.',
+    'Full collection: old passed its limit; the app stops while the whole old generation is marked and compacted.'),
+  'gc.mixed': c(
+    'Coleta mista do G1: uma coleta jovem que também esvazia parte das regiões do old marcadas como lixo.',
+    'G1 mixed collection: a young collection that also empties some of the old regions marked as garbage.'),
+  'gc.concurrent': c(
+    'Trabalho concorrente do GC: threads de GC marcam ou realocam objetos enquanto a app continua rodando.',
+    'Concurrent GC work: GC threads mark or relocate objects while the app keeps running.'),
   'jit.deopt': c(
     'Uma suposição do JIT deixou de valer, por exemplo uma nova subclasse tornou a chamada polimórfica; o método volta ao interpretador.',
     'A JIT assumption no longer holds, for example a new subclass made the call polymorphic; the method falls back to the interpreter.'),
@@ -140,6 +154,10 @@ const refs: Record<EventKind, string> = {
   'aot.train': 'https://openjdk.org/jeps/514',
   'aot.create': 'https://openjdk.org/jeps/483',
   'aot.rejected': JAVA_CMD,
+  'gc.young': GC_TUNING,
+  'gc.full': GC_TUNING,
+  'gc.mixed': GC_TUNING,
+  'gc.concurrent': GC_TUNING,
 };
 
 /** The traditional lane is framework-neutral: its sources must not be Quarkus guides. */

@@ -70,3 +70,38 @@ export const IMAGE_HEAP_BASE_MB = 6;
 export const IMAGE_HEAP_PER_BEAN_MB = 0.05;
 /** ThreadStackSize = CompilerThreadStackSize = 1024 KB reserved per thread. */
 export const STACK_RESERVED_MB = 1;
+
+// GC model (spec 2026-12-18-gc-phase §6, §7). Every value below is illustrative, not a benchmark;
+// Task 4 calibrates them against the §6 ordering rules (pause: Serial > Parallel ≥ G1 > ZGC; throughput: Parallel > G1 > ZGC).
+/** Share of the eden still alive at a young collection (copied to the survivor). Illustrative. */
+export const SURVIVE_FRACTION = 0.1;
+/** Share of the survivor's previous content promoted to old at each young collection (the rest has died). Illustrative. */
+export const TENURE_FRACTION = 0.5;
+/** Fixed cost of a young pause (root scanning, safepoint), ms. Illustrative. */
+export const YOUNG_BASE_MS = 2;
+/** Pause ms per MB copied (to the survivor or promoted) by one GC thread. Illustrative. */
+export const COPY_MS_PER_MB = 1.5;
+/** Serial/Parallel full GC (and ZGC old cycle) when old passes this share of the old generation. Illustrative. */
+export const FULL_GC_OLD_FRACTION = 0.9;
+/** Fixed cost of a full pause, ms. Illustrative. */
+export const FULL_BASE_MS = 20;
+/** Full-pause ms per MB of old marked and compacted by one GC thread. Illustrative. */
+export const COMPACT_MS_PER_MB = 2;
+/** G1 InitiatingHeapOccupancyPercent (JDK 25 default 45): concurrent mark when old passes 45% of the heap. */
+export const G1_IHOP_FRACTION = 0.45;
+/** Concurrent-mark ms per MB of old for one concurrent thread (G1 mark, ZGC old cycle). Illustrative. */
+export const MARK_MS_PER_MB = 3;
+/** Mixed collections after a mark: G1MixedGCCountTarget (JDK 25 default 8). Each frees 1/MIXED_COUNT of the dead old. */
+export const MIXED_COUNT = 8;
+/** Extra mixed-pause ms per MB of old evacuated by one GC thread. Illustrative. */
+export const MIXED_MS_PER_MB = 0.5;
+/** Sum of the short pauses of one ZGC cycle, ms (< 1 ms). Illustrative. */
+export const ZGC_PAUSE_MS = 0.5;
+/** ZGC young cycle: concurrent ms per MB of eden for one concurrent thread. Illustrative. */
+export const ZGC_YOUNG_MS_PER_MB = 0.25;
+/** Share of app throughput lost to G1 write barriers. Illustrative. */
+export const G1_BARRIER = 0.03;
+/** Share of app throughput lost to ZGC load/store barriers. Illustrative. */
+export const ZGC_BARRIER = 0.07;
+/** Barrier cost per collector: Serial and Parallel have none worth modelling. */
+export const BARRIER = { serial: 0, parallel: 0, g1: G1_BARRIER, zgc: ZGC_BARRIER } as const;

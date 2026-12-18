@@ -1,6 +1,6 @@
 import * as C from './constants';
+import { startAllocMb } from './gc';
 import { heapLayout } from './heap';
-import { cacheAccepted } from './lanes';
 import type { CodeBlob, CodeSegment, LaneSample, LaneTimeline, MemoryState, Params, Scenario } from './types';
 
 type CompiledTier = 1 | 2 | 3 | 4;
@@ -103,8 +103,7 @@ export function memoryAt(lane: LaneTimeline, s: Scenario, p: Params, simMs: numb
     metaspaceMb = C.METASPACE_BASE_MB + C.METASPACE_PER_BEAN_MB * p.beans * (loaded / Math.max(1, s.classes.length));
   }
 
-  const startKey = lane.lane === 'traditional-aot' && !cacheAccepted(lane.lane, p) ? 'traditional' : lane.lane;
-  const startTotal = C.START_ALLOC_PER_BEAN_MB[startKey] * p.beans;
+  const startTotal = startAllocMb(lane.lane, p);
   const startSoFar = lane.readyMs > 0 ? startTotal * Math.min(1, Math.max(0, simMs / lane.readyMs)) : startTotal;
   const sv = served(lane, p.load);
   const requests = sv.before[si] + sv.perSec[si] * Math.max(0, simMs - sample.t) / 1000;
