@@ -8,6 +8,7 @@
    */
   export function inFocus(zoom: BlockId | null, f: FlagValue): boolean {
     if (zoom === 'aot-cache') return f.area === 'aot';
+    if (zoom === 'memory') return f.area === 'gc';
     if (zoom === 'engine') return f.area === 'jit';
     if (zoom === 'cpu') return f.area === 'cpu' || f.flag === 'CICompilerCount';
     return true;
