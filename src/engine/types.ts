@@ -87,8 +87,22 @@ export interface LaneTimeline {
   events: TimelineEvent[];                 // ordenados por (phase, t)
   throughput: { t: number; rps: number }[];// amostras de run, passo SIM_STEP_MS
   samples: LaneSample[];                   // amostras completas de run (alimentam stateAt)
+  collector: Collector;                    // coletor resolvido da pista (native: sempre serial)
 }
-export interface LaneSample { t: number; rps: number; methods: MethodState[]; compilingThreads: number }
+/** Heap occupancy and collection counts after the allocations fed so far. */
+export interface HeapSample {
+  edenMb: number; survivorMb: number; oldMb: number; oldLiveMb: number;
+  /** Young collections: `gc.young`, plus ZGC young cycles. Mixed collections count only in `mixedGcs`. */
+  youngGcs: number; fullGcs: number; mixedGcs: number;
+  /** Every `gc.concurrent` event: G1 marks and ZGC cycles. */
+  concurrentCycles: number;
+  /** Heap content seeded at readyMs plus every MB allocated since: equals eden + survivor + old + Σ freedMb (rule 9). */
+  allocatedMb: number;
+}
+/** GC cost of one SIM_STEP_MS step: pause ms in it, busy concurrent GC threads (time-weighted), barrier share. */
+export interface GcStep { pausedMs: number; concurrentThreads: number; barrier: number }
+/** `heap`: occupancy at the start of the step; `gc`: what GC took from the step (in a sample, the barrier actually applied). */
+export interface LaneSample { t: number; rps: number; methods: MethodState[]; compilingThreads: number; heap: HeapSample; gc: GcStep }
 export interface Timeline { scenarioId: string; params: Params; lanes: LaneTimeline[]; runEndMs: number; maxBuildMs: number }
 
 /** `profiled`: the AOT cache's training profile still holds for this method (tier 0 → 2 → 4 instead of 0 → 3 → 4). */

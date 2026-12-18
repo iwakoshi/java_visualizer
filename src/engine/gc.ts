@@ -1,20 +1,10 @@
 import * as C from './constants';
 import { heapLayout } from './heap';
 import { cacheAccepted } from './lanes';
-import type { Collector, EventKind, LaneId, Params, TimelineEvent } from './types';
+import type { Collector, EventKind, GcStep, HeapSample, LaneId, Params, TimelineEvent } from './types';
 import { activeProcessorCount, gcThreadCounts } from '../flags/rules';
 
-/** Heap occupancy and collection counts after the allocations fed so far. */
-export interface HeapSample {
-  edenMb: number; survivorMb: number; oldMb: number; oldLiveMb: number;
-  /** Young collections: `gc.young`, plus ZGC young cycles. Mixed collections count only in `mixedGcs`. */
-  youngGcs: number; fullGcs: number; mixedGcs: number;
-  /** Every `gc.concurrent` event: G1 marks and ZGC cycles. */
-  concurrentCycles: number;
-  /** Heap content seeded at readyMs plus every MB allocated since: equals eden + survivor + old + Σ freedMb (rule 9). */
-  allocatedMb: number;
-}
-export interface GcStep { pausedMs: number; concurrentThreads: number; barrier: number }
+export type { GcStep, HeapSample };
 export interface GcModel {
   /**
    * Pause ms inside [t, t + SIM_STEP_MS), busy concurrent threads in that step (time-weighted average over the step),
@@ -78,7 +68,7 @@ export function createGc(lane: LaneId, collector: Collector, p: Params, startAll
 
   const events: TimelineEvent[] = [];
   const pauses: Interval[] = [];
-  const windows: Interval[] = [];      // concurrent work: G1 marks, ZGC cycles (never overlapping: a new one waits)
+  const windows: Interval[] = [];      // concurrent work: G1 marks, ZGC cycles (sorted, non-overlapping: see window())
   let cursor = 0;                      // end of the last pause
   let markEnd = -Infinity;             // G1: end of the last concurrent mark
   let mixedLeft = 0;                   // G1: mixed collections still due after the mark
@@ -93,9 +83,16 @@ export function createGc(lane: LaneId, collector: Collector, p: Params, startAll
     cursor = start + ms;
     return start;
   };
+  /**
+   * Concurrent work from `at` for `ms`. A cycle starts at its trigger: when it lands inside the busy window still
+   * open, the window is extended to max(end, at + ms) instead of queueing the cycle behind it, so events never drift
+   * behind the allocation that triggered them (the list stays sorted and non-overlapping).
+   */
   const window = (at: number, ms: number): number => {
-    const start = Math.max(at, windows.length ? windows[windows.length - 1].end : -Infinity);
-    windows.push({ start, end: start + ms, threads: conc });
+    const last = windows[windows.length - 1];
+    const start = last ? Math.max(at, last.start) : at;
+    if (last && start <= last.end) last.end = Math.max(last.end, start + ms);
+    else windows.push({ start, end: start + ms, threads: conc });
     return start;
   };
 
@@ -119,7 +116,7 @@ export function createGc(lane: LaneId, collector: Collector, p: Params, startAll
     const freed = old - oldLive;
     old = oldLive;
     concurrentCycles++;
-    const start = pause(window(Math.max(at, cursor), concurrentMs), C.ZGC_PAUSE_MS);
+    const start = pause(window(at, concurrentMs), C.ZGC_PAUSE_MS);
     emit(start, 'gc.concurrent', { cycle: 'old', pause: true, durationMs: C.ZGC_PAUSE_MS, freedMb: freed, promotedMb: 0, threads: conc, concurrentMs });
   };
 
@@ -146,7 +143,7 @@ export function createGc(lane: LaneId, collector: Collector, p: Params, startAll
       concurrentCycles++;
       const concurrentMs = Math.max(C.ZGC_PAUSE_MS, (C.ZGC_YOUNG_MS_PER_MB * ev.edenBefore) / conc);
       const freed = ev.edenBefore + ev.prevSurv - ev.newSurv - ev.promoted;
-      const start = pause(window(Math.max(at, cursor), concurrentMs), C.ZGC_PAUSE_MS);
+      const start = pause(window(at, concurrentMs), C.ZGC_PAUSE_MS);
       emit(start, 'gc.concurrent', { cycle: 'young', pause: true, durationMs: C.ZGC_PAUSE_MS, freedMb: freed, promotedMb: ev.promoted, threads: conc, concurrentMs });
       if (tooFullOld()) zgcOld(cursor);
       return;

@@ -1,8 +1,8 @@
 import { activeProcessorCount, ciCompilerCount } from '../flags/rules';
-import type { EventKind, HotMethod, MethodState, Params, Scenario, Tier, TimelineEvent } from './types';
+import type { Collector, EventKind, HotMethod, MethodState, Params, Scenario, Tier, TimelineEvent } from './types';
 import * as C from './constants';
 import { cacheAccepted, type JitLane } from './lanes';
-import { callsPerRequestMap, capacityRps, methodIds, type ThroughputSample } from './throughput';
+import { callsPerRequestMap, capacityRps, createGcLoop, methodIds, type ThroughputSample } from './throughput';
 
 type Compiler = 'c1' | 'c2';
 
@@ -18,11 +18,12 @@ interface CompilerThread { compiler: Compiler; job: (Job & { finishAt: number })
 
 /**
  * Tiered JIT model of a JVM lane (traditional or Quarkus JVM mode), stepped every SIM_STEP_MS of run time.
- * Sampled rps is the capacity (what the app could serve), not the served traffic.
+ * Sampled rps is the capacity (what the app could serve), not the served traffic; GC pauses, concurrent GC threads
+ * and barriers cut it (createGcLoop). `events` are the JIT's; `gcEvents` the collector's.
  */
 export function runJit(
   lane: JitLane, s: Scenario, p: Params, readyMs: number, runEndMs: number,
-): { events: TimelineEvent[]; samples: ThroughputSample[] } {
+): { events: TimelineEvent[]; samples: ThroughputSample[]; gcEvents: TimelineEvent[]; collector: Collector } {
   const apc = activeProcessorCount(p);
   const { c1, c2 } = ciCompilerCount(apc, p);
   const slowdown = Math.max(1, (Math.min(p.load / C.LOAD_RPS_PER_CPU, apc) + c1 + c2) / apc);
@@ -78,12 +79,13 @@ export function runJit(
   const snapshot = (): MethodState[] =>
     methods.map(({ id, tier, invocations, compiling, profiled }) => ({ id, tier, invocations, compiling, profiled }));
 
+  const gc = createGcLoop(lane, p);
   const samples: ThroughputSample[] = [];
   const dtS = C.SIM_STEP_MS / 1000;
   for (let i = 0; i * C.SIM_STEP_MS <= runEndMs; i++) {
     const t = i * C.SIM_STEP_MS;
     if (t < readyMs) {
-      samples.push({ t, rps: 0, methods: snapshot(), compilingThreads: 0 });
+      samples.push({ t, rps: 0, methods: snapshot(), compilingThreads: 0, ...gc.idle() });
       continue;
     }
 
@@ -112,14 +114,13 @@ export function runJit(
     // 3. idle compiler threads take queued work
     for (const th of threads) if (!th.job) startNext(th, t);
 
-    // 4. compiler threads compete with app threads for the CPUs
+    // 4. compiler and concurrent GC threads compete with app threads for the CPUs; GC pauses and barriers cut capacity
     const busy = threads.filter((th) => th.job).length;
     const appCpus = Math.max(C.MIN_APP_CPUS, apc - busy * C.COMPILER_THREAD_CPU_SHARE);
-    const capacity = capacityRps(methods, calls, appCpus);
-    samples.push({ t, rps: capacity, methods: snapshot(), compilingThreads: busy });
+    const { rps, served, heap, gc: g } = gc.step(t, appCpus, (cpus) => capacityRps(methods, calls, cpus));
+    samples.push({ t, rps, methods: snapshot(), compilingThreads: busy, heap, gc: g });
 
     // 5. serve traffic for this step; counters crossing a threshold enqueue a compilation
-    const served = Math.min(p.load, capacity);
     const enqueuedAt = t + C.SIM_STEP_MS;
     for (const m of methods) {
       m.invocations += served * m.calls * dtS;
@@ -134,5 +135,5 @@ export function runJit(
 
   // the last step's enqueues land past the end of the run
   const inRun = events.filter((e) => e.t <= runEndMs).sort((a, b) => a.t - b.t);
-  return { events: inRun, samples };
+  return { events: inRun, samples, gcEvents: gc.events.filter((e) => e.t <= runEndMs), collector: gc.collector };
 }

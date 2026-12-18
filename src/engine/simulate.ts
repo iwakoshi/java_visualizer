@@ -3,7 +3,7 @@ import { runJit } from './jit';
 import { callsPerRequestMap, runNative } from './throughput';
 import * as C from './constants';
 import { ALL_LANES } from './lanes';
-import type { LaneId, LaneSample, LaneTimeline, Params, Scenario, Segment, Tier, Timeline, TimelineEvent } from './types';
+import type { Collector, LaneId, LaneSample, LaneTimeline, Params, Scenario, Segment, Tier, Timeline, TimelineEvent } from './types';
 
 const WARM_FRACTION = 0.95;
 
@@ -43,15 +43,20 @@ export function simulate(s: Scenario, p: Params): Timeline {
   const lanes: LaneTimeline[] = ALL_LANES.map((lane) => {
     const b = buildLane(lane, s, p);
     let samples: LaneSample[];
-    let events: TimelineEvent[] = b.events;
+    let events: TimelineEvent[];
     let warm: Segment[];
+    let collector: Collector;
     if (lane === 'native') {
-      samples = runNative(s, p, b.readyMs, runEndMs).samples;
+      const nat = runNative(s, p, b.readyMs, runEndMs);
+      samples = nat.samples;
+      collector = nat.collector;
+      events = [...b.events, ...nat.gcEvents];
       warm = [{ lane, phase: 'run', kind: 'jit.compiled', block: 'native-image', start: b.readyMs, end: runEndMs, label: 'aot' }];
     } else {
       const jit = runJit(lane, s, p, b.readyMs, runEndMs);
       samples = jit.samples;
-      events = [...b.events, ...jit.events];
+      collector = jit.collector;
+      events = [...b.events, ...jit.events, ...jit.gcEvents];
       warm = warmupSegments(lane, samples, b.readyMs, runEndMs, calls);
     }
     const order = (e: TimelineEvent) => (e.phase === 'build' ? 0 : 1);
@@ -62,6 +67,7 @@ export function simulate(s: Scenario, p: Params): Timeline {
       events,
       throughput: samples.map(({ t, rps }) => ({ t, rps })),
       samples,
+      collector,
     };
   });
   return {

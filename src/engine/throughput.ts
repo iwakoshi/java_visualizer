@@ -1,12 +1,53 @@
-import { activeProcessorCount } from '../flags/rules';
-import type { MethodState, Params, Scenario } from './types';
-import { COST_US, SIM_STEP_MS } from './constants';
+import { activeProcessorCount, resolveCollector } from '../flags/rules';
+import type { Collector, GcStep, HeapSample, LaneId, MethodState, Params, Scenario, TimelineEvent } from './types';
+import { ALLOC_PER_REQUEST_KB, COST_US, GC_CONC_CPU_SHARE, MIN_APP_CPUS, SIM_STEP_MS } from './constants';
+import { createGc, startAllocMb } from './gc';
 
-export interface ThroughputSample<C extends number = number> {
+export interface ThroughputSample<N extends number = number> {
   t: number;
   rps: number;
   methods: MethodState[];
-  compilingThreads: C;
+  compilingThreads: N;
+  heap: HeapSample;
+  gc: GcStep;
+}
+
+/** The GC side of a lane's throughput loop, shared by runJit and runNative (spec 2026-12-18-gc-phase §7.2.1). */
+export interface GcLoop {
+  collector: Collector;
+  /** gc.* events, sorted by t; the caller drops those past the end of the run. */
+  events: TimelineEvent[];
+  /** Sample fields before readyMs: the heap seeded from the startup allocation, no GC cost. */
+  idle(): { heap: HeapSample; gc: GcStep };
+  /**
+   * One step from readyMs on. App CPUs lose the busy concurrent GC threads (floor MIN_APP_CPUS); capacity loses the
+   * paused share of the step and the barrier; served = min(load, capacity) allocates into the heap.
+   * Ruling (task 4): the barrier is paid only on the served share of capacity, so a near-idle app pays almost none
+   * (rule 8); under saturation it is the full barrier. `gc.barrier` in the result is the share actually applied.
+   */
+  step(t: number, appCpus: number, capacityAt: (cpus: number) => number): { rps: number; served: number; heap: HeapSample; gc: GcStep };
+}
+
+export function createGcLoop(lane: LaneId, p: Params): GcLoop {
+  const { collector } = resolveCollector(lane, p);
+  const model = createGc(lane, collector, p, startAllocMb(lane, p));
+  const mbPerRequest = ALLOC_PER_REQUEST_KB / 1024;
+  return {
+    collector,
+    events: model.events,
+    idle: () => ({ heap: model.heap(), gc: { pausedMs: 0, concurrentThreads: 0, barrier: 0 } }),
+    step(t, appCpus, capacityAt) {
+      const heap = model.heap();
+      const g = model.step(t);
+      const cpus = Math.max(MIN_APP_CPUS, appCpus - g.concurrentThreads * GC_CONC_CPU_SHARE);
+      const running = capacityAt(cpus) * Math.max(0, 1 - g.pausedMs / SIM_STEP_MS);
+      const barrier = running > 0 ? g.barrier * Math.min(1, p.load / running) : 0;
+      const rps = running * (1 - barrier);
+      const served = Math.min(p.load, rps);
+      model.allocate(t, served * (SIM_STEP_MS / 1000) * mbPerRequest);
+      return { rps, served, heap, gc: { pausedMs: g.pausedMs, concurrentThreads: g.concurrentThreads, barrier } };
+    },
+  };
 }
 
 /** Requests/s the app can serve: appCpus · 1e6 / Σ(callsPerRequest · cost per call in µs). Methods missing from the map count 1 call. */
@@ -27,20 +68,24 @@ export function methodIds(s: Scenario): string[] {
 export const callsPerRequestMap = (s: Scenario): Map<string, number> =>
   new Map(s.hotMethods.map((m) => [m.id, m.callsPerRequest]));
 
-/** Native lane: every method is AOT machine code from the start; no JIT, all CPUs serve the app. */
-export function runNative(s: Scenario, p: Params, readyMs: number, runEndMs: number): { samples: ThroughputSample<0>[] } {
+/** Native lane: every method is AOT machine code from the start; no JIT, all CPUs serve the app; Serial GC. */
+export function runNative(s: Scenario, p: Params, readyMs: number, runEndMs: number):
+  { samples: ThroughputSample<0>[]; gcEvents: TimelineEvent[]; collector: Collector } {
   const methods: MethodState[] = methodIds(s).map((id) => ({ id, tier: 'aot', invocations: 0, compiling: false, profiled: false }));
   const calls = callsPerRequestMap(s);
-  const capacity = capacityRps(methods, calls, activeProcessorCount(p));
+  const capacityAt = (cpus: number) => capacityRps(methods, calls, cpus);
+  const apc = activeProcessorCount(p);
+  const gc = createGcLoop('native', p);
   const samples: ThroughputSample<0>[] = [];
   for (let i = 0; i * SIM_STEP_MS <= runEndMs; i++) {
     const t = i * SIM_STEP_MS;
-    const running = t >= readyMs;
-    samples.push({ t, rps: running ? capacity : 0, methods: methods.map((m) => ({ ...m })), compilingThreads: 0 });
-    if (running) {
-      const served = Math.min(p.load, capacity);
-      for (const m of methods) m.invocations += served * (calls.get(m.id) ?? 1) * (SIM_STEP_MS / 1000);
+    if (t < readyMs) {
+      samples.push({ t, rps: 0, methods: methods.map((m) => ({ ...m })), compilingThreads: 0, ...gc.idle() });
+      continue;
     }
+    const { rps, served, heap, gc: g } = gc.step(t, apc, capacityAt);
+    samples.push({ t, rps, methods: methods.map((m) => ({ ...m })), compilingThreads: 0, heap, gc: g });
+    for (const m of methods) m.invocations += served * (calls.get(m.id) ?? 1) * (SIM_STEP_MS / 1000);
   }
-  return { samples };
+  return { samples, gcEvents: gc.events.filter((e) => e.t <= runEndMs), collector: gc.collector };
 }

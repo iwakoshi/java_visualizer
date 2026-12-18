@@ -254,3 +254,24 @@ describe('createGc', () => {
     }
   });
 });
+
+describe('createGc: ZGC cycles under heavy allocation', () => {
+  it('dates every ZGC cycle within one step of the allocation that triggered it', () => {
+    for (const ramGb of [1, 2] as const) {
+      const p = P({ ramGb, load: 100000 });
+      const gc = createGc('traditional', 'zgc', p, 0);
+      for (let i = 0; i < 2400; i++) {
+        const t = i * STEP;
+        const before = gc.events.length;
+        gc.allocate(t, 100);   // ~2 GB/s, as load=100000 open-loop
+        for (const e of gc.events.slice(before)) {
+          expect(e.t).toBeGreaterThanOrEqual(t + STEP);
+          expect(e.t).toBeLessThan(t + 2 * STEP);
+        }
+      }
+      expect(gc.events.some((e) => e.data.cycle === 'old')).toBe(true);
+      const h = gc.heap();
+      expect(Math.abs(h.allocatedMb - (h.edenMb + h.survivorMb + h.oldMb + freedSum(gc.events)))).toBeLessThan(1e-6);
+    }
+  });
+});

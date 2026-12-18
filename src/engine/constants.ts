@@ -98,10 +98,12 @@ export const MIXED_MS_PER_MB = 0.5;
 /** Sum of the short pauses of one ZGC cycle, ms (< 1 ms). Illustrative. */
 export const ZGC_PAUSE_MS = 0.5;
 /** ZGC young cycle: concurrent ms per MB of eden for one concurrent thread. Illustrative. */
-export const ZGC_YOUNG_MS_PER_MB = 0.25;
+export const ZGC_YOUNG_MS_PER_MB = 0.5;
 /** Share of app throughput lost to G1 write barriers. Illustrative. */
 export const G1_BARRIER = 0.03;
 /** Share of app throughput lost to ZGC load/store barriers. Illustrative. */
 export const ZGC_BARRIER = 0.07;
+/** Fraction of a CPU each busy concurrent GC thread (G1 mark, ZGC cycle) takes away from the app. Illustrative. */
+export const GC_CONC_CPU_SHARE = 0.8;
 /** Barrier cost per collector: Serial and Parallel have none worth modelling. */
 export const BARRIER = { serial: 0, parallel: 0, g1: G1_BARRIER, zgc: ZGC_BARRIER } as const;
