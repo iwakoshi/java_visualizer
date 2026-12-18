@@ -67,6 +67,7 @@ describe('orders scenario', () => {
     }
     expect(orders.captions['gc.concurrent']!.en).toMatch(/mark/i);
     expect(orders.captions['gc.concurrent']!.en).toMatch(/illustrative/i);
+    expect(orders.captions['gc.concurrent']!.pt).toMatch(/ilustrativ/i);
     expect(orders.sourceCaptions!['aot-cache-zgc']!['cl.load']!.en).toMatch(/JEP 516/);
     expect(orders.sourceCaptions!['aot-cache-zgc']!['cl.load']!.pt).toMatch(/JEP 516/);
   });

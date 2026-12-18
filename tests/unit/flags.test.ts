@@ -112,6 +112,23 @@ describe('GC flags', () => {
     expect(get(s, 'ParallelGCThreads').rule.en).toMatch(/single thread/);
     expect(get({ ...base, gc: 'parallel' }, 'ConcGCThreads').value).toBe('0');
   });
+  it('GC thread rules drop the "HotSpot would pick Serial" caveat when the collector was chosen explicitly', () => {
+    for (const gc of ['parallel', 'g1', 'zgc'] as const) {
+      for (const flag of ['ParallelGCThreads', 'ConcGCThreads']) {
+        const r = get({ ...base, gc }, flag).rule;
+        expect(`${r.pt} ${r.en}`, `${gc} ${flag}`).not.toMatch(/1792/);
+      }
+    }
+    // the default G1 keeps it: the JVM chose G1 because the machine passed those thresholds
+    expect(get(base, 'ParallelGCThreads').rule.en).toMatch(/1792/);
+    expect(get(base, 'ConcGCThreads').rule.pt).toMatch(/1792/);
+  });
+  it('the ZGC flag cites JEP 490 (JDK 24 removed non-generational ZGC), PT and EN', () => {
+    const r = get({ ...base, gc: 'zgc' }, 'UseZGC').rule;
+    expect(r.pt).toMatch(/JEP 490/);
+    expect(r.en).toMatch(/JEP 490/);
+    expect(get({ ...base, gc: 'g1' }, 'UseG1GC').rule.en).not.toMatch(/JEP 490/);
+  });
   it('G1 flags only with G1', () => {
     expect(get(base, 'G1HeapRegionSize').value).toBe('1m');
     expect(get(base, 'MaxGCPauseMillis').value).toBe('200');

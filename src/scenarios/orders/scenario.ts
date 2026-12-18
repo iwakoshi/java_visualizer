@@ -116,7 +116,7 @@ const captions: Record<EventKind, Localized> = {
     'Coleta mista do G1: uma coleta jovem que também esvazia as regiões do old com mais lixo, escolhidas depois da marcação concorrente. Pausa ilustrativa.',
     'G1 mixed collection: a young collection that also evacuates the old regions with the most garbage, picked after the concurrent mark. Illustrative pause.'),
   'gc.concurrent': c(
-    'Trabalho concorrente do GC, com a app rodando: no G1 é o ciclo de marcação do old (mark); no ZGC, os ciclos jovem (young) e velho (old), com pausas curtas só nas bordas. Os threads de GC tomam núcleos da app.',
+    'Trabalho concorrente do GC, com a app rodando: no G1 é o ciclo de marcação do old (mark); no ZGC, os ciclos jovem (young) e velho (old), com pausas curtas só nas bordas. Os threads de GC tomam núcleos da app. Os valores de pausa são ilustrativos.',
     'Concurrent GC work while the app keeps running: in G1 it is the old-generation mark cycle (mark); in ZGC the young and old cycles (young, old), with only short pauses at the edges. GC threads take cores from the app. Pause numbers are illustrative.'),
   'jit.deopt': c(
     'Uma suposição do JIT deixou de valer, por exemplo uma nova subclasse tornou a chamada polimórfica; o método volta ao interpretador.',

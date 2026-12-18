@@ -94,9 +94,10 @@ const COLLECTOR_FLAG: Record<Collector, string> = { serial: 'UseSerialGC', paral
 
 function collectorRule(c: Collector, why: CollectorWhy, n: number, ramGb: number): Localized {
   if (why === 'explicit') {
+    const zgc = c === 'zgc';
     return {
-      pt: `Escolhido explicitamente na linha de comando (${COLLECTOR_FLAG[c]}).`,
-      en: `Chosen explicitly on the command line (${COLLECTOR_FLAG[c]}).`,
+      pt: `Escolhido explicitamente na linha de comando (${COLLECTOR_FLAG[c]}).${zgc ? ' Desde o JDK 24 (JEP 490) o ZGC é sempre geracional: o modo não geracional foi removido.' : ''}`,
+      en: `Chosen explicitly on the command line (${COLLECTOR_FLAG[c]}).${zgc ? ' Since JDK 24 (JEP 490) ZGC is always generational: the non-generational mode was removed.' : ''}`,
     };
   }
   if (why === 'server') {
@@ -140,6 +141,13 @@ export function computeFlags(p: Params): FlagValue[] {
   const n = activeProcessorCount(p);
   const ci = ciCompilerCount(n, p);
   const { collector, why } = resolveCollector('traditional', p);
+  /** Only when the JVM chose the collector: an explicit choice holds whatever the CPUs and RAM. */
+  const serialCaveat: Localized = why === 'explicit'
+    ? { pt: '', en: '' }
+    : {
+        pt: ' Com < 2 CPUs ou < ~1792 MB o HotSpot escolhe SerialGC e isto não se aplica.',
+        en: ' With < 2 CPUs or < ~1792 MB HotSpot picks SerialGC and this does not apply.',
+      };
   const threads = gcThreadCounts(collector, n);
   const heap = heapLayout(p);
   const heapFlag = heap.heapMb >= 1024 ? `${heap.heapMb / 1024}g` : `${heap.heapMb}m`;
@@ -197,12 +205,12 @@ export function computeFlags(p: Params): FlagValue[] {
           }
         : collector === 'zgc'
           ? {
-              pt: 'ZGC: ⌈60% das CPUs⌉ threads para o trabalho paralelo (pausas curtas). Com < 2 CPUs ou < ~1792 MB o padrão seria SerialGC, que não usa threads paralelas.',
-              en: 'ZGC: ⌈60% of the CPUs⌉ threads for the parallel work (short pauses). With < 2 CPUs or < ~1792 MB the default would be SerialGC, which has no parallel threads.',
+              pt: 'ZGC: ⌈60% das CPUs⌉ threads para o trabalho paralelo (pausas curtas).',
+              en: 'ZGC: ⌈60% of the CPUs⌉ threads for the parallel work (short pauses).',
             }
           : {
-              pt: '≤ 8 CPUs: uma thread de GC por CPU. Acima disso: 8 + 5/8 das CPUs extras. Com < 2 CPUs ou < ~1792 MB o HotSpot escolhe SerialGC e isto não se aplica.',
-              en: '≤ 8 CPUs: one GC thread per CPU. Above that: 8 + 5/8 of the extra CPUs. With < 2 CPUs or < ~1792 MB HotSpot picks SerialGC and this does not apply.',
+              pt: `≤ 8 CPUs: uma thread de GC por CPU. Acima disso: 8 + 5/8 das CPUs extras.${serialCaveat.pt}`,
+              en: `≤ 8 CPUs: one GC thread per CPU. Above that: 8 + 5/8 of the extra CPUs.${serialCaveat.en}`,
             },
     },
     {
@@ -214,8 +222,8 @@ export function computeFlags(p: Params): FlagValue[] {
           }
         : collector === 'parallel'
           ? {
-              pt: 'ParallelGC não tem fase concorrente: todo o trabalho acontece dentro da pausa. (Com < 2 CPUs ou < ~1792 MB o padrão seria SerialGC.)',
-              en: 'ParallelGC has no concurrent phase: all the work happens inside the pause. (With < 2 CPUs or < ~1792 MB the default would be SerialGC.)',
+              pt: 'ParallelGC não tem fase concorrente: todo o trabalho acontece dentro da pausa.',
+              en: 'ParallelGC has no concurrent phase: all the work happens inside the pause.',
             }
           : collector === 'zgc'
             ? {
@@ -223,8 +231,8 @@ export function computeFlags(p: Params): FlagValue[] {
                 en: 'ZGC: ⌈25% of the CPUs⌉ concurrent threads, working alongside the application.',
               }
             : {
-                pt: 'G1: threads concorrentes ≈ 1/4 das ParallelGCThreads (mínimo 1). Com < 2 CPUs ou < ~1792 MB o HotSpot escolhe SerialGC e isto não se aplica.',
-                en: 'G1: concurrent threads ≈ 1/4 of ParallelGCThreads (minimum 1). With < 2 CPUs or < ~1792 MB HotSpot picks SerialGC and this does not apply.',
+                pt: `G1: threads concorrentes ≈ 1/4 das ParallelGCThreads (mínimo 1).${serialCaveat.pt}`,
+                en: `G1: concurrent threads ≈ 1/4 of ParallelGCThreads (minimum 1).${serialCaveat.en}`,
               },
     },
     ...(collector === 'g1' ? g1Flags(heap.regionMb) : []),
