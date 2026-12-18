@@ -119,3 +119,22 @@ test('zoom=memory shows the four memory bands without console errors', async ({ 
   for (const id of ['mem-metaspace', 'mem-codecache', 'mem-stacks', 'mem-heap']) await expect(page.getByTestId(id)).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('G1 region grid shows with gc=g1&ram=1 without console errors', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/embed.html?mode=map&zoom=memory&lane=traditional&gc=g1&ram=1&t=30');
+  await expect(page.getByTestId('g1-grid')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('compare with gc=zgc under load shows pause marks and the GC summary', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/embed.html?lanes=traditional,quarkus-jvm&gc=zgc&load=100000&t=60');
+  await expect(page.getByTestId('gc-mark').first()).toBeAttached();
+  await expect(page.getByTestId('gc-summary').first()).toBeVisible();
+  expect(errors).toEqual([]);
+});

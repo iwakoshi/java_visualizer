@@ -110,6 +110,19 @@ describe('buildLane traditional-aot', () => {
     expect(rej.events.filter((e) => e.kind === 'aot.rejected')[0].data.reason).toBe('gc');
     expect(rej.events.some((e) => e.kind === 'cl.load' && e.data.source === 'aot-cache')).toBe(false);
   });
+  it('rejected records which collector trained the cache and which one runs', () => {
+    const z = lane('traditional-aot', { aotCache: 'rejected', gc: 'zgc' }).events.find((e) => e.kind === 'aot.rejected')!;
+    expect(z.data).toMatchObject({ reason: 'gc', trainedWith: 'g1', runWith: 'zgc' });
+    const g = lane('traditional-aot', { aotCache: 'rejected', gc: 'g1' }).events.find((e) => e.kind === 'aot.rejected')!;
+    expect(g.data).toMatchObject({ reason: 'gc', trainedWith: 'zgc', runWith: 'g1' });
+  });
+  it('accepted with ZGC: classes from the cache but source aot-cache-zgc, same readyMs as G1', () => {
+    const z = lane('traditional-aot', { gc: 'zgc' }), g = lane('traditional-aot', { gc: 'g1' });
+    const loads = z.events.filter((e) => e.kind === 'cl.load');
+    expect(loads).toHaveLength(s.classes.length);
+    for (const e of loads) expect(e.data.source).toBe('aot-cache-zgc');
+    expect(z.readyMs).toBe(g.readyMs);
+  });
   it('aotCache does not change any other lane', () => {
     for (const l of ['traditional', 'quarkus-jvm', 'native'] as const) {
       expect(lane(l, { aotCache: 'rejected' })).toEqual(lane(l));

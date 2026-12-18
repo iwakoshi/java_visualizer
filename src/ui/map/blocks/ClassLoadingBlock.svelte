@@ -34,7 +34,7 @@
   /** Run ms of each cl.load, in load order. */
   const loadTimes = $derived(laneTl?.events.filter((e) => e.kind === 'cl.load').map((e) => e.t) ?? []);
   /** Classes the JVM took from the AOT cache (loaded and linked at boot). */
-  const fromCache = $derived(new Set(laneTl?.events.filter((e) => e.kind === 'cl.load' && e.data.source === 'aot-cache').map((e) => e.data.class as string) ?? []));
+  const fromCache = $derived(new Set(laneTl?.events.filter((e) => e.kind === 'cl.load' && String(e.data.source ?? '').startsWith('aot-cache')).map((e) => e.data.class as string) ?? []));
   /** The JVM prints the rejection at boot, so it is only shown once the run phase has started. */
   const cacheRejected = $derived(jv.state.phase === 'run' && (laneTl?.events.some((e) => e.kind === 'aot.rejected') ?? false));
   const inits = $derived(laneTl ? initWindows(laneTl) : []);

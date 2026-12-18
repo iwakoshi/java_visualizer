@@ -73,6 +73,8 @@ próprios; vários na mesma página não interferem entre si. Mudar um atributo 
 | `lang` | `pt`, `en` | idioma do navegador | Idioma |
 | `cores` | 1–256 | `4` | Núcleos da máquina |
 | `cpuLimit` | número > 0 | sem limite | Limite de CPU do contêiner |
+| `gc` | `default`, `serial`, `parallel`, `g1`, `zgc` | `default` | Coletor de lixo (`default` = ergonomia da JVM) |
+| `ram` | `1`, `2`, `4`, `8`, `16` | `2` | Memória (GB) da máquina ou do contêiner |
 | `beans` | 1–2000 | `50` | Quantidade de beans |
 | `load` | 1–100000 | `1000` | Requisições por segundo |
 | `tiered` | `0` | ligado | `0` = `-XX:-TieredCompilation` |
