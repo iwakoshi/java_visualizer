@@ -118,6 +118,9 @@ const captions: Record<EventKind, Localized> = {
   'gc.concurrent': c(
     'Trabalho concorrente do GC, com a app rodando: no G1 é o ciclo de marcação do old (mark); no ZGC, os ciclos jovem (young) e velho (old), com pausas curtas só nas bordas. Os threads de GC tomam núcleos da app. Os valores de pausa são ilustrativos.',
     'Concurrent GC work while the app keeps running: in G1 it is the old-generation mark cycle (mark); in ZGC the young and old cycles (young, old), with only short pauses at the edges. GC threads take cores from the app. Pause numbers are illustrative.'),
+  'gc.stall': c(
+    'Parada por alocação (allocation stall): a app espera o ZGC alcançar, não é uma pausa de GC. Os ciclos chegaram mais rápido do que os threads concorrentes conseguem terminá-los; até o atraso voltar ao limite, as threads que alocam ficam paradas (no log do JDK: "Allocation Stall"). Valores ilustrativos.',
+    'Allocation stall: the app waits for ZGC to catch up, it is not a GC pause. Cycles arrived faster than the concurrent threads can finish them; until the backlog is back within its bound, the allocating threads wait (JDK log: "Allocation Stall"). Illustrative numbers.'),
   'jit.deopt': c(
     'Uma suposição do JIT deixou de valer, por exemplo uma nova subclasse tornou a chamada polimórfica; o método volta ao interpretador.',
     'A JIT assumption no longer holds, for example a new subclass made the call polymorphic; the method falls back to the interpreter.'),
@@ -162,6 +165,7 @@ const refs: Record<EventKind, string> = {
   'gc.full': GC_TUNING,
   'gc.mixed': GC_TUNING,
   'gc.concurrent': 'https://openjdk.org/jeps/439',
+  'gc.stall': 'https://docs.oracle.com/en/java/javase/25/gctuning/z-garbage-collector.html',
 };
 
 /** The traditional lane is framework-neutral: its sources must not be Quarkus guides. */

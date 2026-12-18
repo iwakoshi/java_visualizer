@@ -35,7 +35,7 @@ export function createGcLoop(lane: LaneId, p: Params): GcLoop {
   return {
     collector,
     events: model.events,
-    idle: () => ({ heap: model.heap(), gc: { pausedMs: 0, concurrentThreads: 0, barrier: 0 } }),
+    idle: () => ({ heap: model.heap(), gc: { pausedMs: 0, stalledMs: 0, concurrentThreads: 0, barrier: 0 } }),
     step(t, appCpus, capacityAt) {
       const heap = model.heap();
       const g = model.step(t);
@@ -45,7 +45,7 @@ export function createGcLoop(lane: LaneId, p: Params): GcLoop {
       const rps = running * (1 - barrier);
       const served = Math.min(p.load, rps);
       model.allocate(t, served * (SIM_STEP_MS / 1000) * mbPerRequest);
-      return { rps, served, heap, gc: { pausedMs: g.pausedMs, concurrentThreads: g.concurrentThreads, barrier } };
+      return { rps, served, heap, gc: { pausedMs: g.pausedMs, stalledMs: g.stalledMs, concurrentThreads: g.concurrentThreads, barrier } };
     },
   };
 }

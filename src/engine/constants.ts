@@ -104,6 +104,12 @@ export const ZGC_YOUNG_MS_PER_MB = 0.5;
  * both the highest throughput and the lowest pause; final review, calibrated in tests/unit/gcThroughput.test.ts). Illustrative.
  */
 export const ZGC_YOUNG_BASE_MS = 15;
+/**
+ * ZGC allocation stall: the concurrent work a ZGC may be behind by, ms, before the allocating threads stall until it
+ * catches up (JDK log "Allocation Stall"). The allowed backlog is max(the queued cycle's own work, this). Keeps the
+ * backlog bounded, so every cycle's work is charged within the run (residual finding after the final review). Illustrative.
+ */
+export const ZGC_STALL_BACKLOG_MS = 1000;
 /** Share of app throughput lost to G1 write barriers. Illustrative. */
 export const G1_BARRIER = 0.03;
 /** Share of app throughput lost to ZGC load/store barriers. Illustrative. */

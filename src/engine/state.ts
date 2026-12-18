@@ -1,5 +1,5 @@
 import { PAUSE_DISPLAY_FLOOR, PAUSE_MIN_STORY_MS } from './constants';
-import { gcSummary } from './gcSummary';
+import { gcSummary, stopsApp } from './gcSummary';
 import { memoryAt } from './memory';
 import { activeProcessorCount, ciCompilerCount } from '../flags/rules';
 import { STORY_TOTAL_MS, toSim, toStory } from './timescale';
@@ -30,32 +30,41 @@ function activeSegment(lane: LaneTimeline, phase: Phase, simMs: number) {
 
 /** A GC pause or concurrent window of a lane, in run ms. */
 interface GcSpan { start: number; end: number; event: TimelineEvent }
-interface GcSpans { pauses: GcSpan[]; windows: { start: number; end: number; threads: number }[] }
+type Window = { start: number; end: number; threads: number };
+/** `windows`: one merged list per concurrent queue of gc.ts (ZGC old cycles run in their own, next to the young ones). */
+interface GcSpans { pauses: GcSpan[]; windows: Window[][] }
 const spanCache = new WeakMap<LaneTimeline, GcSpans>();
 
+/** Sorted concurrent windows merged where they touch. */
+function merged(raw: Window[]): Window[] {
+  const out: Window[] = [];
+  for (const w of [...raw].sort((x, y) => x.start - y.start)) {
+    const last = out[out.length - 1];
+    if (last && w.start <= last.end) { last.end = Math.max(last.end, w.end); last.threads = Math.max(last.threads, w.threads); }
+    else out.push({ ...w });
+  }
+  return out;
+}
+
 /**
- * Pauses (every gc.* event with `pause`) and concurrent windows (G1 marks: [t, t + durationMs); ZGC cycles:
- * [concurrentFrom, concurrentFrom + concurrentMs), where gc.ts queued the cycle's work), merged where they touch. Both sorted by start; pauses never overlap (gc.ts lays them back to back).
+ * Pauses (every gc.* event with `pause`, and ZGC allocation stalls: the workers stop too) and concurrent windows
+ * (G1 marks: [t, t + durationMs); ZGC cycles: [concurrentFrom, concurrentFrom + concurrentMs), where gc.ts queued the
+ * cycle's work), merged where they touch, per queue: ZGC old cycles apart from the rest, as in gc.ts. All sorted by
+ * start; pauses never overlap (gc.ts lays them back to back).
  */
 function gcSpans(lane: LaneTimeline): GcSpans {
   const hit = spanCache.get(lane);
   if (hit) return hit;
   const gc = lane.events.filter((e) => e.phase === 'run' && e.kind.startsWith('gc.'));
-  const pauses = gc.filter((e) => e.data.pause === true)
+  const pauses = gc.filter(stopsApp)
     .map((e) => ({ start: e.t, end: e.t + Number(e.data.durationMs), event: e }));
-  const windows: GcSpans['windows'] = [];
-  const raw = gc.filter((e) => e.kind === 'gc.concurrent')
-    .map((e) => {
-      const start = Number(e.data.concurrentFrom ?? e.t);
-      return { start, end: start + Number(e.data.concurrentMs ?? e.data.durationMs), threads: Number(e.data.threads) };
-    })
-    .sort((x, y) => x.start - y.start);
-  for (const w of raw) {
-    const last = windows[windows.length - 1];
-    if (last && w.start <= last.end) { last.end = Math.max(last.end, w.end); last.threads = Math.max(last.threads, w.threads); }
-    else windows.push({ ...w });
-  }
-  const out = { pauses, windows };
+  const cycles = gc.filter((e) => e.kind === 'gc.concurrent');
+  const span = (e: TimelineEvent): Window => {
+    const start = Number(e.data.concurrentFrom ?? e.t);
+    return { start, end: start + Number(e.data.concurrentMs ?? e.data.durationMs), threads: Number(e.data.threads) };
+  };
+  const zgcOld = (e: TimelineEvent) => e.data.collector === 'zgc' && e.data.cycle === 'old';
+  const out = { pauses, windows: [merged(cycles.filter((e) => !zgcOld(e)).map(span)), merged(cycles.filter(zgcOld).map(span))] };
   spanCache.set(lane, out);
   return out;
 }
@@ -65,9 +74,9 @@ interface ShownPause { from: number; until: number; stretched: boolean; skipped:
 const shownCache = new WeakMap<LaneTimeline, ShownPause[]>();
 
 /**
- * Pauses shown on screen. Each shown pause lasts max(its real story length, PAUSE_MIN_STORY_MS); shown back to back
+ * Pauses shown on screen (GC pauses and ZGC allocation stalls). Each shown pause lasts max(its real story length, PAUSE_MIN_STORY_MS); shown back to back
  * they would fill the story for every collector. So they are thinned: with f = the lane's real paused share of the run
- * (gcSummary), clamped to [PAUSE_DISPLAY_FLOOR, 1], a pause is shown only if it starts at least
+ * (gcSummary, stalls included), clamped to [PAUSE_DISPLAY_FLOOR, 1], a pause is shown only if it starts at least
  * PAUSE_MIN_STORY_MS × (1 − f) / f after the end of the previous shown one, so the shown share tracks f. Full GCs take
  * precedence: they only wait out that gap after the previous shown full GC (not after shorter pauses), and cut short a
  * window they overlap. (Showing every full GC would put Parallel, with ~44 full GCs × 300 story ms, on screen ~48% of
@@ -76,7 +85,8 @@ const shownCache = new WeakMap<LaneTimeline, ShownPause[]>();
 function shownPauses(lane: LaneTimeline, tl: Timeline): ShownPause[] {
   const hit = shownCache.get(lane);
   if (hit) return hit;
-  const f = Math.min(1, Math.max(PAUSE_DISPLAY_FLOOR, gcSummary(lane).pausedPct / 100));
+  const sum = gcSummary(lane);
+  const f = Math.min(1, Math.max(PAUSE_DISPLAY_FLOOR, (sum.pausedPct + sum.stalledPct) / 100));
   const gap = (PAUSE_MIN_STORY_MS * (1 - f)) / f;
   const out: ShownPause[] = [];
   let skipped = 0;
@@ -111,9 +121,11 @@ function gcAt(lane: LaneTimeline, tl: Timeline, storyMs: number, simMs: number, 
     gc.pause = { kind: x.event.kind, durationMs: Number(x.event.data.durationMs), stretched: x.stretched, skipped: x.skipped };
     pauseThreads = Number(x.event.data.threads);
   }
-  const { windows } = gcSpans(lane);
-  const wi = countWhile(windows, (w) => w.start <= simMs) - 1;
-  if (wi >= 0 && simMs < windows[wi].end) gc.concurrentThreads = windows[wi].threads;
+  // a ZGC old cycle and a young one running at once add up, as in the engine's step
+  for (const windows of gcSpans(lane).windows) {
+    const wi = countWhile(windows, (w) => w.start <= simMs) - 1;
+    if (wi >= 0 && simMs < windows[wi].end) gc.concurrentThreads += windows[wi].threads;
+  }
   return { gc, pauseThreads };
 }
 

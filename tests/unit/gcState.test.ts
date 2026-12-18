@@ -174,7 +174,7 @@ describe('gcSummary', () => {
       const g = gcSummary(lane);
       expect(g.pausedPct).toBe(0);
       expect(g.maxPauseMs).toBeNull();
-      expect(g.byKind).toEqual({ young: 0, full: 0, mixed: 0, concurrent: 0 });
+      expect(g.byKind).toEqual({ young: 0, full: 0, mixed: 0, concurrent: 0, stall: 0 });
     }
   });
 
@@ -183,7 +183,7 @@ describe('gcSummary', () => {
     const lane = laneOf(tl, 'quarkus-jvm');
     const g = gcSummary(lane);
     const count = (k: string) => lane.events.filter((e) => e.kind === k).length;
-    expect(g.byKind).toEqual({ young: count('gc.young'), full: count('gc.full'), mixed: count('gc.mixed'), concurrent: count('gc.concurrent') });
+    expect(g.byKind).toEqual({ young: count('gc.young'), full: count('gc.full'), mixed: count('gc.mixed'), concurrent: count('gc.concurrent'), stall: count('gc.stall') });
     expect(g.byKind.young).toBe(0);
     expect(g.byKind.concurrent).toBeGreaterThan(0);
     expect(g.maxPauseMs!).toBeLessThan(1);
@@ -216,7 +216,7 @@ describe('concurrent GC spans in stateAt follow the engine (final review, minor 
     }
     expect(full).toBeGreaterThan(0);
     expect(idle).toBeGreaterThan(0);
-  });
+  }, 30_000);   // ~2,000 stateAt frames: generous timeout for a loaded parallel suite
 
   it('ZGC: each cycle\'s threads are on screen in the middle of its own concurrent work [concurrentFrom, + concurrentMs)', () => {
     const tl = sim({ gc: 'zgc', ramGb: 2, load: 100000, cores: 16 });
@@ -226,7 +226,10 @@ describe('concurrent GC spans in stateAt follow the engine (final review, minor 
     expect(cycles.length).toBeGreaterThan(0);
     for (const e of cycles) {
       const mid = Number(e.data.concurrentFrom) + Number(e.data.concurrentMs) / 2;
-      expect(stateAt(tl, s, story(tl, mid)).lanes.traditional.gc.concurrentThreads, `t=${e.t}`).toBe(conc);
+      // its own threads, plus those of the other generation's cycle when an old and a young cycle run at once
+      const n = stateAt(tl, s, story(tl, mid)).lanes.traditional.gc.concurrentThreads;
+      expect(n, `t=${e.t}`).toBeGreaterThanOrEqual(conc);
+      expect(n, `t=${e.t}`).toBeLessThanOrEqual(2 * conc);
     }
   });
 });

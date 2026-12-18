@@ -298,7 +298,7 @@ describe('heap band: counters and objects', () => {
       expect(text(getByTestId('gc-max-pause'))).toContain(fmtPause(max, 'en'));
       unmount();
     }
-  });
+  }, 30_000);   // four full simulations and mounts: generous timeout for a loaded parallel suite
 
   it('shows "—" for the longest pause before any collection, never NaN', async () => {
     const { getByTestId, ctx } = mk({ params: { ...DEFAULT_PARAMS, load: 1 } });

@@ -149,6 +149,6 @@ describe('gcCountersAt', () => {
     const tl = sim({ load: 1 });
     const lane = tl.lanes.find((l) => l.lane === 'traditional')!;
     const c = gcCountersAt(lane, 0);
-    expect(c).toEqual({ young: 0, full: 0, mixed: 0, concurrent: 0, lastFreedMb: null, maxPauseMs: null });
+    expect(c).toEqual({ young: 0, full: 0, mixed: 0, concurrent: 0, stall: 0, lastFreedMb: null, maxPauseMs: null });
   });
 });

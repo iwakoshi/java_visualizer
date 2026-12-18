@@ -257,8 +257,9 @@ describe('createGc', () => {
 
 describe('createGc: ZGC cycles under heavy allocation', () => {
   it('dates every ZGC cycle within one step of the allocation that triggered it', () => {
+    // 8 cores: ZGC keeps up with this open-loop feed, so no allocation stall pushes the cycles back (gcStall.test.ts)
     for (const ramGb of [1, 2] as const) {
-      const p = P({ ramGb, load: 100000 });
+      const p = P({ ramGb, load: 100000, cores: 8 });
       const gc = createGc('traditional', 'zgc', p, 0);
       for (let i = 0; i < 2400; i++) {
         const t = i * STEP;
@@ -270,6 +271,7 @@ describe('createGc: ZGC cycles under heavy allocation', () => {
         }
       }
       expect(gc.events.some((e) => e.data.cycle === 'old')).toBe(true);
+      expect(gc.events.some((e) => e.kind === 'gc.stall')).toBe(false);
       const h = gc.heap();
       expect(Math.abs(h.allocatedMb - (h.edenMb + h.survivorMb + h.oldMb + freedSum(gc.events)))).toBeLessThan(1e-6);
     }
@@ -277,6 +279,8 @@ describe('createGc: ZGC cycles under heavy allocation', () => {
 });
 
 describe('createGc: ZGC concurrent work is conserved (final review, important 1a)', () => {
+  // Open loop: no thread-ms is lost, whatever the queueing (integrated past the backlog on purpose). That the work is
+  // also charged within the run, in the closed loop, is in gcStall.test.ts.
   it('busy thread-ms of the steps equal the thread-ms the cycles report, even when cycles land in an open window', () => {
     for (const ramGb of [1, 2] as const) {
       const p = P({ ramGb, load: 100000, cores: 16 });
@@ -294,12 +298,16 @@ describe('createGc: ZGC concurrent work is conserved (final review, important 1a
     const p = P({ ramGb: 2, load: 100000, cores: 16 });
     const gc = createGc('traditional', 'zgc', p, 0);
     feed(gc, 2400, 100);
-    let end = -Infinity;
-    for (const e of gc.events.filter((x) => x.kind === 'gc.concurrent')) {
+    // old cycles have a queue of their own (generational ZGC collects old and young independently, JEP 439)
+    const end = { young: -Infinity, old: -Infinity };
+    const cycles = gc.events.filter((x) => x.kind === 'gc.concurrent');
+    expect(cycles.some((e) => e.data.cycle === 'old')).toBe(true);
+    for (const e of cycles) {
+      const q = e.data.cycle === 'old' ? 'old' : 'young';
       const from = Number(e.data.concurrentFrom);
       expect(from).toBeGreaterThanOrEqual(e.t);
-      expect(from).toBeGreaterThanOrEqual(end - 1e-9);
-      end = from + Number(e.data.concurrentMs);
+      expect(from).toBeGreaterThanOrEqual(end[q] - 1e-9);
+      end[q] = from + Number(e.data.concurrentMs);
     }
   });
 });

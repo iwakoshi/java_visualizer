@@ -1,18 +1,19 @@
 <script lang="ts" module>
+  import { stopsApp } from '../../engine/gcSummary';
   import type { LaneId, TimelineEvent } from '../../engine/types';
 
   /** A column of pause marks: viewBox x (1 unit wide) and the share of its time spent paused. */
   export interface PauseColumn { col: number; share: number }
 
   /**
-   * Bins a lane's pauses (run-phase gc.* events with data.pause) into 1-unit x columns: one entry per occupied column,
+   * Bins a lane's stops (run-phase gc.* events with data.pause, and ZGC allocation stalls) into 1-unit x columns: one entry per occupied column,
    * with the paused share of that column (Σ of the pauses' overlap with it, in x units, capped at 1). A pause too short
    * to span a unit still marks the column it starts in. Sorted by column.
    */
   export function pauseColumns(events: TimelineEvent[], xOf: (runMs: number) => number): PauseColumn[] {
     const share = new Map<number, number>();
     for (const e of events) {
-      if (e.phase !== 'run' || !e.kind.startsWith('gc.') || e.data.pause !== true) continue;
+      if (e.phase !== 'run' || !e.kind.startsWith('gc.') || !stopsApp(e)) continue;
       const x0 = xOf(e.t);
       const x1 = Math.max(x0, xOf(e.t + Number(e.data.durationMs)));
       const first = Math.floor(x0);

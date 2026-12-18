@@ -2,13 +2,15 @@ import type { LaneTimeline } from '../../../engine/types';
 
 export interface GcCounters {
   young: number; full: number; mixed: number; concurrent: number;
+  /** ZGC allocation stalls so far (not GC pauses: never in maxPauseMs). */
+  stall: number;
   /** MB freed by the latest collection that freed something; null before any. */
   lastFreedMb: number | null;
-  /** Longest stop-the-world pause so far, sim ms; null before any. */
+  /** Longest stop-the-world GC pause so far, sim ms; null before any. Allocation stalls are not counted. */
   maxPauseMs: number | null;
 }
 
-const KIND = { 'gc.young': 'young', 'gc.full': 'full', 'gc.mixed': 'mixed', 'gc.concurrent': 'concurrent' } as const;
+const KIND = { 'gc.young': 'young', 'gc.full': 'full', 'gc.mixed': 'mixed', 'gc.concurrent': 'concurrent', 'gc.stall': 'stall' } as const;
 type Kind = (typeof KIND)[keyof typeof KIND];
 
 /** Running totals after each GC event of a lane (sorted by t), so a frame only binary-searches. */
@@ -19,7 +21,7 @@ function prefix(lane: LaneTimeline): Prefix {
   let p = cache.get(lane);
   if (p) return p;
   p = { t: [], totals: [] };
-  let cur: GcCounters = { young: 0, full: 0, mixed: 0, concurrent: 0, lastFreedMb: null, maxPauseMs: null };
+  let cur: GcCounters = { young: 0, full: 0, mixed: 0, concurrent: 0, stall: 0, lastFreedMb: null, maxPauseMs: null };
   const evs = lane.events.filter((e) => e.phase === 'run' && e.kind in KIND).sort((a, b) => a.t - b.t);
   for (const e of evs) {
     const kind: Kind = KIND[e.kind as keyof typeof KIND];
@@ -49,5 +51,5 @@ export function gcCountersAt(lane: LaneTimeline, simMs: number): GcCounters {
     const mid = (lo + hi) >> 1;
     if (p.t[mid] <= simMs) lo = mid + 1; else hi = mid;
   }
-  return lo === 0 ? { young: 0, full: 0, mixed: 0, concurrent: 0, lastFreedMb: null, maxPauseMs: null } : p.totals[lo - 1];
+  return lo === 0 ? { young: 0, full: 0, mixed: 0, concurrent: 0, stall: 0, lastFreedMb: null, maxPauseMs: null } : p.totals[lo - 1];
 }

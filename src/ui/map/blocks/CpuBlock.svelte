@@ -72,7 +72,7 @@
     </div>
     {#if pause}
       <p class="pause" data-testid="cpu-gc-pause">
-        <b>{t('zoom.cpu.pause', lang)}</b> · <code>{pause.kind}</code> · {fmtMs(pause.durationMs)} ms{#if pause.stretched} · <em>{t('zoom.cpu.stretched', lang)}</em>{/if}{#if pause.skipped > 0} · <span data-testid="cpu-gc-skipped">+{pause.skipped} {t('zoom.cpu.skipped', lang)}</span>{/if}
+        <b>{t(pause.kind === 'gc.stall' ? 'zoom.cpu.stall' : 'zoom.cpu.pause', lang)}</b> · <code>{pause.kind}</code> · {fmtMs(pause.durationMs)} ms{#if pause.stretched} · <em>{t('zoom.cpu.stretched', lang)}</em>{/if}{#if pause.skipped > 0} · <span data-testid="cpu-gc-skipped">+{pause.skipped} {t('zoom.cpu.skipped', lang)}</span>{/if}
       </p>
     {:else if st.gc.concurrentThreads > 0}
       <p class="pause conc" data-testid="cpu-gc-concurrent">{t('zoom.cpu.concurrent', lang)}: <b>{st.gc.concurrentThreads}</b></p>

@@ -151,6 +151,7 @@ A faixa do heap passa a ter a forma de cada coletor. O rótulo "coleta simplific
    - a pista native é sempre Serial.
 3. **Threads**: `ParallelGCThreads` e `ConcGCThreads` batem com a tabela do §3 para cada coletor. Serial usa 1 thread na pausa.
 4. **Pausa máxima** com carga alta, depois do aquecimento e com mais de 1 CPU: Serial > Parallel ≥ G1 > ZGC. A maior pausa do ZGC fica abaixo de 1 ms simulado.
+   - **Nota (correção do stall, 2026-12-18):** a parada por alocação do ZGC (`gc.stall`, "Allocation Stall" no log do JDK) não é uma pausa de GC: fica fora da "maior pausa" e desta regra. Ela para os workers, então conta como tempo parado na vazão e na tela, e o resumo da comparação a mostra à parte ("· paradas por alocação: x%") só quando existe. O atraso concorrente do ZGC é limitado a max(trabalho do ciclo, `ZGC_STALL_BACKLOG_MS`); ciclos old do ZGC têm fila própria (ZGC geracional coleta old e young de forma independente, JEP 439).
 5. **Vazão** com carga alta e mais de 1 CPU: Parallel > G1 > ZGC, e Parallel > Serial. Com 1 CPU, Serial ≈ Parallel.
 6. **Heap menor, mais coletas**: reduzir `ram` aumenta o número de coletas jovens no mesmo período, com a mesma carga.
 7. **Coleta cheia**:

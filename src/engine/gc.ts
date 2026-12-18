@@ -7,8 +7,9 @@ import { activeProcessorCount, gcThreadCounts } from '../flags/rules';
 export type { GcStep, HeapSample };
 export interface GcModel {
   /**
-   * Pause ms inside [t, t + SIM_STEP_MS), busy concurrent threads in that step (time-weighted average over the step),
-   * barrier cost of the collector (0 Serial/Parallel).
+   * Ms the app is stopped inside [t, t + SIM_STEP_MS) (GC pauses and ZGC allocation stalls) and the stall part of it,
+   * busy concurrent threads in that step (time-weighted average over the step; a ZGC old and young cycle running at
+   * once add up), barrier cost of the collector (0 Serial/Parallel).
    */
   step(t: number): GcStep;
   /** Adds `mb` allocated during the step that starts at t; collections it triggers start at t + SIM_STEP_MS. */
@@ -68,12 +69,20 @@ export function createGc(lane: LaneId, collector: Collector, p: Params, startAll
 
   const events: TimelineEvent[] = [];
   const pauses: Interval[] = [];
-  const windows: Interval[] = [];      // concurrent work: G1 marks, ZGC cycles (sorted, non-overlapping: see window())
+  const stalls: Interval[] = [];       // ZGC allocation stalls: also in `pauses` (the app stops), kept apart for stalledMs
+  const windows: Interval[] = [];      // concurrent work: G1 marks, ZGC young cycles (sorted, non-overlapping: see window())
+  /**
+   * ZGC old cycles, a queue of their own: generational ZGC collects the old generation independently of the young one
+   * (JEP 439), so young cycles keep running while an old cycle marks. One shared queue would hold every young cycle
+   * behind a multi-second old mark and stall the app for it.
+   */
+  const oldWindows: Interval[] = [];
   let cursor = 0;                      // end of the last pause
   let markEnd = -Infinity;             // G1: end of the last concurrent mark
   let mixedLeft = 0;                   // G1: mixed collections still due after the mark
   let mixedQuota = 0;                  // G1: dead old each mixed frees
 
+  const EPS = 1e-9;
   const emit = (t: number, kind: EventKind, data: TimelineEvent['data']) =>
     events.push({ lane, phase: 'run', t, kind, block: 'memory', data: { collector, ...data } });
 
@@ -84,19 +93,35 @@ export function createGc(lane: LaneId, collector: Collector, p: Params, startAll
     return start;
   };
   /**
+   * ZGC allocation stall (residual finding after the final review). After a cycle is queued in `list`, the concurrent
+   * work still pending there past the end of the last pause may not exceed max(the cycle's own work,
+   * ZGC_STALL_BACKLOG_MS). A real ZGC that cannot keep up stalls the allocating threads until it catches up (JDK log
+   * "Allocation Stall"); here the app stops for the excess, laid after the pause like any stop, while the concurrent
+   * threads keep draining the queue, so the backlog ends the stall at its bound. The stall is not a GC pause: its event
+   * has `pause: false`.
+   */
+  const stall = (ms: number, list: Interval[]) => {
+    const pending = list[list.length - 1].end - cursor;
+    const excess = pending - Math.max(ms, C.ZGC_STALL_BACKLOG_MS);
+    if (!(excess > EPS)) return;
+    const start = pause(cursor, excess);
+    stalls.push({ start, end: start + excess, threads: conc });
+    emit(start, 'gc.stall', { pause: false, durationMs: excess, freedMb: 0, promotedMb: 0, threads: conc, backlogMs: pending });
+  };
+  /**
    * Concurrent work triggered at `at`, `ms` long on the concurrent threads; returns where it runs from. A cycle that
    * lands inside the busy window still open is queued behind it (the window grows by the cycle's own work), so the
    * thread-ms of every cycle are kept (the list stays sorted and non-overlapping). Its pause, and so its event, stay at
    * the trigger: events never drift behind the allocation that triggered them.
    */
-  const window = (at: number, ms: number): number => {
-    const last = windows[windows.length - 1];
+  const window = (at: number, ms: number, list: Interval[] = windows): number => {
+    const last = list[list.length - 1];
     if (last && at <= last.end) {
       const from = last.end;
       last.end += ms;
       return from;
     }
-    windows.push({ start: at, end: at + ms, threads: conc });
+    list.push({ start: at, end: at + ms, threads: conc });
     return at;
   };
 
@@ -121,8 +146,9 @@ export function createGc(lane: LaneId, collector: Collector, p: Params, startAll
     old = oldLive;
     concurrentCycles++;
     const start = pause(at, C.ZGC_PAUSE_MS);
-    const concurrentFrom = window(start, concurrentMs);
+    const concurrentFrom = window(start, concurrentMs, oldWindows);
     emit(start, 'gc.concurrent', { cycle: 'old', pause: true, durationMs: C.ZGC_PAUSE_MS, freedMb: freed, promotedMb: 0, threads: conc, concurrentMs, concurrentFrom });
+    stall(concurrentMs, oldWindows);
   };
 
   const tooFullOld = () => old > C.FULL_GC_OLD_FRACTION * L.oldMb;
@@ -151,6 +177,7 @@ export function createGc(lane: LaneId, collector: Collector, p: Params, startAll
       const start = pause(at, C.ZGC_PAUSE_MS);
       const concurrentFrom = window(start, concurrentMs);
       emit(start, 'gc.concurrent', { cycle: 'young', pause: true, durationMs: C.ZGC_PAUSE_MS, freedMb: freed, promotedMb: ev.promoted, threads: conc, concurrentMs, concurrentFrom });
+      stall(concurrentMs, windows);
       if (tooFullOld()) zgcOld(cursor);
       return;
     }
@@ -193,7 +220,6 @@ export function createGc(lane: LaneId, collector: Collector, p: Params, startAll
     }
   };
 
-  const EPS = 1e-9;
   return {
     events,
     allocate(t, mb) {
@@ -213,7 +239,8 @@ export function createGc(lane: LaneId, collector: Collector, p: Params, startAll
       const t1 = t + C.SIM_STEP_MS;
       return {
         pausedMs: overlapSum(pauses, t, t1, () => 1),
-        concurrentThreads: overlapSum(windows, t, t1, (w) => w.threads) / C.SIM_STEP_MS,
+        stalledMs: overlapSum(stalls, t, t1, () => 1),
+        concurrentThreads: (overlapSum(windows, t, t1, (w) => w.threads) + overlapSum(oldWindows, t, t1, (w) => w.threads)) / C.SIM_STEP_MS,
         barrier: C.BARRIER[collector],
       };
     },

@@ -43,10 +43,11 @@
 
   const tl = $derived(jv.timeline.lanes.find((l) => l.lane === lane));
   const counters = $derived(tl ? gcCountersAt(tl, simMs) : null);
-  type CountKey = 'young' | 'full' | 'mixed' | 'concurrent';
-  const COUNTED: Record<string, CountKey[]> = { serial: ['young', 'full'], parallel: ['young', 'full'], g1: ['young', 'mixed', 'concurrent', 'full'], zgc: ['concurrent'] };
+  type CountKey = 'young' | 'full' | 'mixed' | 'concurrent' | 'stall';
+  const COUNTED: Record<string, CountKey[]> = { serial: ['young', 'full'], parallel: ['young', 'full'], g1: ['young', 'mixed', 'concurrent', 'full'], zgc: ['concurrent', 'stall'] };
+  /** G1 lists full GCs and ZGC its allocation stalls only once there is one. */
   const shownCounts = $derived(heap && counters
-    ? COUNTED[heap.collector].filter((k) => !(heap.collector === 'g1' && k === 'full' && counters.full === 0))
+    ? COUNTED[heap.collector].filter((k) => !(heap.collector === 'g1' && k === 'full' && counters.full === 0) && !(k === 'stall' && counters.stall === 0))
     : []);
   const countLabel = (k: CountKey) => k === 'young' ? t('mem.heap.gcs', lang)
     : k === 'concurrent' ? t(heap?.collector === 'zgc' ? 'mem.heap.count.concurrent.zgc' : 'mem.heap.count.concurrent.g1', lang)

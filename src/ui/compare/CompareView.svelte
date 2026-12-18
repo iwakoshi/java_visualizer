@@ -22,7 +22,9 @@
     const s = gcSummary(l);
     const pct = s.pausedPct > 0 && s.pausedPct < 0.1 ? `< ${num(0.1, 1)}%` : `${num(s.pausedPct, 1)}%`;
     const max = s.maxPauseMs === null ? '—' : `${num(s.maxPauseMs, s.maxPauseMs < 10 ? 1 : 0)} ms`;
-    return t('compare.gc.summary', lang).replace('{pct}', pct).replace('{max}', max);
+    // the longest pause counts GC pauses only; ZGC allocation stalls are added apart, and only when there are any
+    const stalls = s.stalledPct > 0 ? t('compare.gc.stalls', lang).replace('{pct}', s.stalledPct < 0.1 ? `< ${num(0.1, 1)}%` : `${num(s.stalledPct, 1)}%`) : '';
+    return t('compare.gc.summary', lang).replace('{pct}', pct).replace('{max}', max) + stalls;
   }
 
   function toggle(lane: LaneId, on: boolean) {

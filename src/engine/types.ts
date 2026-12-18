@@ -58,7 +58,7 @@ export type EventKind =
   | 'jvm.boot' | 'native.boot' | 'cl.load' | 'cl.scan' | 'reflection' | 'di.wire' | 'ready'
   | 'jit.enqueue' | 'jit.compiled' | 'jit.inline' | 'jit.deopt'
   | 'aot.train' | 'aot.create' | 'aot.rejected'
-  | 'gc.young' | 'gc.full' | 'gc.mixed' | 'gc.concurrent';
+  | 'gc.young' | 'gc.full' | 'gc.mixed' | 'gc.concurrent' | 'gc.stall';
 
 const EVENT_KIND_SET: Record<EventKind, true> = {
   'javac.parse': true, 'ap.round': true, 'javac.emit': true, 'augment.generate': true,
@@ -66,7 +66,7 @@ const EVENT_KIND_SET: Record<EventKind, true> = {
   'cl.scan': true, 'reflection': true, 'di.wire': true, 'ready': true,
   'jit.enqueue': true, 'jit.compiled': true, 'jit.inline': true, 'jit.deopt': true,
   'aot.train': true, 'aot.create': true, 'aot.rejected': true,
-  'gc.young': true, 'gc.full': true, 'gc.mixed': true, 'gc.concurrent': true,
+  'gc.young': true, 'gc.full': true, 'gc.mixed': true, 'gc.concurrent': true, 'gc.stall': true,
 };
 /** Todos os EventKind; o Record acima falha na compilação se a união mudar. */
 export const EVENT_KINDS = Object.keys(EVENT_KIND_SET) as readonly EventKind[];
@@ -101,7 +101,8 @@ export interface HeapSample {
   allocatedMb: number;
 }
 /** GC cost of one SIM_STEP_MS step: pause ms in it, busy concurrent GC threads (time-weighted), barrier share. */
-export interface GcStep { pausedMs: number; concurrentThreads: number; barrier: number }
+/** `pausedMs`: the app stopped in the step (GC pauses and ZGC allocation stalls); `stalledMs`: the stall part of it. */
+export interface GcStep { pausedMs: number; stalledMs: number; concurrentThreads: number; barrier: number }
 /** `heap`: occupancy at the start of the step; `gc`: what GC took from the step (in a sample, the barrier actually applied). */
 export interface LaneSample { t: number; rps: number; methods: MethodState[]; compilingThreads: number; heap: HeapSample; gc: GcStep }
 export interface Timeline { scenarioId: string; params: Params; lanes: LaneTimeline[]; runEndMs: number; maxBuildMs: number }

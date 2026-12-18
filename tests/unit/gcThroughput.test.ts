@@ -103,7 +103,7 @@ describe('GC inside the throughput loops (spec §6)', { timeout: 20000 }, () => 
       expect(l.collector).toBe(l.lane === 'native' ? 'serial' : 'g1');
       const seed = createGc(l.lane, l.collector, p, startAllocMb(l.lane, p)).heap();
       for (const x of l.samples.filter((y) => y.t < l.readyMs)) {
-        expect(x.gc).toEqual({ pausedMs: 0, concurrentThreads: 0, barrier: 0 });
+        expect(x.gc).toEqual({ pausedMs: 0, stalledMs: 0, concurrentThreads: 0, barrier: 0 });
         expect(x.heap).toEqual(seed);
       }
       const after = l.samples.filter((y) => y.t >= l.readyMs);
