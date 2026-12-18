@@ -247,6 +247,17 @@ describe('heap band: shape by collector', () => {
     expect(text(getByTestId('grid-note'))).not.toMatch(/\d+ (regions|regiões) /);
   });
 
+  it('redraws the region grid from scratch when the lane changes, so one lane\'s roles never leak into another', async () => {
+    const { getByTestId, ctx } = mk({ params: { ...DEFAULT_PARAMS, gc: 'g1', ramGb: 2 } });
+    await seek(ctx, 'run', 30000);
+    const before = getByTestId('g1-grid');
+    ctx.config.lane = 'quarkus-jvm';
+    await tick();
+    const after = getByTestId('g1-grid');
+    expect(after).not.toBe(before);
+    expect(after.isConnected).toBe(true);
+  });
+
   it('draws ZGC as pages colored by generation, with a cycle marker while a cycle runs', async () => {
     const { getByTestId, queryByTestId, ctx } = mk({ params: { ...DEFAULT_PARAMS, gc: 'zgc', ramGb: 1, load: 20000 } });
     const cyc = lane(ctx, 'traditional').events.find((e) => e.kind === 'gc.concurrent' && e.t > 30000 && Number(e.data.concurrentMs) > 20)!;

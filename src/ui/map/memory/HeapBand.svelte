@@ -73,7 +73,8 @@
         </div>
       {/if}
       {#if heap.collector === 'g1' || heap.collector === 'zgc'}
-        {#key heap.collector}
+        <!-- keyed on lane and collector: RegionGrid keeps the previous roles, which must not leak across lanes -->
+        {#key `${lane}|${heap.collector}`}
           <RegionGrid {heap} kind={heap.collector} {fast} {animate} />
         {/key}
       {:else}

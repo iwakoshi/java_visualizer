@@ -32,15 +32,16 @@ function survivorsOf(e: number, max: number): { slot: number; life: number }[] {
 
 /**
  * Illustrative object dots of the heap at this instant (spec 2026-12-18-gc-phase §5.4), not 1:1 with real objects.
- * - eden: proportional to the eden fill, capped at `max`; ids `youngGcs · max + i`, so they survive while youngGcs holds;
+ * - eden: proportional to the eden fill, capped at `max`; ids `epoch · max + i`, so they survive while the epoch holds;
  * - survivor: a few dots of each of the last TENURE_AGE collections, keeping the id they had in eden, aging by one per
  *   collection until they die or move to old;
  * - old: proportional to the old fill, the latest promoted dots first (seed dots stand for what startup put there).
- * Deterministic from `youngGcs` and the fills; `_simMs` is not needed (eden fill already advances inside a step).
+ * The epoch is youngGcs + mixedGcs: a G1 mixed collection evacuates eden too, so survivors age on it as well.
+ * Deterministic from those counts and the fills; `_simMs` is not needed (eden fill already advances inside a step).
  */
 export function objectDots(heap: MemoryState['heap'], _simMs: number, max: number): ObjectDot[] {
   if (max <= 0) return [];
-  const n = heap.youngGcs;
+  const n = heap.youngGcs + heap.mixedGcs;
   const { layout } = heap;
   const share = (used: number, size: number) => (size > 0 ? Math.min(1, Math.max(0, used / size)) : 0);
   const dots: ObjectDot[] = [];

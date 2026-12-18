@@ -108,6 +108,14 @@ describe('objectDots', () => {
     expect(full.length).toBeGreaterThan(0);
     full.forEach((d) => expect(d.age).toBeGreaterThan(TENURE_AGE));
   });
+  it('G1 mixed collections also evacuate eden: they count as an epoch, so survivors keep aging', () => {
+    const mixed = objectDots(heap({ edenMb: 30, youngGcs: 20, mixedGcs: 3, oldMb: 200 }), 0, max);
+    expect(mixed).toEqual(objectDots(heap({ edenMb: 30, youngGcs: 23, mixedGcs: 0, oldMb: 200 }), 0, max));
+    const before = objectDots(heap({ edenMb: 0, youngGcs: 20, mixedGcs: 0 }), 0, max).filter((d) => d.area === 'survivor');
+    const after = objectDots(heap({ edenMb: 0, youngGcs: 20, mixedGcs: 1 }), 0, max).filter((d) => d.area === 'survivor');
+    const ageOf = new Map(after.map((d) => [d.id, d.age]));
+    for (const d of before) if (ageOf.has(d.id)) expect(ageOf.get(d.id)).toBe(d.age + 1);
+  });
 });
 
 describe('gcCountersAt', () => {
