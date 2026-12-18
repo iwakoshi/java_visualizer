@@ -158,7 +158,6 @@ describe('GC inside the throughput loops (spec §6)', { timeout: 20000 }, () => 
         }
       }
     }
-    if (process.env.GC_SWEEP) console.log(rows.join('\n'));
-    for (const c of cells) expect(c.best, c.name).not.toBe(c.calm);
+    for (const c of cells) expect(c.best, `${c.name}\n${rows.join('\n')}`).not.toBe(c.calm);
   });
 });
