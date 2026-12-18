@@ -35,7 +35,7 @@ const spanCache = new WeakMap<LaneTimeline, GcSpans>();
 
 /**
  * Pauses (every gc.* event with `pause`) and concurrent windows (G1 marks: [t, t + durationMs); ZGC cycles:
- * [t, t + concurrentMs)), merged where they overlap. Both sorted by start; pauses never overlap (gc.ts lays them back to back).
+ * [concurrentFrom, concurrentFrom + concurrentMs), where gc.ts queued the cycle's work), merged where they touch. Both sorted by start; pauses never overlap (gc.ts lays them back to back).
  */
 function gcSpans(lane: LaneTimeline): GcSpans {
   const hit = spanCache.get(lane);
@@ -45,7 +45,10 @@ function gcSpans(lane: LaneTimeline): GcSpans {
     .map((e) => ({ start: e.t, end: e.t + Number(e.data.durationMs), event: e }));
   const windows: GcSpans['windows'] = [];
   const raw = gc.filter((e) => e.kind === 'gc.concurrent')
-    .map((e) => ({ start: e.t, end: e.t + Number(e.data.concurrentMs ?? e.data.durationMs), threads: Number(e.data.threads) }))
+    .map((e) => {
+      const start = Number(e.data.concurrentFrom ?? e.t);
+      return { start, end: start + Number(e.data.concurrentMs ?? e.data.durationMs), threads: Number(e.data.threads) };
+    })
     .sort((x, y) => x.start - y.start);
   for (const w of raw) {
     const last = windows[windows.length - 1];

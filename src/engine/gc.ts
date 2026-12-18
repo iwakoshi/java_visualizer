@@ -84,16 +84,20 @@ export function createGc(lane: LaneId, collector: Collector, p: Params, startAll
     return start;
   };
   /**
-   * Concurrent work from `at` for `ms`. A cycle starts at its trigger: when it lands inside the busy window still
-   * open, the window is extended to max(end, at + ms) instead of queueing the cycle behind it, so events never drift
-   * behind the allocation that triggered them (the list stays sorted and non-overlapping).
+   * Concurrent work triggered at `at`, `ms` long on the concurrent threads; returns where it runs from. A cycle that
+   * lands inside the busy window still open is queued behind it (the window grows by the cycle's own work), so the
+   * thread-ms of every cycle are kept (the list stays sorted and non-overlapping). Its pause, and so its event, stay at
+   * the trigger: events never drift behind the allocation that triggered them.
    */
   const window = (at: number, ms: number): number => {
     const last = windows[windows.length - 1];
-    const start = last ? Math.max(at, last.start) : at;
-    if (last && start <= last.end) last.end = Math.max(last.end, start + ms);
-    else windows.push({ start, end: start + ms, threads: conc });
-    return start;
+    if (last && at <= last.end) {
+      const from = last.end;
+      last.end += ms;
+      return from;
+    }
+    windows.push({ start: at, end: at + ms, threads: conc });
+    return at;
   };
 
   /** Promoted bytes split into live and dead: the live share shrinks as old live nears its ceiling. */
@@ -116,8 +120,9 @@ export function createGc(lane: LaneId, collector: Collector, p: Params, startAll
     const freed = old - oldLive;
     old = oldLive;
     concurrentCycles++;
-    const start = pause(window(at, concurrentMs), C.ZGC_PAUSE_MS);
-    emit(start, 'gc.concurrent', { cycle: 'old', pause: true, durationMs: C.ZGC_PAUSE_MS, freedMb: freed, promotedMb: 0, threads: conc, concurrentMs });
+    const start = pause(at, C.ZGC_PAUSE_MS);
+    const concurrentFrom = window(start, concurrentMs);
+    emit(start, 'gc.concurrent', { cycle: 'old', pause: true, durationMs: C.ZGC_PAUSE_MS, freedMb: freed, promotedMb: 0, threads: conc, concurrentMs, concurrentFrom });
   };
 
   const tooFullOld = () => old > C.FULL_GC_OLD_FRACTION * L.oldMb;
@@ -141,10 +146,11 @@ export function createGc(lane: LaneId, collector: Collector, p: Params, startAll
       promote(ev.promoted);
       youngGcs++;
       concurrentCycles++;
-      const concurrentMs = Math.max(C.ZGC_PAUSE_MS, (C.ZGC_YOUNG_MS_PER_MB * ev.edenBefore) / conc);
+      const concurrentMs = C.ZGC_YOUNG_BASE_MS + (C.ZGC_YOUNG_MS_PER_MB * ev.edenBefore) / conc;
       const freed = ev.edenBefore + ev.prevSurv - ev.newSurv - ev.promoted;
-      const start = pause(window(at, concurrentMs), C.ZGC_PAUSE_MS);
-      emit(start, 'gc.concurrent', { cycle: 'young', pause: true, durationMs: C.ZGC_PAUSE_MS, freedMb: freed, promotedMb: ev.promoted, threads: conc, concurrentMs });
+      const start = pause(at, C.ZGC_PAUSE_MS);
+      const concurrentFrom = window(start, concurrentMs);
+      emit(start, 'gc.concurrent', { cycle: 'young', pause: true, durationMs: C.ZGC_PAUSE_MS, freedMb: freed, promotedMb: ev.promoted, threads: conc, concurrentMs, concurrentFrom });
       if (tooFullOld()) zgcOld(cursor);
       return;
     }
@@ -183,7 +189,7 @@ export function createGc(lane: LaneId, collector: Collector, p: Params, startAll
       markEnd = markStart + markMs;
       mixedLeft = C.MIXED_COUNT;
       concurrentCycles++;
-      emit(markStart, 'gc.concurrent', { cycle: 'mark', pause: false, durationMs: markMs, freedMb: 0, promotedMb: 0, threads: conc });
+      emit(markStart, 'gc.concurrent', { cycle: 'mark', pause: false, durationMs: markMs, freedMb: 0, promotedMb: 0, threads: conc, concurrentFrom: markStart });
     }
   };
 

@@ -97,12 +97,19 @@ export const MIXED_MS_PER_MB = 0.5;
 export const ZGC_PAUSE_MS = 0.5;
 /** ZGC young cycle: concurrent ms per MB of eden for one concurrent thread. Illustrative. */
 export const ZGC_YOUNG_MS_PER_MB = 0.5;
+/**
+ * ZGC young cycle: fixed concurrent wall ms during which every concurrent thread is busy (roots, reference processing,
+ * relocation-set selection), on top of the per-MB work. Like the fixed cost of a young pause, it does not shrink with
+ * more cores, so ZGC's CPU cost stays above the pause cost of Parallel/G1 at 16–32 cores (spec §2: no collector has
+ * both the highest throughput and the lowest pause; final review, calibrated in tests/unit/gcThroughput.test.ts). Illustrative.
+ */
+export const ZGC_YOUNG_BASE_MS = 15;
 /** Share of app throughput lost to G1 write barriers. Illustrative. */
 export const G1_BARRIER = 0.03;
 /** Share of app throughput lost to ZGC load/store barriers. Illustrative. */
 export const ZGC_BARRIER = 0.07;
-/** Fraction of a CPU each busy concurrent GC thread (G1 mark, ZGC cycle) takes away from the app. Illustrative. */
-export const GC_CONC_CPU_SHARE = 0.8;
+/** Fraction of a CPU each busy concurrent GC thread (G1 mark, ZGC cycle) takes away from the app: a runnable GC thread holds a whole core. Illustrative. */
+export const GC_CONC_CPU_SHARE = 1;
 /** Barrier cost per collector: Serial and Parallel have none worth modelling. */
 export const BARRIER = { serial: 0, parallel: 0, g1: G1_BARRIER, zgc: ZGC_BARRIER } as const;
 /** Story ms a stop-the-world pause stays on screen at least (labelled "stretched to be visible"). */

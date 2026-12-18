@@ -202,3 +202,31 @@ describe('gcSummary', () => {
     expect(g.byKind.full).toBeGreaterThan(0);
   });
 });
+
+describe('concurrent GC spans in stateAt follow the engine (final review, minor 7)', () => {
+  it('ZGC: a step fully busy in the engine shows the threads, an idle step shows none', () => {
+    const tl = sim({ gc: 'zgc', ramGb: 2, load: 100000, cores: 16 });
+    const lane = laneOf(tl, 'traditional');
+    const conc = gcThreadCounts('zgc', activeProcessorCount(tl.params)).concurrent;
+    let full = 0, idle = 0;
+    for (const x of lane.samples.filter((y) => y.t >= lane.readyMs && y.t < 110000)) {
+      const st = stateAt(tl, s, story(tl, x.t + 25)).lanes.traditional;
+      if (x.gc.concurrentThreads === conc) { full++; expect(st.gc.concurrentThreads, `t=${x.t}`).toBe(conc); }
+      if (x.gc.concurrentThreads === 0) { idle++; expect(st.gc.concurrentThreads, `t=${x.t}`).toBe(0); }
+    }
+    expect(full).toBeGreaterThan(0);
+    expect(idle).toBeGreaterThan(0);
+  });
+
+  it('ZGC: each cycle\'s threads are on screen in the middle of its own concurrent work [concurrentFrom, + concurrentMs)', () => {
+    const tl = sim({ gc: 'zgc', ramGb: 2, load: 100000, cores: 16 });
+    const lane = laneOf(tl, 'traditional');
+    const conc = gcThreadCounts('zgc', activeProcessorCount(tl.params)).concurrent;
+    const cycles = lane.events.filter((e) => e.kind === 'gc.concurrent' && e.t < 110000);
+    expect(cycles.length).toBeGreaterThan(0);
+    for (const e of cycles) {
+      const mid = Number(e.data.concurrentFrom) + Number(e.data.concurrentMs) / 2;
+      expect(stateAt(tl, s, story(tl, mid)).lanes.traditional.gc.concurrentThreads, `t=${e.t}`).toBe(conc);
+    }
+  });
+});

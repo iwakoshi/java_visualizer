@@ -133,4 +133,32 @@ describe('GC inside the throughput loops (spec §6)', { timeout: 20000 }, () => 
     expect(lane(sim({ ramGb: 4 })).collector).toBe('g1');
     expect(ALL_LANES.length).toBe(sim({}).lanes.length);
   });
+
+  it('no collector has both the highest throughput and the lowest pause, 2–32 cores × load 20000/100000 (spec §2)', { timeout: 120000 }, () => {
+    const rows: string[] = [];
+    const cells: { name: string; best: Collector; calm: Collector }[] = [];
+    for (const cores of [2, 4, 8, 16, 32]) {
+      for (const load of [20000, 100000]) {
+        const cell = COLLECTORS.map((gc) => {
+          const l = lane(sim({ cores, load, ramGb: 2, gc }));
+          const rps = mean(lastMinute(l).map((x) => x.rps));
+          const ps = gcEvents(l).filter((e) => e.data.pause === true && e.t >= C.RUN_END_MS - 60000).map((e) => Number(e.data.durationMs));
+          return { gc, rps, maxPause: ps.length ? Math.max(...ps) : 0 };
+        });
+        rows.push(`${cores}c ${load}: ` + cell.map((c) => `${c.gc} ${Math.round(c.rps)} / ${c.maxPause.toFixed(1)} ms`).join(' | '));
+        const best = cell.reduce((a, b) => (b.rps > a.rps ? b : a));
+        const calm = cell.reduce((a, b) => (b.maxPause < a.maxPause ? b : a));
+        cells.push({ name: `${cores} cores, load ${load}`, best: best.gc, calm: calm.gc });
+        const [serial, parallel, g1, zgc] = cell.map((c) => c.rps);
+        expect(parallel, `Parallel > Serial, ${cores} cores, load ${load}`).toBeGreaterThan(serial);
+        // rule 5 where the machine is saturated
+        if (load === 100000 && cores <= 8) {
+          expect(parallel, `Parallel > G1, ${cores} cores`).toBeGreaterThan(g1);
+          expect(g1, `G1 > ZGC, ${cores} cores`).toBeGreaterThan(zgc);
+        }
+      }
+    }
+    if (process.env.GC_SWEEP) console.log(rows.join('\n'));
+    for (const c of cells) expect(c.best, c.name).not.toBe(c.calm);
+  });
 });

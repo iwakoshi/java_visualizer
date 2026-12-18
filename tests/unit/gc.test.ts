@@ -275,3 +275,31 @@ describe('createGc: ZGC cycles under heavy allocation', () => {
     }
   });
 });
+
+describe('createGc: ZGC concurrent work is conserved (final review, important 1a)', () => {
+  it('busy thread-ms of the steps equal the thread-ms the cycles report, even when cycles land in an open window', () => {
+    for (const ramGb of [1, 2] as const) {
+      const p = P({ ramGb, load: 100000, cores: 16 });
+      const gc = createGc('traditional', 'zgc', p, 0);
+      feed(gc, 2400, 100);
+      const cycles = gc.events.filter((e) => e.kind === 'gc.concurrent');
+      const reported = cycles.reduce((a, e) => a + Number(e.data.concurrentMs) * Number(e.data.threads), 0);
+      let busy = 0;
+      for (let t = 0; t < 2400 * STEP + 600000; t += STEP) busy += gc.step(t).concurrentThreads * STEP;
+      expect(busy / reported, `ram ${ramGb}`).toBeCloseTo(1, 6);
+    }
+  });
+
+  it('each cycle says where its concurrent work runs: from concurrentFrom ≥ t, back to back, never overlapping', () => {
+    const p = P({ ramGb: 2, load: 100000, cores: 16 });
+    const gc = createGc('traditional', 'zgc', p, 0);
+    feed(gc, 2400, 100);
+    let end = -Infinity;
+    for (const e of gc.events.filter((x) => x.kind === 'gc.concurrent')) {
+      const from = Number(e.data.concurrentFrom);
+      expect(from).toBeGreaterThanOrEqual(e.t);
+      expect(from).toBeGreaterThanOrEqual(end - 1e-9);
+      end = from + Number(e.data.concurrentMs);
+    }
+  });
+});
