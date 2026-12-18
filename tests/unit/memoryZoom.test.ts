@@ -1,7 +1,7 @@
 import { fireEvent, render, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { EDEN_MB } from '../../src/engine/constants';
+import { heapLayout } from '../../src/engine/heap';
 import { DEFAULT_PARAMS, type ViewConfig } from '../../src/embed/params';
 import { toStory } from '../../src/engine/timescale';
 import type { LaneId, Phase } from '../../src/engine/types';
@@ -133,7 +133,7 @@ describe('memory zoom: stacks and heap', () => {
     await seek(ctx, 'run', 50000);
     const h = ctx.state.lanes.traditional.memory!.heap;
     const fill = getByTestId('heap-eden').querySelector<HTMLElement>('.fill')!;
-    expect(parseFloat(fill.style.width)).toBeCloseTo((h.edenMb / EDEN_MB) * 100, 4);
+    expect(parseFloat(fill.style.width)).toBeCloseTo((h.edenMb / heapLayout(DEFAULT_PARAMS).edenMb) * 100, 4);
     expect(text(getByTestId('heap-gcs'))).toContain(String(h.youngGcs));
   });
 

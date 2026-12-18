@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_PARAMS } from '../../src/embed/params';
 import * as C from '../../src/engine/constants';
 import { ALL_LANES } from '../../src/engine/lanes';
+import { heapLayout } from '../../src/engine/heap';
 import { memoryAt, SEGMENT_OF } from '../../src/engine/memory';
 import { simulate } from '../../src/engine/simulate';
 import { stateAt } from '../../src/engine/state';
@@ -16,6 +17,7 @@ const at = (tl: Timeline, id: LaneId, simMs: number) => memoryAt(laneOf(tl, id),
 const instants = (tl: Timeline, n = 50) => Array.from({ length: n + 1 }, (_, i) => (i / n) * tl.runEndMs);
 const hotIds = new Set(s.hotMethods.map((h) => h.id));
 
+const HL = heapLayout(DEFAULT_PARAMS);
 const tl = sim();
 
 describe('metaspace', () => {
@@ -111,8 +113,8 @@ describe('heap', () => {
     for (const id of ALL_LANES) {
       for (const t of instants(tl, 30)) {
         const h = at(tl, id, t).heap;
-        expect(h.youngGcs).toBe(Math.floor(h.allocatedMb / C.EDEN_MB));
-        expect(h.edenMb).toBeCloseTo(h.allocatedMb - h.youngGcs * C.EDEN_MB, 6);
+        expect(h.youngGcs).toBe(Math.floor(h.allocatedMb / HL.edenMb));
+        expect(h.edenMb).toBeCloseTo(h.allocatedMb - h.youngGcs * HL.edenMb, 6);
       }
       expect(at(tl, id, tl.runEndMs).heap.youngGcs).toBeGreaterThanOrEqual(3);
     }
@@ -124,9 +126,9 @@ describe('heap', () => {
       for (const t of instants(big, 30)) {
         const h = at(big, id, t).heap;
         for (const v of [h.edenMb, h.survivorMb, h.oldMb, h.allocatedMb]) { expect(Number.isFinite(v)).toBe(true); expect(v).toBeGreaterThanOrEqual(0); }
-        expect(h.edenMb).toBeLessThanOrEqual(C.EDEN_MB);
-        expect(h.survivorMb).toBeLessThanOrEqual(C.SURVIVOR_MB);
-        expect(h.oldMb).toBeLessThanOrEqual(C.OLD_MB * C.OLD_CEILING_FRACTION);
+        expect(h.edenMb).toBeLessThanOrEqual(HL.edenMb);
+        expect(h.survivorMb).toBeLessThanOrEqual(HL.survivorMb);
+        expect(h.oldMb).toBeLessThanOrEqual(HL.oldMb * C.OLD_CEILING_FRACTION);
       }
     }
   });
@@ -158,7 +160,7 @@ describe('heap', () => {
     for (const a of ALL_LANES) for (const b of ALL_LANES) {
       const ha = at(big, a, big.runEndMs).heap;
       const hb = at(big, b, big.runEndMs).heap;
-      if (ha.allocatedMb - startMb(a) - (hb.allocatedMb - startMb(b)) >= C.EDEN_MB) expect(ha.youngGcs).toBeGreaterThanOrEqual(hb.youngGcs);
+      if (ha.allocatedMb - startMb(a) - (hb.allocatedMb - startMb(b)) >= HL.edenMb) expect(ha.youngGcs).toBeGreaterThanOrEqual(hb.youngGcs);
     }
   });
 });
@@ -202,7 +204,7 @@ describe('final review fixes', () => {
     const slow = at(tl, 'quarkus-jvm', tl.runEndMs).heap.gcIntervalMs!;
     expect(fast).toBeLessThan(slow);
     const rps = Math.min(1000, laneOf(tl, 'quarkus-jvm').samples.at(-1)!.rps);
-    expect(slow).toBeCloseTo(C.EDEN_MB / ((rps * C.ALLOC_PER_REQUEST_KB) / 1024) * 1000, 6);
+    expect(slow).toBeCloseTo(HL.edenMb / ((rps * C.ALLOC_PER_REQUEST_KB) / 1024) * 1000, 6);
   });
 });
 

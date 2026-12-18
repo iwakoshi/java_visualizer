@@ -4,7 +4,7 @@ import { ALL_LANES } from '../../src/engine/lanes';
 import { appliesTo, cliForm, inFocus } from '../../src/ui/panels/FlagsPanel.svelte';
 import type { Params } from '../../src/engine/types';
 
-const base: Params = { cores: 4, containerCpuLimit: null, beans: 50, load: 1000, tieredCompilation: true, tieredStopAtLevel: 4, aotCache: 'accepted' };
+const base: Params = { cores: 4, containerCpuLimit: null, beans: 50, load: 1000, tieredCompilation: true, tieredStopAtLevel: 4, gc: 'default', ramGb: 2, aotCache: 'accepted' };
 const get = (p: Params, flag: string) => computeFlags(p).find((f) => f.flag === flag)!;
 
 describe('activeProcessorCount', () => {

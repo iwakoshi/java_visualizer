@@ -1,4 +1,5 @@
 import * as C from './constants';
+import { heapLayout } from './heap';
 import { cacheAccepted } from './lanes';
 import type { CodeBlob, CodeSegment, LaneSample, LaneTimeline, MemoryState, Params, Scenario } from './types';
 
@@ -108,21 +109,22 @@ export function memoryAt(lane: LaneTimeline, s: Scenario, p: Params, simMs: numb
   const sv = served(lane, p.load);
   const requests = sv.before[si] + sv.perSec[si] * Math.max(0, simMs - sample.t) / 1000;
   const allocatedMb = startSoFar + (requests * C.ALLOC_PER_REQUEST_KB) / 1024;
-  const youngGcs = Math.floor(allocatedMb / C.EDEN_MB);
-  const ceiling = C.OLD_CEILING_FRACTION * C.OLD_MB;
+  const hl = heapLayout(p);
+  const youngGcs = Math.floor(allocatedMb / hl.edenMb);
+  const ceiling = C.OLD_CEILING_FRACTION * hl.oldMb;
   const startOld = Math.min(ceiling, C.START_LIVE_FRACTION * startSoFar);
 
   return {
     metaspaceMb,
     codeCache: native ? null : codeCache(lane, s, p, simMs, sample),
     heap: {
-      edenMb: allocatedMb - youngGcs * C.EDEN_MB,
-      survivorMb: youngGcs > 0 ? C.SURVIVOR_FILL * C.SURVIVOR_MB : 0,
+      edenMb: allocatedMb - youngGcs * hl.edenMb,
+      survivorMb: youngGcs > 0 ? C.SURVIVOR_FILL * hl.survivorMb : 0,
       oldMb: startOld + (ceiling - startOld) * (1 - Math.exp(-youngGcs / C.OLD_GC_SCALE)),
       imageHeapMb: native ? C.IMAGE_HEAP_BASE_MB + C.IMAGE_HEAP_PER_BEAN_MB * p.beans : null,
       youngGcs,
       allocatedMb,
-      gcIntervalMs: sv.perSec[si] > 0 ? (C.EDEN_MB / ((sv.perSec[si] * C.ALLOC_PER_REQUEST_KB) / 1024)) * 1000 : null,
+      gcIntervalMs: sv.perSec[si] > 0 ? (hl.edenMb / ((sv.perSec[si] * C.ALLOC_PER_REQUEST_KB) / 1024)) * 1000 : null,
     },
   };
 }

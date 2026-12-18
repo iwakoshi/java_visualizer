@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { EDEN_MB, METASPACE_BASE_MB, METASPACE_PER_BEAN_MB, OLD_MB } from '../../../engine/constants';
+  import { METASPACE_BASE_MB, METASPACE_PER_BEAN_MB } from '../../../engine/constants';
+  import { heapLayout } from '../../../engine/heap';
   import type { LaneId } from '../../../engine/types';
   import { t } from '../../../i18n/i18n';
   import { getJv } from '../../context';
@@ -24,6 +25,7 @@
   const stacks = $derived(mem ? threadStacks(jv.state, lane, jv.scenario, jv.timeline).length : 0);
   const fromBuild = $derived(t('mem.fromBuild', lang));
   const fastGc = $derived(isFastGc(gcStoryGap(mem?.heap, jv.state.simMs, jv.timeline)));
+  const hl = $derived(heapLayout(jv.timeline.params));
   const bars = $derived([
     { id: 'meta', label: t('mem.metaspace.title', lang), value: mem ? (mem.metaspaceMb === null ? fromBuild : fmtMb(mem.metaspaceMb, lang)) : '—',
       width: mem?.metaspaceMb != null ? pct(mem.metaspaceMb, metaFull) : '0%', color: '#a78bfa' },
@@ -32,7 +34,7 @@
     { id: 'stacks', label: t('map.stacks', lang), value: mem ? `${stacks} ${t('mem.mini.threads', lang)}` : '—',
       width: pct(stacks, 16), color: '#60a5fa' },
     { id: 'heap', label: t('map.heap', lang), value: mem ? `${t('mem.heap.eden', lang)} ${fmtMb(mem.heap.edenMb, lang)} · ${t('mem.heap.old', lang)} ${fmtMb(mem.heap.oldMb, lang)}` : '—',
-      width: mem ? (fastGc ? '100%' : pct(mem.heap.edenMb, EDEN_MB)) : '0%', color: '#34d399', old: mem ? pct(mem.heap.oldMb, OLD_MB) : '0%', fast: fastGc },
+      width: mem ? (fastGc ? '100%' : pct(mem.heap.edenMb, hl.edenMb)) : '0%', color: '#34d399', old: mem ? pct(mem.heap.oldMb, hl.oldMb) : '0%', fast: fastGc },
   ]);
 </script>
 

@@ -6,6 +6,10 @@ export type Phase = 'build' | 'run';
 export type Tier = 0 | 1 | 2 | 3 | 4;       // 0 interpretado, 1 C1 sem profiling, 2 C1 com profiling leve, 3 C1 com profiling, 4 C2
 export type NativeTier = 'aot';
 
+export type Collector = 'serial' | 'parallel' | 'g1' | 'zgc';
+export type GcChoice = 'default' | Collector;
+export type RamGb = 1 | 2 | 4 | 8 | 16;
+
 export interface Params {
   cores: number;                    // núcleos da máquina, 1..256
   containerCpuLimit: number | null; // ex.: 2 ou 0.5; null = sem container
@@ -13,6 +17,8 @@ export interface Params {
   load: number;                     // req/s oferecidas, 1..100000
   tieredCompilation: boolean;
   tieredStopAtLevel: 1 | 4;
+  gc: GcChoice;                     // coletor pedido; 'default' = ergonomia da JVM
+  ramGb: RamGb;                     // memória da máquina/container; heap máx = 25%
   aotCache: 'accepted' | 'rejected';   // JDK 25 AOT cache of the traditional-aot lane: usable or rejected at run time
 }
 

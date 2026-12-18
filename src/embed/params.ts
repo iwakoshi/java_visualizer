@@ -1,4 +1,4 @@
-import type { BlockId, LaneId, Params } from '../engine/types';
+import type { BlockId, GcChoice, LaneId, Params, RamGb } from '../engine/types';
 import type { Lang } from '../i18n/types';
 import { STORY_TOTAL_MS } from '../engine/timescale';
 import { ALL_LANES, DEFAULT_LANES } from '../engine/lanes';
@@ -12,12 +12,14 @@ export interface ViewConfig {
 }
 
 export const DEFAULT_PARAMS: Params = {
-  cores: 4, containerCpuLimit: null, beans: 50, load: 1000, tieredCompilation: true, tieredStopAtLevel: 4, aotCache: 'accepted',
+  cores: 4, containerCpuLimit: null, beans: 50, load: 1000, tieredCompilation: true, tieredStopAtLevel: 4, gc: 'default', ramGb: 2, aotCache: 'accepted',
 };
 
 const BLOCKS: BlockId[] = ['source', 'javac', 'classloading', 'memory', 'engine', 'cpu', 'augmentation', 'native-image', 'aot-cache'];
 /** Friendlier zoom names accepted in URLs (spec §8 uses `zoom=jit`). */
 const ZOOM_ALIASES = new Map<string, BlockId>([['jit', 'engine']]);
+const GCS: GcChoice[] = ['default', 'serial', 'parallel', 'g1', 'zgc'];
+const RAMS: RamGb[] = [1, 2, 4, 8, 16];
 const SPEEDS: Speed[] = [0.25, 0.5, 1, 2, 4];
 const DEFAULT_SCENARIO = 'orders';
 
@@ -56,6 +58,8 @@ export function parseConfig(q: URLSearchParams, knownScenarios: string[]): ViewC
     load: int(q.get('load'), DEFAULT_PARAMS.load, 1, 100000),
     tieredCompilation: q.get('tiered') === '0' ? false : true,
     tieredStopAtLevel: q.get('stopAt') === '1' ? 1 : 4,
+    gc: GCS.find(g => g === q.get('gc')) ?? DEFAULT_PARAMS.gc,
+    ramGb: RAMS.find(r => r === num(q.get('ram'))) ?? DEFAULT_PARAMS.ramGb,
     aotCache: q.get('aotCache') === 'rejected' ? 'rejected' : 'accepted',
   };
   return { scenario, mode, lanes, lane, zoom, t, autoplay: q.get('autoplay') === '1', speed, lang, params };
@@ -64,7 +68,7 @@ export function parseConfig(q: URLSearchParams, knownScenarios: string[]): ViewC
 /** Every URL query key, in its canonical case. */
 export const CONFIG_KEYS = [
   'scenario', 'mode', 'lanes', 'lane', 'zoom', 't', 'autoplay', 'speed', 'lang',
-  'cores', 'cpuLimit', 'beans', 'load', 'tiered', 'stopAt', 'aotCache',
+  'cores', 'cpuLimit', 'beans', 'load', 'tiered', 'stopAt', 'gc', 'ram', 'aotCache',
 ] as const;
 
 /**
@@ -102,6 +106,8 @@ export function toQuery(c: ViewConfig): string {
   if (p.load !== d.load) q.set('load', String(p.load));
   if (!p.tieredCompilation) q.set('tiered', '0');
   if (p.tieredStopAtLevel !== d.tieredStopAtLevel) q.set('stopAt', String(p.tieredStopAtLevel));
+  if (p.gc !== d.gc) q.set('gc', p.gc);
+  if (p.ramGb !== d.ramGb) q.set('ram', String(p.ramGb));
   if (p.aotCache === 'rejected') q.set('aotCache', 'rejected');
   return q.toString();
 }

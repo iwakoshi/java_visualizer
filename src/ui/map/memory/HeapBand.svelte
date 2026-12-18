@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { EDEN_MB, HEAP_MAX_MB, OLD_MB, SURVIVOR_MB } from '../../../engine/constants';
+  import { heapLayout } from '../../../engine/heap';
   import type { LaneId } from '../../../engine/types';
   import { t } from '../../../i18n/i18n';
   import { getJv } from '../../context';
@@ -24,10 +24,11 @@
   const fast = $derived(isFastGc(storyGap));
   const perSecond = $derived(storyGap ? Math.round(1000 / storyGap) : 0);
   const animate = $derived(motion && !fast && (heap?.youngGcs ?? 0) === drawnGcs);
+  const hl = $derived(heapLayout(jv.timeline.params));
   const areas = $derived(heap ? [
-    { id: 'eden', label: t('mem.heap.eden', lang), used: heap.edenMb, size: EDEN_MB, color: '#34d399' },
-    { id: 'survivor', label: t('mem.heap.survivor', lang), used: heap.survivorMb, size: SURVIVOR_MB, color: '#2dd4bf' },
-    { id: 'old', label: t('mem.heap.old', lang), used: heap.oldMb, size: OLD_MB, color: '#fbbf24' },
+    { id: 'eden', label: t('mem.heap.eden', lang), used: heap.edenMb, size: hl.edenMb, color: '#34d399' },
+    { id: 'survivor', label: t('mem.heap.survivor', lang), used: heap.survivorMb, size: hl.survivorMb, color: '#2dd4bf' },
+    { id: 'old', label: t('mem.heap.old', lang), used: heap.oldMb, size: hl.oldMb, color: '#fbbf24' },
   ] : []);
 </script>
 
@@ -44,7 +45,7 @@
     <div class="areas">
       {#each areas as a (a.id)}
         {@const held = fast && a.id === 'eden'}
-        <div class="area" data-testid="heap-{a.id}" data-fast={String(held)} style:flex-grow={a.size / HEAP_MAX_MB}>
+        <div class="area" data-testid="heap-{a.id}" data-fast={String(held)} style:flex-grow={a.size / hl.heapMb}>
           <span class="lbl">{a.label} · {held ? t('mem.heap.fast', lang) : `${fmtMb(a.used, lang)} / ${fmtMb(a.size, lang)}`}</span>
           <div class="bar"><span class="fill" class:animate class:held data-motion={String(motion)}
             style:width={held ? '100%' : pct(a.used, a.size)} style:background={a.color}></span></div>

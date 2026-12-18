@@ -1,4 +1,4 @@
-import type { Params } from '../engine/types';
+import type { Collector, LaneId, Params } from '../engine/types';
 import type { Localized } from '../i18n/types';
 
 export type FlagSource = 'default' | 'derived' | 'explicit';
@@ -39,8 +39,33 @@ export function ciCompilerCount(
 }
 
 /** workerPolicy.cpp: 1:1 up to 8 CPUs, then 5/8 of the extra CPUs. */
-function parallelGcThreads(n: number): number {
+export function parallelGcThreads(n: number): number {
   return n <= 8 ? n : 8 + Math.floor(((n - 8) * 5) / 8);
+}
+
+export type CollectorWhy = 'explicit' | 'server' | 'few-cpus' | 'little-ram' | 'native';
+
+/** Which collector the lane runs: native is always Serial; `default` is the JVM ergonomics (server-class machine → G1). */
+export function resolveCollector(lane: LaneId, p: Params): { collector: Collector; why: CollectorWhy } {
+  if (lane === 'native') return { collector: 'serial', why: 'native' };
+  if (p.gc !== 'default') return { collector: p.gc, why: 'explicit' };
+  if (activeProcessorCount(p) < 2) return { collector: 'serial', why: 'few-cpus' };
+  if (p.ramGb * 1024 < 1792) return { collector: 'serial', why: 'little-ram' };
+  return { collector: 'g1', why: 'server' };
+}
+
+/** GC worker threads (stop-the-world and concurrent) of a collector on `activeCpus` CPUs. */
+export function gcThreadCounts(collector: Collector, activeCpus: number): { parallel: number; concurrent: number } {
+  const n = Math.max(1, activeCpus);
+  switch (collector) {
+    case 'serial': return { parallel: 0, concurrent: 0 };
+    case 'parallel': return { parallel: parallelGcThreads(n), concurrent: 0 };
+    case 'g1': {
+      const parallel = parallelGcThreads(n);
+      return { parallel, concurrent: Math.max(1, Math.floor((parallel + 2) / 4)) };
+    }
+    case 'zgc': return { parallel: Math.ceil(0.6 * n), concurrent: Math.ceil(0.25 * n) };
+  }
 }
 
 function ciRule(n: number, ci: { total: number; c1: number; c2: number }, p: TieredOpts): Localized {
