@@ -255,3 +255,34 @@ describe('SettingsPanel AOT cache', () => {
     expect(ctx.config.params.aotCache).toBe('rejected');
   });
 });
+
+describe('SettingsPanel collector and memory', () => {
+  const opts = (sel: HTMLElement) => Array.from((sel as HTMLSelectElement).options).map((o) => o.text);
+  it('lists Padrão, Serial, Parallel, G1, ZGC; the default names what it resolves to', () => {
+    const { getByLabelText } = render(SettingsPanel, { context: jvContext().context });
+    expect(opts(getByLabelText('Coletor de lixo (GC)'))).toEqual(['Padrão (G1)', 'Serial', 'Parallel', 'G1', 'ZGC']);
+  });
+  it('explains the Serial fallback by CPUs and by memory', () => {
+    const one = jvContext({ params: { ...DEFAULT_PARAMS, cores: 1 } });
+    const first = render(SettingsPanel, { context: one.context });
+    expect(opts(first.getByLabelText('Coletor de lixo (GC)'))[0]).toBe('Padrão (Serial: menos de 2 CPUs)');
+    first.unmount();
+    const ram = jvContext({ params: { ...DEFAULT_PARAMS, ramGb: 1 } });
+    expect(opts(render(SettingsPanel, { context: ram.context }).getByLabelText('Coletor de lixo (GC)'))[0]).toContain('memória');
+  });
+  it('writes gc and ramGb to the params', async () => {
+    const { ctx, context } = jvContext();
+    const { getByLabelText } = render(SettingsPanel, { context });
+    const mem = getByLabelText('Memória da máquina/container') as HTMLSelectElement;
+    expect(Array.from(mem.options).map((o) => o.text)).toEqual(['1 GB', '2 GB', '4 GB', '8 GB', '16 GB']);
+    await fireEvent.change(mem, { target: { value: '8' } });
+    expect(ctx.config.params.ramGb).toBe(8);
+    await fireEvent.change(getByLabelText('Coletor de lixo (GC)'), { target: { value: 'zgc' } });
+    expect(ctx.config.params.gc).toBe('zgc');
+  });
+  it('on the native lane shows a fixed Serial note instead of the select', () => {
+    const { queryByLabelText, getByTestId } = render(SettingsPanel, { context: jvContext({ lane: 'native' }).context });
+    expect(queryByLabelText('Coletor de lixo (GC)')).toBeNull();
+    expect(getByTestId('gc-native-note').textContent).toContain('Serial (native image)');
+  });
+});

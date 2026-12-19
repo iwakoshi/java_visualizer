@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PARAMS, type ViewConfig } from '../../src/embed/params';
 import { AOT_REJECTED_WARNING } from '../../src/engine/constants';
 import { methodIds } from '../../src/engine/throughput';
+import { stateAt } from '../../src/engine/state';
 import { toStory } from '../../src/engine/timescale';
+import { SCENARIOS } from '../../src/scenarios';
 import type { LaneId, Phase, TimelineEvent } from '../../src/engine/types';
 import type { JvContext } from '../../src/ui/context';
 import MapView from '../../src/ui/map/MapView.svelte';
@@ -26,6 +28,15 @@ function event(ctx: JvContext, lane: LaneId, pred: (e: TimelineEvent) => boolean
 async function seek(ctx: JvContext, phase: Phase, simMs: number) {
   ctx.clock.seek(toStory(phase, simMs, ctx.timeline) + 1);
   await tick();
+}
+
+/** A gc pause of quarkus-jvm that the CPU view shows (display thinning skips some), matching `pred`. */
+function shownPause(ctx: JvContext, pred: (e: TimelineEvent) => boolean): TimelineEvent {
+  return event(ctx, 'quarkus-jvm', (e) => {
+    if (e.data.pause !== true || !pred(e)) return false;
+    const p = stateAt(ctx.timeline, SCENARIOS.orders, toStory('run', e.t, ctx.timeline) + 1).lanes['quarkus-jvm'].gc.pause;
+    return p !== null && p.kind === e.kind && p.durationMs === e.data.durationMs;
+  });
 }
 
 const text = (el: HTMLElement) => el.textContent?.replace(/\s+/g, ' ') ?? '';
@@ -252,6 +263,47 @@ describe('cpu zoom', () => {
     expect(text(within(zoom).getByTestId('core-lane'))).toContain('CompilerThread');
     expect(text(within(zoom).getByTestId('cpu-waiting'))).toContain('worker-1');
     expect(text(zoom)).toContain('ActiveProcessorCount');
+  });
+
+  it('shows the workers stopped by the GC during a pause, stretched to be visible', async () => {
+    const { getByTestId, queryByTestId, ctx } = mk({ zoom: 'cpu' });
+    const zoom = getByTestId('block-cpu');
+    expect(zoom.querySelector('[data-kind="gc"]')).not.toBeNull();
+    const young = shownPause(ctx, (e) => e.kind === 'gc.young' && e.t > 3000);
+    await seek(ctx, 'run', young.t);
+    expect(text(getByTestId('cpu-stopped'))).toContain('stopped by the GC');
+    expect(text(getByTestId('cpu-stopped'))).toContain('worker-1');
+    expect(text(getByTestId('cpu-gc-pause'))).toContain('stretched to be visible');
+    expect(text(within(zoom).getAllByTestId('core-lane')[0])).toContain('GC Thread#0');
+    await seek(ctx, 'run', young.t - 2000);
+    expect(queryByTestId('cpu-stopped')).toBeNull();
+    expect(queryByTestId('cpu-gc-pause')).toBeNull();
+  });
+
+  it('says parados pelo GC in Portuguese', async () => {
+    const { getByTestId, ctx } = mk({ zoom: 'cpu', lang: 'pt' });
+    const young = shownPause(ctx, (e) => e.kind === 'gc.young' && e.t > 3000);
+    await seek(ctx, 'run', young.t);
+    expect(text(getByTestId('cpu-stopped'))).toContain('parados pelo GC');
+    expect(text(getByTestId('cpu-gc-pause'))).toContain('ampliada para ficar visível');
+  });
+
+  it('counts the pauses not shown, and marks the miniature as stretched', async () => {
+    const { getByTestId, ctx } = mk({ zoom: 'cpu' });
+    const first = shownPause(ctx, (e) => e.t > 3000);
+    const later = shownPause(ctx, (e) => e.t > first.t);
+    await seek(ctx, 'run', later.t);
+    expect(text(getByTestId('cpu-gc-skipped'))).toMatch(/^\+\d+ pauses not shown$/);
+    const pt = mk({ zoom: 'cpu', lang: 'pt' });
+    await seek(pt.ctx, 'run', later.t);
+    expect(text(pt.getAllByTestId('cpu-gc-skipped').at(-1)!)).toMatch(/^\+\d+ pausas não mostradas$/);
+  });
+
+  it('marks the miniature stretched during a stretched pause', async () => {
+    const { getAllByTestId, ctx } = mk({ lane: 'quarkus-jvm' });
+    const young = shownPause(ctx, (e) => e.kind === 'gc.young' && e.t > 3000);
+    await seek(ctx, 'run', young.t);
+    expect(text(getAllByTestId('cpu-stopped-mini')[0])).toMatch(/stopped by the GC: \d+ \(stretched\)/);
   });
 });
 

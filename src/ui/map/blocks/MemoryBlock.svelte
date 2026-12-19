@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { EDEN_MB, METASPACE_BASE_MB, METASPACE_PER_BEAN_MB, OLD_MB } from '../../../engine/constants';
+  import { METASPACE_BASE_MB, METASPACE_PER_BEAN_MB } from '../../../engine/constants';
   import type { LaneId } from '../../../engine/types';
   import { t } from '../../../i18n/i18n';
   import { getJv } from '../../context';
   import MemoryZoom from '../memory/MemoryZoom.svelte';
-  import { fmtMb, pct } from '../memory/format';
+  import { COLLECTOR_NAME, fmtMb, pct } from '../memory/format';
   import { gcStoryGap, isFastGc } from '../memory/gcPace';
   import { threadStacks } from '../stacks';
 
@@ -24,6 +24,8 @@
   const stacks = $derived(mem ? threadStacks(jv.state, lane, jv.scenario, jv.timeline).length : 0);
   const fromBuild = $derived(t('mem.fromBuild', lang));
   const fastGc = $derived(isFastGc(gcStoryGap(mem?.heap, jv.state.simMs, jv.timeline)));
+  const heap = $derived(mem?.heap ?? null);
+  const heapUsed = $derived(heap ? heap.edenMb + heap.survivorMb + heap.oldMb : 0);
   const bars = $derived([
     { id: 'meta', label: t('mem.metaspace.title', lang), value: mem ? (mem.metaspaceMb === null ? fromBuild : fmtMb(mem.metaspaceMb, lang)) : '—',
       width: mem?.metaspaceMb != null ? pct(mem.metaspaceMb, metaFull) : '0%', color: '#a78bfa' },
@@ -31,8 +33,10 @@
       width: codeUsed !== null && mem?.codeCache ? pct(codeUsed, mem.codeCache.reservedMb) : '0%', color: '#22d3ee' },
     { id: 'stacks', label: t('map.stacks', lang), value: mem ? `${stacks} ${t('mem.mini.threads', lang)}` : '—',
       width: pct(stacks, 16), color: '#60a5fa' },
-    { id: 'heap', label: t('map.heap', lang), value: mem ? `${t('mem.heap.eden', lang)} ${fmtMb(mem.heap.edenMb, lang)} · ${t('mem.heap.old', lang)} ${fmtMb(mem.heap.oldMb, lang)}` : '—',
-      width: mem ? (fastGc ? '100%' : pct(mem.heap.edenMb, EDEN_MB)) : '0%', color: '#34d399', old: mem ? pct(mem.heap.oldMb, OLD_MB) : '0%', fast: fastGc },
+    { id: 'heap', label: t('map.heap', lang),
+      value: heap ? `${COLLECTOR_NAME[heap.collector]} · ${fmtMb(heapUsed, lang)} / ${fmtMb(heap.layout.heapMb, lang)}` : '—',
+      width: heap ? (fastGc ? '100%' : pct(heap.edenMb, heap.layout.edenMb)) : '0%', color: '#34d399',
+      old: heap ? pct(heap.oldMb, heap.layout.oldMb) : '0%', fast: fastGc },
   ]);
 </script>
 

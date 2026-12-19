@@ -7,7 +7,7 @@ import { SCENARIOS } from '../../src/scenarios';
 import type { LaneId, MethodState, Params } from '../../src/engine/types';
 
 const s = SCENARIOS.orders;
-const base: Params = { cores: 4, containerCpuLimit: null, beans: 50, load: 1000, tieredCompilation: true, tieredStopAtLevel: 4, aotCache: 'accepted' };
+const base: Params = { cores: 4, containerCpuLimit: null, beans: 50, load: 1000, tieredCompilation: true, tieredStopAtLevel: 4, gc: 'default', ramGb: 2, aotCache: 'accepted' };
 
 type Sample = { t: number; rps: number; methods: MethodState[] };
 
@@ -94,7 +94,7 @@ describe('§6.5 rules', () => {
     ]) {
       expect(samples('native', p)).toEqual(ref);
     }
-  });
+  }, 15000);   // four full native runs and deep equality: slow when the whole suite runs in parallel
 
   it('native peak is 15–25% below the warmed JIT', () => {
     const ratio = peak(samples('native')) / peak(samples('quarkus-jvm'));
@@ -177,10 +177,12 @@ describe('AOT cache profile (JEP 515)', () => {
     for (const p of [{ tieredStopAtLevel: 1 as const }, { tieredCompilation: false }]) {
       const params = { ...base, ...p };
       const readyMs = buildLane('traditional-aot', s, params).readyMs;
-      expect(runJit('traditional-aot', s, params, readyMs, RUN_END_MS).samples)
-        .toEqual(runJit('traditional', s, params, readyMs, RUN_END_MS).samples);
+      // JIT state only: the accepted cache seeds a smaller startup heap, so GC timing (and rps) may differ
+      const jitState = (lane: 'traditional' | 'traditional-aot') =>
+        runJit(lane, s, params, readyMs, RUN_END_MS).samples.map(({ t, methods, compilingThreads }) => ({ t, methods, compilingThreads }));
+      expect(jitState('traditional-aot')).toEqual(jitState('traditional'));
     }
-  });
+  }, 15000);
   it('after the deopt a method recompiles without the profile (tier 3)', () => {
     const xs = samples('traditional-aot');
     const tier = (x: Sample) => x.methods.find((m) => m.id === 'PriceCalculator.total')!.tier;

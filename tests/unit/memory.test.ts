@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_PARAMS } from '../../src/embed/params';
 import * as C from '../../src/engine/constants';
 import { ALL_LANES } from '../../src/engine/lanes';
+import { heapLayout } from '../../src/engine/heap';
 import { memoryAt, SEGMENT_OF } from '../../src/engine/memory';
 import { simulate } from '../../src/engine/simulate';
 import { stateAt } from '../../src/engine/state';
@@ -16,6 +17,7 @@ const at = (tl: Timeline, id: LaneId, simMs: number) => memoryAt(laneOf(tl, id),
 const instants = (tl: Timeline, n = 50) => Array.from({ length: n + 1 }, (_, i) => (i / n) * tl.runEndMs);
 const hotIds = new Set(s.hotMethods.map((h) => h.id));
 
+const HL = heapLayout(DEFAULT_PARAMS);
 const tl = sim();
 
 describe('metaspace', () => {
@@ -107,35 +109,64 @@ describe('code cache', () => {
 });
 
 describe('heap', () => {
-  it('follows the allocation in a sawtooth', () => {
+  it('reads its fields from the sample at the step start', () => {
     for (const id of ALL_LANES) {
-      for (const t of instants(tl, 30)) {
-        const h = at(tl, id, t).heap;
-        expect(h.youngGcs).toBe(Math.floor(h.allocatedMb / C.EDEN_MB));
-        expect(h.edenMb).toBeCloseTo(h.allocatedMb - h.youngGcs * C.EDEN_MB, 6);
+      const lane = laneOf(tl, id);
+      for (const x of lane.samples.filter((_, i) => i % 97 === 0)) {
+        const h = at(tl, id, x.t).heap;
+        expect({
+          edenMb: h.edenMb, survivorMb: h.survivorMb, oldMb: h.oldMb, oldLiveMb: h.oldLiveMb, youngGcs: h.youngGcs,
+          fullGcs: h.fullGcs, mixedGcs: h.mixedGcs, concurrentCycles: h.concurrentCycles, allocatedMb: h.allocatedMb,
+        }).toEqual(x.heap);
+        expect(h.collector).toBe(lane.collector);
+        expect(h.layout).toEqual(HL);
       }
       expect(at(tl, id, tl.runEndMs).heap.youngGcs).toBeGreaterThanOrEqual(3);
     }
   });
 
+  it('fills the eden inside a step from the requests served', () => {
+    const lane = laneOf(tl, 'quarkus-jvm');
+    const x = lane.samples.find((y) => y.t > lane.readyMs + 1000)!;
+    const h0 = at(tl, 'quarkus-jvm', x.t).heap;
+    const h1 = at(tl, 'quarkus-jvm', x.t + 25).heap;
+    const mb = (Math.min(DEFAULT_PARAMS.load, x.rps) * 0.025 * C.ALLOC_PER_REQUEST_KB) / 1024;
+    expect(h1.edenMb).toBeCloseTo(Math.min(HL.edenMb, h0.edenMb + mb), 9);
+    expect(h1.allocatedMb).toBeCloseTo(h0.allocatedMb + mb, 9);
+  });
+
   it('never exceeds the area sizes at high load', () => {
-    const big = sim({ beans: 2000, load: 100000 });
-    for (const id of ALL_LANES) {
-      for (const t of instants(big, 30)) {
-        const h = at(big, id, t).heap;
-        for (const v of [h.edenMb, h.survivorMb, h.oldMb, h.allocatedMb]) { expect(Number.isFinite(v)).toBe(true); expect(v).toBeGreaterThanOrEqual(0); }
-        expect(h.edenMb).toBeLessThanOrEqual(C.EDEN_MB);
-        expect(h.survivorMb).toBeLessThanOrEqual(C.SURVIVOR_MB);
-        expect(h.oldMb).toBeLessThanOrEqual(C.OLD_MB * C.OLD_CEILING_FRACTION);
+    for (const gc of ['serial', 'parallel', 'g1', 'zgc'] as const) {
+      const big = sim({ beans: 2000, load: 100000, ramGb: 1, gc });
+      const L = heapLayout(big.params);
+      for (const id of ALL_LANES) {
+        for (const t of instants(big, 60)) {
+          const h = at(big, id, t).heap;
+          for (const v of [h.edenMb, h.survivorMb, h.oldMb, h.allocatedMb]) { expect(Number.isFinite(v)).toBe(true); expect(v).toBeGreaterThanOrEqual(0); }
+          expect(h.edenMb).toBeLessThanOrEqual(L.edenMb + 1e-9);
+          expect(h.survivorMb).toBeLessThanOrEqual(L.survivorMb + 1e-9);
+          expect(h.oldMb).toBeLessThanOrEqual(L.oldMb + 1e-9);
+        }
       }
     }
   });
 
-  it('keeps old monotonic', () => {
-    for (const id of ALL_LANES) {
-      const series = instants(tl).map((t) => at(tl, id, t).heap.oldMb);
-      series.slice(1).forEach((v, i) => expect(v).toBeGreaterThanOrEqual(series[i]));
+  it('halves the heap with ram=1', () => {
+    const small = sim({ ramGb: 1 });
+    expect(at(small, 'traditional', small.runEndMs).heap.layout.heapMb).toBe(at(tl, 'traditional', tl.runEndMs).heap.layout.heapMb / 2);
+    expect(at(tl, 'traditional', 0).heap.layout.heapMb).toBe(512);
+  });
+
+  it('keeps the image heap and the Serial collector on native', () => {
+    const img = C.IMAGE_HEAP_BASE_MB + C.IMAGE_HEAP_PER_BEAN_MB * DEFAULT_PARAMS.beans;
+    for (const gc of ['default', 'zgc'] as const) {
+      const x = sim({ gc });
+      const h = at(x, 'native', x.runEndMs).heap;
+      expect(h.imageHeapMb).toBeCloseTo(img, 9);
+      expect(h.collector).toBe('serial');
     }
+    expect(at(tl, 'traditional', 0).heap.imageHeapMb).toBeNull();
+    expect(at(tl, 'traditional', 0).heap.collector).toBe('g1');
   });
 
   it('allocates most during the start on the traditional lane, almost nothing on native', () => {
@@ -144,22 +175,6 @@ describe('heap', () => {
     expect(start('traditional-aot')).toBeGreaterThan(start('quarkus-jvm'));
     expect(start('quarkus-jvm')).toBeGreaterThan(start('native'));
     expect(start('native')).toBeCloseTo(0, 9);
-    const img = C.IMAGE_HEAP_BASE_MB + C.IMAGE_HEAP_PER_BEAN_MB * DEFAULT_PARAMS.beans;
-    expect(at(tl, 'native', 0).heap.imageHeapMb).toBeCloseTo(img, 9);
-    expect(at(tl, 'traditional', 0).heap.imageHeapMb).toBeNull();
-  });
-
-  it('gives at least as many young GCs to the lane that allocated an eden more for requests', () => {
-    const big = sim({ load: 100000 });
-    const startMb = (id: LaneId) => {
-      const key = id === 'traditional-aot' && big.params.aotCache !== 'accepted' ? 'traditional' : id;
-      return C.START_ALLOC_PER_BEAN_MB[key] * big.params.beans;
-    };
-    for (const a of ALL_LANES) for (const b of ALL_LANES) {
-      const ha = at(big, a, big.runEndMs).heap;
-      const hb = at(big, b, big.runEndMs).heap;
-      if (ha.allocatedMb - startMb(a) - (hb.allocatedMb - startMb(b)) >= C.EDEN_MB) expect(ha.youngGcs).toBeGreaterThanOrEqual(hb.youngGcs);
-    }
   });
 });
 
@@ -202,7 +217,7 @@ describe('final review fixes', () => {
     const slow = at(tl, 'quarkus-jvm', tl.runEndMs).heap.gcIntervalMs!;
     expect(fast).toBeLessThan(slow);
     const rps = Math.min(1000, laneOf(tl, 'quarkus-jvm').samples.at(-1)!.rps);
-    expect(slow).toBeCloseTo(C.EDEN_MB / ((rps * C.ALLOC_PER_REQUEST_KB) / 1024) * 1000, 6);
+    expect(slow).toBeCloseTo(HL.edenMb / ((rps * C.ALLOC_PER_REQUEST_KB) / 1024) * 1000, 6);
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { parseConfig, toQuery, queryFromAttributes, startHeightReporter, DEFAULT_PARAMS } from '../../src/embed/params';
+import { parseConfig, toQuery, queryFromAttributes, startHeightReporter, DEFAULT_PARAMS, CONFIG_KEYS } from '../../src/embed/params';
 import { startHeightReporter as reporter } from '../../src/embed/resize';
 
 const known = ['orders'];
@@ -90,5 +90,19 @@ describe('startHeightReporter', () => {
   });
   it('maps the aotcache attribute to the aotCache key', () => {
     expect(queryFromAttributes([{ name: 'aotcache', value: 'rejected' }]).get('aotCache')).toBe('rejected');
+  });
+  it('parses gc and ram, falling back to the defaults when invalid', () => {
+    expect(parse('gc=zgc&ram=1').params).toMatchObject({ gc: 'zgc', ramGb: 1 });
+    expect(parse('gc=foo&ram=3').params).toMatchObject({ gc: 'default', ramGb: 2 });
+  });
+  it('serializes gc and ram only when not default', () => {
+    expect(toQuery(parse(''))).toBe('');
+    const q = new URLSearchParams(toQuery(parse('gc=g1&ram=8')));
+    expect(q.get('gc')).toBe('g1');
+    expect(q.get('ram')).toBe('8');
+  });
+  it('lists gc and ram among the config keys', () => {
+    expect(CONFIG_KEYS).toContain('gc');
+    expect(CONFIG_KEYS).toContain('ram');
   });
 });

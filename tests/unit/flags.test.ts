@@ -4,7 +4,7 @@ import { ALL_LANES } from '../../src/engine/lanes';
 import { appliesTo, cliForm, inFocus } from '../../src/ui/panels/FlagsPanel.svelte';
 import type { Params } from '../../src/engine/types';
 
-const base: Params = { cores: 4, containerCpuLimit: null, beans: 50, load: 1000, tieredCompilation: true, tieredStopAtLevel: 4, aotCache: 'accepted' };
+const base: Params = { cores: 4, containerCpuLimit: null, beans: 50, load: 1000, tieredCompilation: true, tieredStopAtLevel: 4, gc: 'default', ramGb: 2, aotCache: 'accepted' };
 const get = (p: Params, flag: string) => computeFlags(p).find((f) => f.flag === flag)!;
 
 describe('activeProcessorCount', () => {
@@ -78,5 +78,66 @@ describe('AOT cache flags', () => {
   });
   it('the aot-cache zoom shows only aot flags', () => {
     for (const f of computeFlags(base)) expect(inFocus('aot-cache', f)).toBe(f.area === 'aot');
+  });
+});
+
+describe('GC flags', () => {
+  const has = (p: Params, flag: string) => computeFlags(p).some((f) => f.flag === flag);
+  it('default resolves to G1 as a derived flag', () => {
+    expect(get(base, 'UseG1GC')).toMatchObject({ value: 'true', source: 'derived', area: 'gc' });
+    expect(get(base, 'UseG1GC').rule.en).toMatch(/≥ 2 and.*≥ 1792 MB.*Serial/s);
+    expect(get(base, 'UseG1GC').rule.pt).toMatch(/1792/);
+  });
+  it('explicit collector is an explicit flag; few CPUs falls back to Serial', () => {
+    expect(get({ ...base, gc: 'zgc' }, 'UseZGC')).toMatchObject({ value: 'true', source: 'explicit', area: 'gc' });
+    expect(has({ ...base, gc: 'zgc' }, 'UseG1GC')).toBe(false);
+    const s = get({ ...base, cores: 1 }, 'UseSerialGC');
+    expect(s).toMatchObject({ value: 'true', source: 'derived' });
+    expect(s.rule.en).toMatch(/CPU/);
+    expect(get({ ...base, gc: 'parallel' }, 'UseParallelGC').source).toBe('explicit');
+  });
+  it('MaxHeapSize follows MaxRAMPercentage', () => {
+    expect(get(base, 'MaxHeapSize')).toMatchObject({ value: '512m', area: 'gc' });
+    expect(get({ ...base, ramGb: 4 }, 'MaxHeapSize').value).toBe('1g');
+    expect(get(base, 'MaxHeapSize').rule.en).toMatch(/MaxRAMPercentage = 25/);
+  });
+  it('GC thread flags follow the resolved collector, once', () => {
+    const z = { ...base, gc: 'zgc' as const, cores: 16 };
+    expect(get(z, 'ParallelGCThreads').value).toBe('10');
+    expect(get(z, 'ConcGCThreads').value).toBe('4');
+    expect(computeFlags(z).filter((f) => f.flag === 'ParallelGCThreads')).toHaveLength(1);
+    const s = { ...base, gc: 'serial' as const };
+    expect(get(s, 'ParallelGCThreads').value).toBe('0');
+    expect(get(s, 'ConcGCThreads').value).toBe('0');
+    expect(get(s, 'ParallelGCThreads').rule.en).toMatch(/single thread/);
+    expect(get({ ...base, gc: 'parallel' }, 'ConcGCThreads').value).toBe('0');
+  });
+  it('GC thread rules drop the "HotSpot would pick Serial" caveat when the collector was chosen explicitly', () => {
+    for (const gc of ['parallel', 'g1', 'zgc'] as const) {
+      for (const flag of ['ParallelGCThreads', 'ConcGCThreads']) {
+        const r = get({ ...base, gc }, flag).rule;
+        expect(`${r.pt} ${r.en}`, `${gc} ${flag}`).not.toMatch(/1792/);
+      }
+    }
+    // the default G1 keeps it: the JVM chose G1 because the machine passed those thresholds
+    expect(get(base, 'ParallelGCThreads').rule.en).toMatch(/1792/);
+    expect(get(base, 'ConcGCThreads').rule.pt).toMatch(/1792/);
+  });
+  it('the ZGC flag cites JEP 490 (JDK 24 removed non-generational ZGC), PT and EN', () => {
+    const r = get({ ...base, gc: 'zgc' }, 'UseZGC').rule;
+    expect(r.pt).toMatch(/JEP 490/);
+    expect(r.en).toMatch(/JEP 490/);
+    expect(get({ ...base, gc: 'g1' }, 'UseG1GC').rule.en).not.toMatch(/JEP 490/);
+  });
+  it('G1 flags only with G1', () => {
+    expect(get(base, 'G1HeapRegionSize').value).toBe('1m');
+    expect(get(base, 'MaxGCPauseMillis').value).toBe('200');
+    for (const gc of ['serial', 'parallel', 'zgc'] as const) {
+      expect(has({ ...base, gc }, 'G1HeapRegionSize')).toBe(false);
+      expect(has({ ...base, gc }, 'MaxGCPauseMillis')).toBe(false);
+    }
+  });
+  it('memory zoom shows exactly the gc flags', () => {
+    for (const f of computeFlags(base)) expect(inFocus('memory', f)).toBe(f.area === 'gc');
   });
 });

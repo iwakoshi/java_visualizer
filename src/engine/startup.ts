@@ -1,4 +1,4 @@
-import { activeProcessorCount } from '../flags/rules';
+import { activeProcessorCount, resolveCollector } from '../flags/rules';
 import type { BlockId, EventKind, LaneId, Params, Phase, Scenario, Segment, TimelineEvent } from './types';
 import * as C from './constants';
 import { cacheAccepted } from './lanes';
@@ -71,6 +71,9 @@ function layout(lane: LaneId, phase: Phase, steps: Step[], factor: number) {
 
 export function buildLane(lane: LaneId, s: Scenario, p: Params): LaneBuild {
   const fromCache = cacheAccepted(lane, p);
+  const runWith = resolveCollector(lane, p).collector;
+  // JDK 25: with ZGC the cache still serves classes, but no archived heap objects (JEP 516 is JDK 26)
+  const cacheSource = runWith === 'zgc' ? 'aot-cache-zgc' : 'aot-cache';
   const build = layout(lane, 'build', buildSteps(lane, s, p.beans), 1);
   const startupCpuFactor = 1 / clamp(activeProcessorCount(p) / 2, 0.5, 1);
   const run = layout(lane, 'run', runSteps(lane, p.beans, p.aotCache), startupCpuFactor);
@@ -80,7 +83,7 @@ export function buildLane(lane: LaneId, s: Scenario, p: Params): LaneBuild {
   events.push(...run.events);
   if (lane === 'traditional-aot' && p.aotCache === 'rejected') {
     // pushed after the run events so the stable sort places it after jvm.boot (both at t=0)
-    events.push({ lane, phase: 'run', t: 0, kind: 'aot.rejected', block: 'classloading', data: { reason: 'gc' } });
+    events.push({ lane, phase: 'run', t: 0, kind: 'aot.rejected', block: 'classloading', data: { reason: 'gc', trainedWith: runWith === 'zgc' ? 'g1' : 'zgc', runWith } });
   }
   if (lane !== 'native') {
     // class loading spreads over jvm.boot (+ cl.scan when the classes are not served from the cache)
@@ -90,7 +93,7 @@ export function buildLane(lane: LaneId, s: Scenario, p: Params): LaneBuild {
     const n = s.classes.length;
     s.classes.forEach((c, i) => events.push({
       lane, phase: 'run', t: ((i + 0.5) / n) * spanEnd, kind: 'cl.load', block: 'classloading',
-      data: { class: c.name, loader: c.loader, ...(fromCache ? { source: 'aot-cache' } : {}) },
+      data: { class: c.name, loader: c.loader, ...(fromCache ? { source: cacheSource } : {}) },
     }));
   }
   events.push({

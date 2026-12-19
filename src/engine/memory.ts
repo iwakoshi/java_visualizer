@@ -1,5 +1,5 @@
 import * as C from './constants';
-import { cacheAccepted } from './lanes';
+import { heapLayout } from './heap';
 import type { CodeBlob, CodeSegment, LaneSample, LaneTimeline, MemoryState, Params, Scenario } from './types';
 
 type CompiledTier = 1 | 2 | 3 | 4;
@@ -19,22 +19,6 @@ function sampleIndex(samples: LaneSample[], simMs: number): number {
     if (samples[mid].t <= simMs) lo = mid + 1; else hi = mid;
   }
   return Math.max(0, lo - 1);
-}
-
-/** Requests served in each sample's step, and their running sum before it (requests, not req/s). */
-interface Served { perSec: number[]; before: number[] }
-const servedCache = new WeakMap<LaneTimeline, Served>();
-
-function served(lane: LaneTimeline, load: number): Served {
-  const hit = servedCache.get(lane);
-  if (hit) return hit;
-  const perSec = lane.samples.map((x) => (x.t >= lane.readyMs ? Math.min(load, x.rps) : 0));
-  const before: number[] = [];
-  let sum = 0;
-  perSec.forEach((r, i) => { before.push(sum); sum += r * ((lane.samples[i + 1]?.t ?? lane.samples[i].t + C.SIM_STEP_MS) - lane.samples[i].t) / 1000; });
-  const out = { perSec, before };
-  servedCache.set(lane, out);
-  return out;
 }
 
 function codeCache(lane: LaneTimeline, s: Scenario, p: Params, simMs: number, sample: LaneSample): NonNullable<MemoryState['codeCache']> {
@@ -88,8 +72,9 @@ function codeCache(lane: LaneTimeline, s: Scenario, p: Params, simMs: number, sa
 }
 
 /**
- * Memory of one lane at run ms `simMs` (spec 2026-12-17-memory-map §6): metaspace from the classes loaded so far,
- * code cache from the JIT events and the sample's tiers, heap as a simplified young-collection sawtooth.
+ * Memory of one lane at run ms `simMs` (spec 2026-12-17-memory-map §6, 2026-12-18-gc-phase §7.2.1): metaspace from
+ * the classes loaded so far, code cache from the JIT events and the sample's tiers, heap from the GC model's sample
+ * at the start of the step, with the step's allocation so far added to eden (capped at its size).
  */
 export function memoryAt(lane: LaneTimeline, s: Scenario, p: Params, simMs: number): MemoryState {
   const native = lane.lane === 'native';
@@ -102,27 +87,23 @@ export function memoryAt(lane: LaneTimeline, s: Scenario, p: Params, simMs: numb
     metaspaceMb = C.METASPACE_BASE_MB + C.METASPACE_PER_BEAN_MB * p.beans * (loaded / Math.max(1, s.classes.length));
   }
 
-  const startKey = lane.lane === 'traditional-aot' && !cacheAccepted(lane.lane, p) ? 'traditional' : lane.lane;
-  const startTotal = C.START_ALLOC_PER_BEAN_MB[startKey] * p.beans;
-  const startSoFar = lane.readyMs > 0 ? startTotal * Math.min(1, Math.max(0, simMs / lane.readyMs)) : startTotal;
-  const sv = served(lane, p.load);
-  const requests = sv.before[si] + sv.perSec[si] * Math.max(0, simMs - sample.t) / 1000;
-  const allocatedMb = startSoFar + (requests * C.ALLOC_PER_REQUEST_KB) / 1024;
-  const youngGcs = Math.floor(allocatedMb / C.EDEN_MB);
-  const ceiling = C.OLD_CEILING_FRACTION * C.OLD_MB;
-  const startOld = Math.min(ceiling, C.START_LIVE_FRACTION * startSoFar);
+  const layout = heapLayout(p);
+  // served = min(load, capacity) drives the allocation (throughput.ts); nothing is served before readyMs
+  const served = sample.t >= lane.readyMs ? Math.min(p.load, sample.rps) : 0;
+  const mbPerSec = (served * C.ALLOC_PER_REQUEST_KB) / 1024;
+  const stepMb = (mbPerSec * Math.min(C.SIM_STEP_MS, Math.max(0, simMs - sample.t))) / 1000;
 
   return {
     metaspaceMb,
     codeCache: native ? null : codeCache(lane, s, p, simMs, sample),
     heap: {
-      edenMb: allocatedMb - youngGcs * C.EDEN_MB,
-      survivorMb: youngGcs > 0 ? C.SURVIVOR_FILL * C.SURVIVOR_MB : 0,
-      oldMb: startOld + (ceiling - startOld) * (1 - Math.exp(-youngGcs / C.OLD_GC_SCALE)),
+      ...sample.heap,
+      edenMb: Math.min(layout.edenMb, sample.heap.edenMb + stepMb),
+      allocatedMb: sample.heap.allocatedMb + stepMb,
+      collector: lane.collector,
+      layout,
       imageHeapMb: native ? C.IMAGE_HEAP_BASE_MB + C.IMAGE_HEAP_PER_BEAN_MB * p.beans : null,
-      youngGcs,
-      allocatedMb,
-      gcIntervalMs: sv.perSec[si] > 0 ? (C.EDEN_MB / ((sv.perSec[si] * C.ALLOC_PER_REQUEST_KB) / 1024)) * 1000 : null,
+      gcIntervalMs: mbPerSec > 0 ? (layout.edenMb / mbPerSec) * 1000 : null,
     },
   };
 }

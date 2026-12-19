@@ -57,6 +57,30 @@ describe('orders scenario', () => {
     }
   });
 
+  it('every gc.* kind has distinct PT/EN captions and a GC reference', () => {
+    const ok = /gctuning|\/jeps\/(439|490|516)$/;
+    for (const k of ['gc.young', 'gc.full', 'gc.mixed', 'gc.concurrent'] as const) {
+      expect(orders.captions[k]!.pt.length, k).toBeGreaterThan(40);
+      expect(orders.captions[k]!.en.length, k).toBeGreaterThan(40);
+      expect(orders.captions[k]!.pt, k).not.toBe(orders.captions[k]!.en);
+      expect(orders.refs[k], k).toMatch(ok);
+    }
+    expect(orders.captions['gc.concurrent']!.en).toMatch(/mark/i);
+    expect(orders.captions['gc.concurrent']!.en).toMatch(/illustrative/i);
+    expect(orders.captions['gc.concurrent']!.pt).toMatch(/ilustrativ/i);
+    expect(orders.sourceCaptions!['aot-cache-zgc']!['cl.load']!.en).toMatch(/JEP 516/);
+    expect(orders.sourceCaptions!['aot-cache-zgc']!['cl.load']!.pt).toMatch(/JEP 516/);
+  });
+
+  it('the aot.rejected caption speaks of an incompatible collector, not only ZGC', () => {
+    const { pt, en } = orders.captions['aot.rejected']!;
+    expect(en).toMatch(/collector/i);
+    expect(en).toMatch(/training/i);
+    expect(pt).toMatch(/coletor/i);
+    expect(pt).toMatch(/treino/i);
+    expect(en).not.toMatch(/\(ZGC\)/);
+  });
+
   it('has a generating AP round and a final empty round', () => {
     expect(orders.apRounds.length).toBeGreaterThanOrEqual(2);
     expect(orders.apRounds[0].generated.length).toBeGreaterThan(0);

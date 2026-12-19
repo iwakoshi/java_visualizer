@@ -1,11 +1,12 @@
 import { fireEvent, render, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { EDEN_MB } from '../../src/engine/constants';
+import { heapLayout } from '../../src/engine/heap';
 import { DEFAULT_PARAMS, type ViewConfig } from '../../src/embed/params';
 import { toStory } from '../../src/engine/timescale';
 import type { LaneId, Phase } from '../../src/engine/types';
 import { t } from '../../src/i18n/i18n';
+import { fmtMb, fmtPause } from '../../src/ui/map/memory/format';
 import type { JvContext } from '../../src/ui/context';
 import MapView from '../../src/ui/map/MapView.svelte';
 import { jvContext } from './helpers/jv.svelte';
@@ -118,23 +119,27 @@ describe('memory zoom: stacks and heap', () => {
     expect(frames[0]).toContain('OrderService.process');
   });
 
-  it('shows the example max heap and the simplification label in both languages', async () => {
+  it('shows the max heap from the memory setting and drops the simplification label', async () => {
     const { getByTestId, ctx } = mk();
     await seek(ctx, 'run', 30000);
-    expect(text(getByTestId('mem-heap'))).toContain('simplified collection — detailed GC comes in the next phase');
+    expect(text(getByTestId('mem-heap'))).not.toContain('simplified collection');
     expect(text(getByTestId('mem-heap'))).toContain('512 MB');
     ctx.config.lang = 'pt';
     await tick();
-    expect(text(getByTestId('mem-heap'))).toContain('coleta simplificada — o GC detalhado vem na próxima fase');
+    expect(text(getByTestId('mem-heap'))).not.toContain('coleta simplificada');
+    ctx.config.params = { ...DEFAULT_PARAMS, ramGb: 8 };
+    await tick();
+    expect(text(getByTestId('mem-heap'))).toContain('2.048 MB');
   });
 
   it('fills eden by edenMb and counts the young collections', async () => {
-    const { getByTestId, ctx } = mk();
+    const { getByTestId, ctx } = mk({ params: { ...DEFAULT_PARAMS, gc: 'serial' } });
     await seek(ctx, 'run', 50000);
     const h = ctx.state.lanes.traditional.memory!.heap;
     const fill = getByTestId('heap-eden').querySelector<HTMLElement>('.fill')!;
-    expect(parseFloat(fill.style.width)).toBeCloseTo((h.edenMb / EDEN_MB) * 100, 4);
-    expect(text(getByTestId('heap-gcs'))).toContain(String(h.youngGcs));
+    expect(parseFloat(fill.style.width)).toBeCloseTo((h.edenMb / heapLayout(DEFAULT_PARAMS).edenMb) * 100, 4);
+    const young = lane(ctx, 'traditional').events.filter((e) => e.kind === 'gc.young' && e.t <= ctx.state.simMs).length;
+    expect(text(getByTestId('gc-count-young'))).toContain(String(young));
   });
 
   it('shows a full image heap on native only', async () => {
@@ -148,12 +153,12 @@ describe('memory zoom: stacks and heap', () => {
 
   it('animates heap bars only when motion is allowed', async () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: true, media: q }));
-    const r1 = mk();
+    const r1 = mk({ params: { ...DEFAULT_PARAMS, gc: 'serial' } });
     await seek(r1.ctx, 'run', 30000);
     expect(r1.getByTestId('heap-eden').querySelector<HTMLElement>('.fill')!.dataset.motion).toBe('false');
     r1.unmount();
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: false, media: q }));
-    const r2 = mk();
+    const r2 = mk({ params: { ...DEFAULT_PARAMS, gc: 'serial' } });
     await seek(r2.ctx, 'run', 30000);
     expect(r2.getByTestId('heap-eden').querySelector<HTMLElement>('.fill')!.dataset.motion).toBe('true');
   });
@@ -181,7 +186,7 @@ describe('memory zoom: final review fixes', () => {
   });
 
   it('holds the eden bar and highlights the counter when collections are too fast to animate', async () => {
-    const fast = mk({ params: { ...DEFAULT_PARAMS, load: 100000 } });
+    const fast = mk({ params: { ...DEFAULT_PARAMS, gc: 'serial', load: 100000 } });
     await seek(fast.ctx, 'run', 60000);
     expect(fast.getByTestId('heap-gcs').dataset.fast).toBe('true');
     expect(fast.getByTestId('heap-eden').dataset.fast).toBe('true');
@@ -202,3 +207,148 @@ describe('memory miniature at high load', () => {
   });
 });
 
+
+const gcEvents = (ctx: JvContext, id: LaneId) =>
+  lane(ctx, id).events.filter((e) => e.phase === 'run' && e.kind.startsWith('gc.') && e.t <= ctx.state.simMs);
+
+describe('heap band: shape by collector', () => {
+  it('draws Serial and Parallel as contiguous eden, survivor and old sized from the layout', async () => {
+    for (const gc of ['serial', 'parallel'] as const) {
+      const { getByTestId, queryByTestId, ctx, unmount } = mk({ params: { ...DEFAULT_PARAMS, gc, ramGb: 1 } });
+      await seek(ctx, 'run', 30000);
+      const hl = heapLayout(ctx.timeline.params);
+      expect(getByTestId('mem-heap-shape').dataset.collector).toBe(gc);
+      for (const [id, mb] of [['eden', hl.edenMb], ['survivor', hl.survivorMb], ['old', hl.oldMb]] as const) {
+        const area = getByTestId(`heap-${id}`);
+        expect(parseFloat(area.style.flexGrow)).toBeCloseTo(mb / hl.heapMb, 6);
+        expect(text(area)).toContain(String(Math.round(mb * 10) / 10));
+      }
+      expect(queryByTestId('g1-grid')).toBeNull();
+      expect(queryByTestId('zgc-pages')).toBeNull();
+      unmount();
+    }
+  });
+
+  it('draws G1 as a grid of regions with roles, saying how many regions a cell holds when it groups', async () => {
+    const { getByTestId, queryByTestId, ctx } = mk({ params: { ...DEFAULT_PARAMS, gc: 'g1', ramGb: 2 } });
+    await seek(ctx, 'run', 30000);
+    const grid = getByTestId('g1-grid');
+    const cells = within(grid).getAllByTestId('cell');
+    expect(cells).toHaveLength(256);
+    const roles = new Set(cells.map((c) => c.dataset.role));
+    for (const r of roles) expect(['free', 'eden', 'survivor', 'old']).toContain(r);
+    expect(roles.has('old')).toBe(true);
+    expect(text(getByTestId('grid-note'))).toContain('2');
+    expect(text(getByTestId('grid-note'))).toContain('1 MB');
+    expect(queryByTestId('heap-eden')).toBeNull();
+    ctx.config.params = { ...DEFAULT_PARAMS, gc: 'g1', ramGb: 1 };
+    await tick();
+    expect(within(getByTestId('g1-grid')).getAllByTestId('cell')).toHaveLength(256);
+    expect(text(getByTestId('grid-note'))).not.toMatch(/\d+ (regions|regiões) /);
+  });
+
+  it('redraws the region grid from scratch when the lane changes, so one lane\'s roles never leak into another', async () => {
+    const { getByTestId, ctx } = mk({ params: { ...DEFAULT_PARAMS, gc: 'g1', ramGb: 2 } });
+    await seek(ctx, 'run', 30000);
+    const before = getByTestId('g1-grid');
+    ctx.config.lane = 'quarkus-jvm';
+    await tick();
+    const after = getByTestId('g1-grid');
+    expect(after).not.toBe(before);
+    expect(after.isConnected).toBe(true);
+  });
+
+  it('draws ZGC as pages colored by generation, with a cycle marker while a cycle runs', async () => {
+    const { getByTestId, queryByTestId, ctx } = mk({ params: { ...DEFAULT_PARAMS, gc: 'zgc', ramGb: 1, load: 20000 } });
+    const cyc = lane(ctx, 'traditional').events.find((e) => e.kind === 'gc.concurrent' && e.t > 30000 && Number(e.data.concurrentMs) > 20)!;
+    await seek(ctx, 'run', cyc.t + Number(cyc.data.concurrentMs) / 2);
+    expect(ctx.state.lanes.traditional.gc.concurrentThreads).toBeGreaterThan(0);
+    const pages = getByTestId('zgc-pages');
+    const gens = new Set(within(pages).getAllByTestId('cell').map((c) => c.dataset.gen));
+    expect(gens.has('young') || gens.has('old')).toBe(true);
+    for (const g of gens) expect(['free', 'young', 'old']).toContain(g);
+    expect(text(getByTestId('heap-cycle'))).toContain(t('mem.heap.cycle.zgc', 'en'));
+    await seek(ctx, 'run', cyc.t - 1);
+    if (ctx.state.lanes.traditional.gc.concurrentThreads === 0) expect(queryByTestId('heap-cycle')).toBeNull();
+  });
+
+  it('shows the image heap and the Serial shape on native, whatever the gc setting', async () => {
+    const { getByTestId, queryByTestId, ctx } = mk({ lane: 'native', params: { ...DEFAULT_PARAMS, gc: 'g1' } });
+    await seek(ctx, 'run', 30000);
+    expect(getByTestId('heap-image')).toBeTruthy();
+    expect(getByTestId('heap-eden')).toBeTruthy();
+    expect(getByTestId('mem-heap-shape').dataset.collector).toBe('serial');
+    expect(queryByTestId('g1-grid')).toBeNull();
+  });
+});
+
+describe('heap band: counters and objects', () => {
+  it('counts the collections of each kind the collector has, the last freed MB and the longest pause', async () => {
+    const kinds = { serial: ['young', 'full'], parallel: ['young', 'full'], g1: ['young', 'mixed', 'concurrent'], zgc: ['concurrent'] } as const;
+    for (const [gc, shown] of Object.entries(kinds)) {
+      const { getByTestId, queryByTestId, ctx, unmount } = mk({ params: { ...DEFAULT_PARAMS, gc: gc as 'g1', ramGb: 1, load: 20000 } });
+      await seek(ctx, 'run', 90000);
+      const ev = gcEvents(ctx, 'traditional');
+      for (const k of shown) expect(text(getByTestId(`gc-count-${k}`))).toContain(String(ev.filter((e) => e.kind === `gc.${k}`).length));
+      if (gc === 'zgc') expect(queryByTestId('gc-count-young')).toBeNull();
+      if (gc !== 'g1') expect(queryByTestId('gc-count-mixed')).toBeNull();
+      const freed = ev.filter((e) => Number(e.data.freedMb) > 0).at(-1)!;
+      expect(text(getByTestId('gc-last-freed'))).toContain(fmtMb(Number(freed.data.freedMb), 'en'));
+      const max = Math.max(...ev.filter((e) => e.data.pause === true).map((e) => Number(e.data.durationMs)));
+      expect(text(getByTestId('gc-max-pause'))).toContain(fmtPause(max, 'en'));
+      unmount();
+    }
+  }, 30_000);   // four full simulations and mounts: generous timeout for a loaded parallel suite
+
+  it('shows "—" for the longest pause before any collection, never NaN', async () => {
+    const { getByTestId, ctx } = mk({ params: { ...DEFAULT_PARAMS, load: 1 } });
+    await seek(ctx, 'run', lane(ctx, 'traditional').readyMs + 100);
+    expect(text(getByTestId('gc-max-pause'))).toContain('—');
+    expect(text(getByTestId('mem-heap'))).not.toMatch(/NaN|Infinity/);
+  });
+
+  it('draws illustrative object dots, born in eden, and says they are not 1:1', async () => {
+    const { getByTestId, ctx } = mk();
+    await seek(ctx, 'run', 30000);
+    const objs = getByTestId('heap-objects');
+    const dots = within(objs).queryAllByTestId('obj');
+    expect(dots.length).toBeGreaterThan(0);
+    expect(dots.every((d) => ['eden', 'survivor', 'old'].includes(d.dataset.area!))).toBe(true);
+    expect(text(objs)).toContain(t('mem.heap.objectsNote', 'en'));
+  });
+
+  it('changing the collector re-renders without a collection animation', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: false, media: q }));
+    const { getByTestId, container, ctx } = mk({ params: { ...DEFAULT_PARAMS, gc: 'serial' } });
+    await seek(ctx, 'run', 30000);
+    await seek(ctx, 'run', 30020);
+    // motion is allowed and, between two frames with no collection, the bars do animate
+    expect(getByTestId('heap-eden').querySelector<HTMLElement>('.fill')!.dataset.motion).toBe('true');
+    expect(getByTestId('heap-gcs').dataset.fast).toBe('false');
+    expect(container.querySelectorAll('[data-testid=mem-heap] .animate').length).toBeGreaterThan(0);
+    ctx.config.params = { ...DEFAULT_PARAMS, gc: 'parallel' };
+    await tick();
+    expect(getByTestId('mem-heap-shape').dataset.collector).toBe('parallel');
+    expect(container.querySelectorAll('[data-testid=mem-heap] .animate')).toHaveLength(0);
+    ctx.config.params = { ...DEFAULT_PARAMS, gc: 'g1' };
+    await tick();
+    expect(within(getByTestId('g1-grid')).getAllByTestId('cell')).toHaveLength(256);
+    expect(container.querySelectorAll('[data-testid=mem-heap] .animate')).toHaveLength(0);
+    ctx.config.params = { ...DEFAULT_PARAMS, gc: 'g1', ramGb: 4 };
+    await tick();
+    const roles = within(getByTestId('g1-grid')).getAllByTestId('cell').map((c) => c.dataset.role);
+    expect(roles).toHaveLength(256);
+    expect(container.querySelectorAll('[data-testid=mem-heap] .animate')).toHaveLength(0);
+  });
+});
+
+describe('memory miniature: heap size', () => {
+  it('shows the max heap of the memory setting in the heap row', async () => {
+    const { getAllByTestId, ctx } = mk({ zoom: null, params: { ...DEFAULT_PARAMS, ramGb: 1 } });
+    await seek(ctx, 'run', 30000);
+    expect(text(getAllByTestId('mini-bar').at(-1)!)).toContain('256 MB');
+    ctx.config.params = { ...DEFAULT_PARAMS, ramGb: 4 };
+    await tick();
+    expect(text(getAllByTestId('mini-bar').at(-1)!)).toContain('1,024 MB');
+  });
+});

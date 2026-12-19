@@ -1,10 +1,15 @@
 import type { Localized } from '../i18n/types';
+import type { HeapLayout } from './heap';
 
 export type LaneId = 'traditional' | 'traditional-aot' | 'quarkus-jvm' | 'native';
 export type BlockId = 'source' | 'javac' | 'classloading' | 'memory' | 'engine' | 'cpu' | 'augmentation' | 'native-image' | 'aot-cache';
 export type Phase = 'build' | 'run';
 export type Tier = 0 | 1 | 2 | 3 | 4;       // 0 interpretado, 1 C1 sem profiling, 2 C1 com profiling leve, 3 C1 com profiling, 4 C2
 export type NativeTier = 'aot';
+
+export type Collector = 'serial' | 'parallel' | 'g1' | 'zgc';
+export type GcChoice = 'default' | Collector;
+export type RamGb = 1 | 2 | 4 | 8 | 16;
 
 export interface Params {
   cores: number;                    // núcleos da máquina, 1..256
@@ -13,6 +18,8 @@ export interface Params {
   load: number;                     // req/s oferecidas, 1..100000
   tieredCompilation: boolean;
   tieredStopAtLevel: 1 | 4;
+  gc: GcChoice;                     // coletor pedido; 'default' = ergonomia da JVM
+  ramGb: RamGb;                     // memória da máquina/container; heap máx = 25%
   aotCache: 'accepted' | 'rejected';   // JDK 25 AOT cache of the traditional-aot lane: usable or rejected at run time
 }
 
@@ -50,7 +57,8 @@ export type EventKind =
   | 'javac.parse' | 'ap.round' | 'javac.emit' | 'augment.generate' | 'native.analysis' | 'native.compile'
   | 'jvm.boot' | 'native.boot' | 'cl.load' | 'cl.scan' | 'reflection' | 'di.wire' | 'ready'
   | 'jit.enqueue' | 'jit.compiled' | 'jit.inline' | 'jit.deopt'
-  | 'aot.train' | 'aot.create' | 'aot.rejected';
+  | 'aot.train' | 'aot.create' | 'aot.rejected'
+  | 'gc.young' | 'gc.full' | 'gc.mixed' | 'gc.concurrent' | 'gc.stall';
 
 const EVENT_KIND_SET: Record<EventKind, true> = {
   'javac.parse': true, 'ap.round': true, 'javac.emit': true, 'augment.generate': true,
@@ -58,6 +66,7 @@ const EVENT_KIND_SET: Record<EventKind, true> = {
   'cl.scan': true, 'reflection': true, 'di.wire': true, 'ready': true,
   'jit.enqueue': true, 'jit.compiled': true, 'jit.inline': true, 'jit.deopt': true,
   'aot.train': true, 'aot.create': true, 'aot.rejected': true,
+  'gc.young': true, 'gc.full': true, 'gc.mixed': true, 'gc.concurrent': true, 'gc.stall': true,
 };
 /** Todos os EventKind; o Record acima falha na compilação se a união mudar. */
 export const EVENT_KINDS = Object.keys(EVENT_KIND_SET) as readonly EventKind[];
@@ -79,8 +88,23 @@ export interface LaneTimeline {
   events: TimelineEvent[];                 // ordenados por (phase, t)
   throughput: { t: number; rps: number }[];// amostras de run, passo SIM_STEP_MS
   samples: LaneSample[];                   // amostras completas de run (alimentam stateAt)
+  collector: Collector;                    // coletor resolvido da pista (native: sempre serial)
 }
-export interface LaneSample { t: number; rps: number; methods: MethodState[]; compilingThreads: number }
+/** Heap occupancy and collection counts after the allocations fed so far. */
+export interface HeapSample {
+  edenMb: number; survivorMb: number; oldMb: number; oldLiveMb: number;
+  /** Young collections: `gc.young`, plus ZGC young cycles. Mixed collections count only in `mixedGcs`. */
+  youngGcs: number; fullGcs: number; mixedGcs: number;
+  /** Every `gc.concurrent` event: G1 marks and ZGC cycles. */
+  concurrentCycles: number;
+  /** Heap content seeded at readyMs plus every MB allocated since: equals eden + survivor + old + Σ freedMb (rule 9). */
+  allocatedMb: number;
+}
+/** GC cost of one SIM_STEP_MS step: pause ms in it, busy concurrent GC threads (time-weighted), barrier share. */
+/** `pausedMs`: the app stopped in the step (GC pauses and ZGC allocation stalls); `stalledMs`: the stall part of it. */
+export interface GcStep { pausedMs: number; stalledMs: number; concurrentThreads: number; barrier: number }
+/** `heap`: occupancy at the start of the step; `gc`: what GC took from the step (in a sample, the barrier actually applied). */
+export interface LaneSample { t: number; rps: number; methods: MethodState[]; compilingThreads: number; heap: HeapSample; gc: GcStep }
 export interface Timeline { scenarioId: string; params: Params; lanes: LaneTimeline[]; runEndMs: number; maxBuildMs: number }
 
 /** `profiled`: the AOT cache's training profile still holds for this method (tier 0 → 2 → 4 instead of 0 → 3 → 4). */
@@ -96,7 +120,24 @@ export interface MemoryState {
     blobs: CodeBlob[];                              // hot methods only, oldest first
     others: Record<'profiled' | 'non-profiled', number>;  // anonymous methods compiled in each segment
   } | null;                                         // null on native
-  heap: { edenMb: number; survivorMb: number; oldMb: number; imageHeapMb: number | null; youngGcs: number; allocatedMb: number; gcIntervalMs: number | null };   // gcIntervalMs: sim ms between young GCs at the current request rate (null when serving none)
+  /** The sample's heap at simMs (eden and allocatedMb advanced inside the step), plus the lane's collector and sizes. */
+  heap: HeapSample & {
+    collector: Collector;
+    layout: HeapLayout;
+    imageHeapMb: number | null;                     // native only
+    gcIntervalMs: number | null;                    // sim ms between young GCs at the current request rate (null when serving none)
+  };
+}
+/**
+ * GC at the current story time. `pause`: a stop-the-world pause on screen, shown for at least PAUSE_MIN_STORY_MS
+ * (`stretched` when that minimum outlasts the real pause). `concurrentThreads`: GC threads of the concurrent cycle
+ * running at simMs (G1 mark, ZGC cycle), 0 when none.
+ */
+export interface GcState {
+  collector: Collector;
+  /** `skipped`: real pauses since the previous displayed one that were not shown (display thinning, see state.ts). */
+  pause: { kind: EventKind; durationMs: number; stretched: boolean; skipped: number } | null;
+  concurrentThreads: number;
 }
 export interface SimState {
   storyMs: number; phase: Phase; simMs: number;
@@ -106,8 +147,10 @@ export interface SimState {
     methods: MethodState[];
     rps: number;
     ready: boolean;
-    threads: { name: string; kind: 'app' | 'jit-c1' | 'jit-c2' | 'gc'; core: number | null }[];
+    /** `paused`: a worker stopped by a GC pause (never on a core). */
+    threads: { name: string; kind: 'app' | 'jit-c1' | 'jit-c2' | 'gc'; core: number | null; paused?: true }[];
     lastEvents: TimelineEvent[];   // até 5 mais recentes
     memory: MemoryState | null;    // null during the build phase
+    gc: GcState;
   }>;
 }

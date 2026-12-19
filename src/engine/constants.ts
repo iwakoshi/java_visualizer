@@ -50,12 +50,6 @@ export const MIN_APP_CPUS = 0.25;
 export const LOAD_RPS_PER_CPU = 1000;
 
 // Memory map (spec 2026-12-17-memory-map §3, §6). Sizes are JDK 25 defaults; occupancy is illustrative.
-/** Example max heap: 25% (MaxRAMPercentage) of a 2 GB machine. */
-export const HEAP_MAX_MB = 512;
-export const YOUNG_MB = HEAP_MAX_MB / 3;          // NewRatio=2
-export const EDEN_MB = YOUNG_MB * 0.8;            // SurvivorRatio=8
-export const SURVIVOR_MB = YOUNG_MB * 0.1;        // each of the two
-export const OLD_MB = HEAP_MAX_MB - YOUNG_MB;
 /** Segmented code cache of JDK 25 (ReservedCodeCacheSize=240 MB). */
 export const CODE_SEGMENT_MB = { 'non-nmethods': 5.6, profiled: 117.2, 'non-profiled': 117.2 } as const;
 /** Without tiered compilation (or stopping at level 1) JDK 25 uses one 48 MB code cache, with no segments. */
@@ -69,10 +63,65 @@ export const METASPACE_PER_BEAN_MB = 0.06;
 export const ALLOC_PER_REQUEST_KB = 20;
 export const START_ALLOC_PER_BEAN_MB = { traditional: 0.8, 'traditional-aot': 0.36, 'quarkus-jvm': 0.15, native: 0 } as const;
 export const START_LIVE_FRACTION = 0.25;          // share of the start allocation that ends in old
-export const OLD_CEILING_FRACTION = 0.6;          // old converges to this share of OLD_MB
-export const OLD_GC_SCALE = 40;                   // young GCs for old to cover ~63% of the way to the ceiling
-export const SURVIVOR_FILL = 0.4;
+export const OLD_CEILING_FRACTION = 0.6;          // old converges to this share of the old generation
 export const IMAGE_HEAP_BASE_MB = 6;
 export const IMAGE_HEAP_PER_BEAN_MB = 0.05;
 /** ThreadStackSize = CompilerThreadStackSize = 1024 KB reserved per thread. */
 export const STACK_RESERVED_MB = 1;
+
+// GC model (spec 2026-12-18-gc-phase §6, §7). Every value below is illustrative, not a benchmark;
+// Task 4 calibrates them against the §6 ordering rules (pause: Serial > Parallel ≥ G1 > ZGC; throughput: Parallel > G1 > ZGC).
+/** Share of the eden still alive at a young collection (copied to the survivor). Illustrative. */
+export const SURVIVE_FRACTION = 0.1;
+/** Share of the survivor's previous content promoted to old at each young collection (the rest has died). Illustrative. */
+export const TENURE_FRACTION = 0.5;
+/** Fixed cost of a young pause (root scanning, safepoint), ms. Illustrative. */
+export const YOUNG_BASE_MS = 2;
+/** Pause ms per MB copied (to the survivor or promoted) by one GC thread. Illustrative. */
+export const COPY_MS_PER_MB = 1.5;
+/** Serial/Parallel full GC (and ZGC old cycle) when old passes this share of the old generation. Illustrative. */
+export const FULL_GC_OLD_FRACTION = 0.9;
+/** Fixed cost of a full pause, ms. Illustrative. */
+export const FULL_BASE_MS = 20;
+/** Full-pause ms per MB of old marked and compacted by one GC thread. Illustrative. */
+export const COMPACT_MS_PER_MB = 2;
+/** G1 InitiatingHeapOccupancyPercent (JDK 25 default 45): concurrent mark when old passes 45% of the heap. */
+export const G1_IHOP_FRACTION = 0.45;
+/** Concurrent-mark ms per MB of old for one concurrent thread (G1 mark, ZGC old cycle). Illustrative. */
+export const MARK_MS_PER_MB = 3;
+/** Mixed collections after a mark: G1MixedGCCountTarget (JDK 25 default 8). Each frees 1/MIXED_COUNT of the dead old. */
+export const MIXED_COUNT = 8;
+/** Extra mixed-pause ms per MB of old evacuated by one GC thread. Illustrative. */
+export const MIXED_MS_PER_MB = 0.5;
+/** Sum of the short pauses of one ZGC cycle, ms (< 1 ms). Illustrative. */
+export const ZGC_PAUSE_MS = 0.5;
+/** ZGC young cycle: concurrent ms per MB of eden for one concurrent thread. Illustrative. */
+export const ZGC_YOUNG_MS_PER_MB = 0.5;
+/**
+ * ZGC young cycle: fixed concurrent wall ms during which every concurrent thread is busy (roots, reference processing,
+ * relocation-set selection), on top of the per-MB work. Like the fixed cost of a young pause, it does not shrink with
+ * more cores, so ZGC's CPU cost stays above the pause cost of Parallel/G1 at 16–32 cores (spec §2: no collector has
+ * both the highest throughput and the lowest pause; final review, calibrated in tests/unit/gcThroughput.test.ts). Illustrative.
+ */
+export const ZGC_YOUNG_BASE_MS = 15;
+/**
+ * ZGC allocation stall: the concurrent work a ZGC may be behind by, ms, before the allocating threads stall until it
+ * catches up (JDK log "Allocation Stall"). The allowed backlog is max(the queued cycle's own work, this). Keeps the
+ * backlog bounded, so every cycle's work is charged within the run (residual finding after the final review). Illustrative.
+ */
+export const ZGC_STALL_BACKLOG_MS = 1000;
+/** Share of app throughput lost to G1 write barriers. Illustrative. */
+export const G1_BARRIER = 0.03;
+/** Share of app throughput lost to ZGC load/store barriers. Illustrative. */
+export const ZGC_BARRIER = 0.07;
+/** Fraction of a CPU each busy concurrent GC thread (G1 mark, ZGC cycle) takes away from the app: a runnable GC thread holds a whole core. Illustrative. */
+export const GC_CONC_CPU_SHARE = 1;
+/** Barrier cost per collector: Serial and Parallel have none worth modelling. */
+export const BARRIER = { serial: 0, parallel: 0, g1: G1_BARRIER, zgc: ZGC_BARRIER } as const;
+/** Story ms a stop-the-world pause stays on screen at least (labelled "stretched to be visible"). */
+export const PAUSE_MIN_STORY_MS = 300;
+/**
+ * Lowest displayed paused share of the story. Pauses on screen are thinned so a lane's displayed share tracks its real
+ * paused share, but at least this much, so a lane with rare short pauses still shows one now and then. Illustrative.
+ */
+export const PAUSE_DISPLAY_FLOOR = 0.03;

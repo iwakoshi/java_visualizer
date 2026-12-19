@@ -44,6 +44,7 @@ const API = 'https://docs.oracle.com/en/java/javase/25/docs/api/';
 const JAVA_CMD = 'https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html';
 const HOTSPOT_PERF = 'https://docs.oracle.com/en/java/javase/25/vm/java-hotspot-virtual-machine-performance-enhancements.html';
 const NATIVE = 'https://www.graalvm.org/latest/reference-manual/native-image/';
+const GC_TUNING = 'https://docs.oracle.com/en/java/javase/25/gctuning/';
 
 const c = (pt: string, en: string): Localized => ({ pt, en });
 
@@ -103,8 +104,23 @@ const captions: Record<EventKind, Localized> = {
     'O JDK cria o arquivo de AOT cache (app.aot) com as classes já carregadas e ligadas e com os perfis do treino.',
     'The JDK creates the AOT cache file (app.aot) with the already loaded and linked classes and the training profiles.'),
   'aot.rejected': c(
-    `A JVM avisa "${AOT_REJECTED_WARNING}" e segue sem o cache: o GC da execução (ZGC) difere do usado no treino.`,
-    `The JVM warns "${AOT_REJECTED_WARNING}" and carries on without the cache: the run uses a different GC (ZGC) than the training run.`),
+    `A JVM avisa "${AOT_REJECTED_WARNING}" e segue sem o cache: o coletor de lixo da execução é incompatível com o do treino (no JDK 25, um cache treinado com G1 não vale com ZGC, e vice-versa).`,
+    `The JVM warns "${AOT_REJECTED_WARNING}" and carries on without the cache: the run's garbage collector is incompatible with the one used in training (in JDK 25 a cache trained with G1 is not usable under ZGC, and the other way round).`),
+  'gc.young': c(
+    'Coleta jovem: o eden encheu; a app para, os objetos vivos vão para o survivor e os mais velhos são promovidos ao old. A duração mostrada é ilustrativa.',
+    'Young collection: eden filled up; the app stops, live objects are copied to a survivor space and the older ones are promoted to old. The pause length shown is illustrative.'),
+  'gc.full': c(
+    'Coleta cheia: o old não tem mais espaço; a app para enquanto o heap inteiro é marcado e compactado. É a pausa mais longa e a que mais se evita. Valores ilustrativos.',
+    'Full collection: old has no room left; the app stops while the whole heap is marked and compacted. It is the longest pause and the one tuning tries to avoid. Illustrative numbers.'),
+  'gc.mixed': c(
+    'Coleta mista do G1: uma coleta jovem que também esvazia as regiões do old com mais lixo, escolhidas depois da marcação concorrente. Pausa ilustrativa.',
+    'G1 mixed collection: a young collection that also evacuates the old regions with the most garbage, picked after the concurrent mark. Illustrative pause.'),
+  'gc.concurrent': c(
+    'Trabalho concorrente do GC, com a app rodando: no G1 é o ciclo de marcação do old (mark); no ZGC, os ciclos jovem (young) e velho (old), com pausas curtas só nas bordas. Os threads de GC tomam núcleos da app. Os valores de pausa são ilustrativos.',
+    'Concurrent GC work while the app keeps running: in G1 it is the old-generation mark cycle (mark); in ZGC the young and old cycles (young, old), with only short pauses at the edges. GC threads take cores from the app. Pause numbers are illustrative.'),
+  'gc.stall': c(
+    'Parada por alocação (allocation stall): a app espera o ZGC alcançar, não é uma pausa de GC. Os ciclos chegaram mais rápido do que os threads concorrentes conseguem terminá-los; até o atraso voltar ao limite, as threads que alocam ficam paradas (no log do JDK: "Allocation Stall"). Valores ilustrativos.',
+    'Allocation stall: the app waits for ZGC to catch up, it is not a GC pause. Cycles arrived faster than the concurrent threads can finish them; until the backlog is back within its bound, the allocating threads wait (JDK log: "Allocation Stall"). Illustrative numbers.'),
   'jit.deopt': c(
     'Uma suposição do JIT deixou de valer, por exemplo uma nova subclasse tornou a chamada polimórfica; o método volta ao interpretador.',
     'A JIT assumption no longer holds, for example a new subclass made the call polymorphic; the method falls back to the interpreter.'),
@@ -116,6 +132,11 @@ const sourceCaptions: Scenario['sourceCaptions'] = {
     'cl.load': c(
       'A classe chega já carregada e ligada do AOT cache: sem ler o .class, sem parsear e sem verificar o bytecode em runtime. A inicialização continua esperando o primeiro uso ativo.',
       'The class arrives already loaded and linked from the AOT cache: no .class reading, parsing or bytecode verification at runtime. Initialization still waits for the first active use.'),
+  },
+  'aot-cache-zgc': {
+    'cl.load': c(
+      'A classe vem do AOT cache, mas com ZGC no JDK 25 os objetos arquivados do cache não são usados: só as classes. Carregar objetos do cache com qualquer coletor chega com o JEP 516 (JDK 26).',
+      'The class comes from the AOT cache, but under ZGC in JDK 25 the cache\'s archived objects are not used: only the classes. Loading cached objects with any collector arrives with JEP 516 (JDK 26).'),
   },
 };
 
@@ -140,6 +161,11 @@ const refs: Record<EventKind, string> = {
   'aot.train': 'https://openjdk.org/jeps/514',
   'aot.create': 'https://openjdk.org/jeps/483',
   'aot.rejected': JAVA_CMD,
+  'gc.young': GC_TUNING,
+  'gc.full': GC_TUNING,
+  'gc.mixed': GC_TUNING,
+  'gc.concurrent': 'https://openjdk.org/jeps/439',
+  'gc.stall': 'https://docs.oracle.com/en/java/javase/25/gctuning/z-garbage-collector.html',
 };
 
 /** The traditional lane is framework-neutral: its sources must not be Quarkus guides. */

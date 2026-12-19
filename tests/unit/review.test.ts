@@ -32,8 +32,8 @@ describe('flag values match a real JDK 25', () => {
     expect(val({}, 'CICompilerCount')).toBe(tiered);
     expect(val({ tieredCompilation: false }, 'CICompilerCount')).toBe(single);
     expect(val({ tieredStopAtLevel: 1 }, 'CICompilerCount')).toBe(single);
-    expect(val({}, 'ParallelGCThreads')).toBe(pgc);
-    expect(val({}, 'ConcGCThreads')).toBe(cgc);
+    expect(val({ gc: 'g1' }, 'ParallelGCThreads')).toBe(pgc);
+    expect(val({ gc: 'g1' }, 'ConcGCThreads')).toBe(cgc);
   });
 
   it('splits a single compiler thread into the only compiler that exists', () => {
