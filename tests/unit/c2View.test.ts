@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PARAMS } from '../../src/embed/params';
 import { simulate } from '../../src/engine/simulate';
-import type { C2Facts, HotMethod, LaneId, Params } from '../../src/engine/types';
+import type { C2Facts, HotMethod, LaneId, LaneTimeline, Params, TimelineEvent } from '../../src/engine/types';
 import { SCENARIOS } from '../../src/scenarios';
 import { c2View, objectMbPerS } from '../../src/ui/map/c2View';
 
@@ -70,6 +70,26 @@ describe('c2View', () => {
 
   it('C1 only: C2 never runs', () => {
     expect(view({ itemTypes: 3, tieredStopAtLevel: 1 }, 110000).v).toMatchObject({ status: 'noC2', known: 0, inlined: false, eliminated: false });
+  });
+});
+
+describe('c2View at the step where a type arrives', () => {
+  const ev = (t: number, kind: 'jit.compiled' | 'jit.deopt', data: TimelineEvent['data']): TimelineEvent =>
+    ({ lane: 'quarkus-jvm', phase: 'run', t, kind, block: 'engine', data: { method: hot.id, ...data } });
+  const lane = (events: TimelineEvent[]): LaneTimeline =>
+    ({ lane: 'quarkus-jvm', buildEndMs: 0, readyMs: 400, segments: [], events, throughput: [], samples: [], collector: 'g1' });
+  const second = (events: TimelineEvent[]) => c2View(lane(events), hot, DEFAULT_PARAMS, 40100);
+
+  it('code ready just before the arrival did not know the type: deopt', () => {
+    const v = second([ev(39999, 'jit.compiled', { tier: 4 }), ev(40000, 'jit.deopt', { tier: 0, reason: 'class_check' })]);
+    expect(v.status).toBe('deopted');
+    expect(v.seen[1]).toMatchObject({ outcome: 'deopt', reason: 'class_check' });
+  });
+
+  it('code ready exactly at the arrival already knows the type: no bet to undo', () => {
+    const v = second([ev(40000, 'jit.compiled', { tier: 4 })]);
+    expect(v).toMatchObject({ status: 'compiled', known: 2 });
+    expect(v.seen[1]).toMatchObject({ outcome: 'beforeC2', reason: null });
   });
 });
 

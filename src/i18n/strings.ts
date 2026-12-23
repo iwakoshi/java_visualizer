@@ -258,8 +258,8 @@ export const UI_STRINGS = {
   'zoom.c2.inlined': { pt: 'embutido', en: 'inlined' },
   'zoom.c2.call': { pt: 'chamada', en: 'call' },
   'zoom.c2.virtual': { pt: 'chamada virtual: 3 tipos, o C2 guarda perfil de 2', en: 'virtual call: 3 types, C2 profiles 2' },
-  'zoom.c2.knownOne': { pt: '1 tipo visto', en: '1 type seen' },
-  'zoom.c2.known': { pt: '{n} tipos vistos', en: '{n} types seen' },
+  'zoom.c2.knownOne': { pt: 'o código conhece 1 tipo', en: 'the code knows 1 type' },
+  'zoom.c2.known': { pt: 'o código conhece {n} tipos', en: 'the code knows {n} types' },
   'zoom.c2.waiting': {
     pt: 'total() ainda não chegou ao tier 4. A árvore aparece quando o C2 compilar.',
     en: 'total() has not reached tier 4 yet. The tree appears once C2 compiles it.',
@@ -275,7 +275,7 @@ export const UI_STRINGS = {
   'zoom.c2.noC2': { pt: 'O C2 não roda com esta configuração (só o C1).', en: 'C2 does not run with this setting (C1 only).' },
   'zoom.c2.object': { pt: 'Objeto do for-each', en: 'The for-each object' },
   'zoom.c2.eliminated': { pt: 'eliminado: virou variáveis, 0 bytes por chamada', en: 'eliminated: turned into variables, 0 bytes per call' },
-  'zoom.c2.allocated': { pt: 'alocado: {n} bytes por chamada, ≈ {x} MB/s', en: 'allocated: {n} bytes per call, ≈ {x} MB/s' },
+  'zoom.c2.allocated': { pt: 'alocado: {n} bytes por chamada, {x} MB/s', en: 'allocated: {n} bytes per call, {x} MB/s' },
   'zoom.c2.allocatedNote': { pt: 'pouco perto dos 20 KB por requisição do modelo', en: 'little next to the model\'s 20 KB per request' },
   'zoom.c2.types': { pt: 'Tipos vistos e apostas desfeitas (deopts)', en: 'Types seen and bets undone (deopts)' },
   'zoom.c2.class_check': { pt: 'chegou um tipo que o código não esperava', en: 'a type the code did not expect arrived' },
@@ -295,9 +295,10 @@ export const UI_STRINGS = {
     pt: 'sem inlining, o código não dependia de quantos tipos existem',
     en: 'without inlining, the code did not depend on how many types there are',
   },
-  'zoom.c2.callers': {
-    pt: 'Quem embutiu total() também é descartado. Aqui mostramos só total(). A duração da recuperação é ilustrativa.',
-    en: 'Methods that inlined total() are discarded too. Only total() is shown here. The recovery time is illustrative.',
+  'zoom.c2.callers': { pt: 'Quem embutiu total() também é descartado.', en: 'Methods that inlined total() are discarded too.' },
+  'zoom.c2.onlyTotal': {
+    pt: 'Aqui mostramos só total(). A duração da recuperação é ilustrativa.',
+    en: 'Only total() is shown here. The recovery time is illustrative.',
   },
   'zoom.c2.tryIt': { pt: 'Veja no seu programa:', en: 'See it in your program:' },
   'zoom.cpu.machine': { pt: 'máquina', en: 'machine' },

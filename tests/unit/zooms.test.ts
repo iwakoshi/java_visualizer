@@ -210,7 +210,7 @@ describe('C2 panel in the engine zoom', () => {
     expect(lines(tree!)).toEqual([
       'total() 48 bytes',
       'Order.items() inlined', 'ArrayList.iterator() inlined', 'Itr.hasNext() inlined', 'Itr.next() inlined',
-      'price() 2 types seen', 'Item.price() inlined', 'DiscountedItem.price() inlined',
+      'price() the code knows 2 types', 'Item.price() inlined', 'DiscountedItem.price() inlined',
     ]);
     expect(tree!.tagName).toBe('UL');
     expect(tree!.querySelectorAll('ul ul ul > li')).toHaveLength(2);
@@ -218,14 +218,14 @@ describe('C2 panel in the engine zoom', () => {
     expect(panel).toContain('eliminated');
     expect(panel).toContain('class_check');
     expect(panel).toContain('40.0 s');
-    expect(panel).toContain('Methods that inlined total() are discarded too');
+    expect(panel).toContain('Methods that inlined total() are discarded too. Only total() is shown here. The recovery time is illustrative.');
     expect(panel).toContain('-Xlog:deoptimization=debug');
     expect(panel).toContain('-XX:+UnlockDiagnosticVMOptions -XX:+PrintInlining');
   });
 
   it('compiled with one type: only Item.price() is under price()', async () => {
     const { tree } = await panelAt(39000);
-    expect(lines(tree!).slice(-2)).toEqual(['price() 1 type seen', 'Item.price() inlined']);
+    expect(lines(tree!).slice(-2)).toEqual(['price() the code knows 1 type', 'Item.price() inlined']);
   });
 
   it('three types: price() stays a virtual call, the object is still eliminated', async () => {
@@ -239,23 +239,25 @@ describe('C2 panel in the engine zoom', () => {
   it('without inlining every line is a call and the object is allocated', async () => {
     const { panel, tree, treeText } = await panelAt(110000, { itemTypes: 3, inlining: false });
     expect(lines(tree!).slice(1)).toEqual([
-      'Order.items() call', 'ArrayList.iterator() call', 'Itr.hasNext() call', 'Itr.next() call', 'price() call 2 types seen',
+      'Order.items() call', 'ArrayList.iterator() call', 'Itr.hasNext() call', 'Itr.next() call', 'price() call the code knows 2 types',
     ]);   // the code was compiled before the third type and still holds
     expect(treeText).not.toContain('inlined');
+    expect(panel).not.toContain('Methods that inlined');
+    expect(panel).toContain('Only total() is shown here. The recovery time is illustrative.');
     expect(panel).toMatch(/allocated: 32 bytes per call, ≈ \d+\.\d\d MB\/s/);
     expect(panel).toContain("little next to the model's 20 KB per request");
     expect(panel).toContain('without inlining, the code did not depend on how many types there are');
   });
 
   it('without inlining, price() counts the types the code knows: one, or three when compiled after the third', async () => {
-    expect(lines((await panelAt(39000, { inlining: false })).tree!).at(-1)).toBe('price() call 1 type seen');
+    expect(lines((await panelAt(39000, { inlining: false })).tree!).at(-1)).toBe('price() call the code knows 1 type');
     cleanup();
     const late = await panelAt(119000, { itemTypes: 3, cores: 1, inlining: false });
-    expect(lines(late.tree!).at(-1)).toBe('price() call 3 types seen');
+    expect(lines(late.tree!).at(-1)).toBe('price() call the code knows 3 types');
   });
 
   it('a rate below 0.01 MB/s is shown as such', async () => {
-    expect((await panelAt(39000, { load: 100, inlining: false })).panel).toContain('≈ < 0.01 MB/s');
+    expect((await panelAt(39000, { load: 100, inlining: false })).panel).toContain('per call, < 0.01 MB/s');
   });
 
   it('just after the deopt the tree goes away', async () => {
@@ -289,6 +291,7 @@ describe('C2 panel in the engine zoom', () => {
     expect(panel).toContain('GiftItem');
     expect(panel).not.toContain('before C2');
     expect(panel).not.toContain('Methods that inlined');
+    expect(panel).not.toContain('The recovery time');
     expect(panel).toContain('-Xlog:deoptimization=debug');
   });
 
@@ -307,7 +310,7 @@ describe('C2 panel in the engine zoom', () => {
     const { panel, treeText } = await panelAt(60000, {}, { lang: 'pt' });
     expect(panel).toContain('O que o C2 fez com PriceCalculator.total()');
     expect(treeText).toContain('Item.price() embutido');
-    expect(treeText).toContain('2 tipos vistos');
+    expect(treeText).toContain('o código conhece 2 tipos');
     expect(panel).toContain('chegou um tipo que o código não esperava');
   });
 
@@ -318,7 +321,7 @@ describe('C2 panel in the engine zoom', () => {
     expect(pt.panel).not.toMatch(/\d\.\d/);
     expect(pt.row).toContain('(40,0 s)');
     cleanup();
-    expect((await panelAt(39000, { load: 100, inlining: false }, { lang: 'pt' })).panel).toContain('≈ < 0,01 MB/s');
+    expect((await panelAt(39000, { load: 100, inlining: false }, { lang: 'pt' })).panel).toContain('por chamada, < 0,01 MB/s');
   });
 
   it('the native engine zoom says there are no bets at run time; its class loading does not', () => {

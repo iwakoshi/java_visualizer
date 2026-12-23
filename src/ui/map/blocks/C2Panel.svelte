@@ -36,7 +36,7 @@
     const mb = objectMbPerS(hot.c2.object.bytes, Math.min(params.load, st.rps));
     return t('zoom.c2.allocated', lang)
       .replace('{n}', String(hot.c2.object.bytes))
-      .replace('{x}', mb < MIN_SHOWN_MB_PER_S ? `< ${fmtFixed(MIN_SHOWN_MB_PER_S, 2, lang)}` : fmtFixed(mb, 2, lang));
+      .replace('{x}', mb < MIN_SHOWN_MB_PER_S ? `< ${fmtFixed(MIN_SHOWN_MB_PER_S, 2, lang)}` : `≈ ${fmtFixed(mb, 2, lang)}`);
   });
 
   /** What the arrival of the `i`-th type did to the C2 code, if there is something to say. */
@@ -113,7 +113,7 @@
       {/if}
     </div>
   </div>
-  {#if view.status !== 'noC2'}<p class="note">{t('zoom.c2.callers', lang)}</p>{/if}
+  {#if view.status !== 'noC2'}<p class="note">{#if params.inlining}{t('zoom.c2.callers', lang)}{' '}{/if}{t('zoom.c2.onlyTotal', lang)}</p>{/if}
   <p class="note">
     {t('zoom.c2.tryIt', lang)}
     <code>-Xlog:deoptimization=debug</code> · <code>-XX:+UnlockDiagnosticVMOptions -XX:+PrintInlining</code>
