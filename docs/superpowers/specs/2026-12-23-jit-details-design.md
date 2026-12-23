@@ -122,12 +122,14 @@ total()  48 bytes                          ArrayList$Itr · 32 bytes
 - **Sem inlining:** todas as linhas viram "chamada", e o objeto passa a "alocado: 32 bytes por chamada, ≈ N MB/s", com a nota de que isso é pouco perto dos 20 KB por requisição do modelo.
 - **Motivo do deopt:** uma frase simples e, ao lado, o nome que aparece no log do HotSpot.
 - **Logo depois do deopt:** a árvore some e o painel mostra que `total()` voltou ao interpretador, até o C2 compilar de novo.
+- **Tipos vistos** aparecem separados do histórico de deopts, porque um tipo pode chegar sem causar deopt. Com 1 CPU ou carga baixa, o C2 pode não ter recompilado `total()` aos 80 s. O painel então diz: "o 3º tipo chegou antes de o C2 recompilar: não havia aposta para desfazer".
 - Os selos atuais de inline e escape analysis na lista de contadores dão lugar a este painel. O texto fixo "call site ficou polimórfico" passa a mostrar o motivo de cada deopt.
 - Na pista native, o zoom do motor continua como hoje, com uma frase: não há apostas em runtime, porque o build já conhece todas as classes.
 
 ### 5.3 Gráfico de comparação
-- Com 3 tipos, a capacidade das pistas JVM cai perto dos 80 s, com o deopt, e se estabiliza cerca de 13% abaixo da de antes.
-- Sem inlining, ela aquece até um nível cerca de 58% menor, e a native passa à frente.
+- Com 3 tipos, a capacidade das pistas JVM cai aos 80 s, com o deopt, recupera uma parte enquanto `total()` é recompilado e se estabiliza cerca de 13% abaixo da de antes.
+- Sem inlining, ela aquece até um nível cerca de 58% menor. Nos ajustes padrão, a native passa à frente.
+- As porcentagens valem com folga de CPU. Com carga perto do limite, a diferença é menor, porque a app mais lenta também aloca menos e pausa menos. Por isso os textos dizem "cerca de" e não prometem a ordem das pistas.
 - Uma linha de texto explica, só quando o ajuste não é o padrão:
   - 3 tipos: "o laço de preços fica cerca de 2,7× mais caro, mas é só uma parte pequena de cada requisição".
   - sem inlining: "sem inlining, o código do C2 perde a maior parte do ganho".
@@ -144,29 +146,36 @@ total()  48 bytes                          ArrayList$Itr · 32 bytes
 
 ## 6. Regras do modelo (viram testes)
 
-1. **Compatibilidade:** com `types=2` e inlining ligado, amostras, eventos, durações e resumos são idênticos aos de hoje, exceto pelo campo novo `reason` nos eventos de deopt e pela correção da regra 4.
+*Nas regras 5 a 8, "custo" é o tempo de CPU por requisição (`cpuUs`) com `total()` de volta ao tier 4. A vazão não serve para uma comparação exata: o deopt desloca as pausas de GC seguintes.*
+
+1. **Compatibilidade:** com `types=2` e inlining ligado, amostras, eventos, durações e resumos são idênticos aos de hoje, exceto pelo campo novo `reason` nos eventos de deopt e pela correção da regra 4, que não afeta os padrões.
 2. **Quantidade de deopts:** com o C2 já compilado antes de cada chegada, `types` 1, 2 e 3 dão 0, 1 e 2 deopts de `total()`.
 3. **Motivos:** o do segundo tipo é `class_check`; o do terceiro, `bimorphic_or_optimized_type_check`. Sem inlining, só acontece o primeiro. Com `stopAt=1`, nenhum.
 4. **Aposta só cai se foi feita:** um código do C2 pronto depois da chegada de um tipo já o conhece, e não sofre deopt por ele. Hoje, com carga baixa (`load=100`), o motor faz um deopt no mesmo instante da compilação. Isso é corrigido.
-5. **1 e 2 tipos empatam:** aquecidas e fora do período do deopt, as capacidades são iguais.
-6. **Terceiro tipo custa:** com inlining, depois de o C2 recompilar, a capacidade com 3 tipos fica entre 10% e 16% abaixo da de 2 tipos.
-7. **Sem inlining, os tipos empatam:** depois de aquecer, `types` não muda a capacidade.
-8. **Ordem dos custos por chamada:** C2 com inlining < C2 sem inlining < C1 < interpretador.
+5. **1 e 2 tipos empatam:** o custo é igual.
+6. **Terceiro tipo custa:** com inlining, o custo sobe de 67 para cerca de 77 µs. Nos ajustes padrão, a vazão média de 100 a 120 s fica entre 10% e 16% abaixo da de 2 tipos. Depois da chegada do terceiro tipo, o custo nunca aumenta quando o C2 termina de recompilar `total()`.
+7. **Sem inlining, os tipos empatam:** o custo é igual com 1, 2 e 3 tipos.
+8. **Ordem dos custos:** com 1 ou 2 tipos, por chamada, C2 com inlining < C2 sem inlining < C1 < interpretador. Com 3 tipos, a requisição inteira ainda custa menos com inlining do que sem.
 9. **Native não muda** com `types` nem com `inline`.
 10. **Objeto eliminado** se, e somente se, `total()` está no tier 4 com inlining ligado, com qualquer número de tipos.
-11. **Determinismo:** mesmos parâmetros e mesmo `t` dão o mesmo estado.
+11. **Eventos de inlining coerentes com o painel:** sem inlining não há `jit.inline` nem `escapeAnalysis`. Quando o C2 compila `total()` já com 3 tipos, não há `jit.inline` de `Item.price`, mas `escapeAnalysis` continua. Com `types=2`, os eventos ficam como hoje, e a árvore do painel vem dos ajustes e dos tipos conhecidos na compilação, não dos eventos.
+12. **Determinismo:** mesmos parâmetros e mesmo `t` dão o mesmo estado.
 
 ## 7. Decisões de Claude (para o usuário conferir)
 
-1. **Laço 2,7× mais caro com 3 tipos.** É a razão medida entre 3 e 2 tipos (29,4 ÷ 10,8). Vale só para `total()` e as 5 chamadas de `price()`, que somam 6 dos 67 µs de uma requisição aquecida. Daí os 13%.
+1. **Laço 2,7× mais caro com 3 tipos.** É a razão medida entre 3 e 2 tipos (29,4 ÷ 10,8). Vale só para `total()` e as 5 chamadas de `price()`, que somam 6 dos 67 µs de uma requisição aquecida. Daí os 13%. `price()` fica mais caro assim que o terceiro tipo chega, em qualquer tier; `total()`, só no código do C2. É uma simplificação: na medida, o código do C1 custou o mesmo com 2 e com 3 tipos. Sem ela, a app pareceria piorar quando o C2 termina, porque o modelo aproxima o C1 do C2 mais do que a realidade.
 2. **1 e 2 tipos com o mesmo custo.** A diferença medida, de uns 2 ns por chamada, some numa requisição de 67 µs, e a regra 1 pede isso.
 3. **O GC não reage ao iterador.** Prometi que reagiria, mas são 32 bytes contra 20 KB por requisição. Fingir um efeito seria errado. O GC só muda quando a vazão atendida muda.
-4. **Sem inlining, todo o código do C2 custa 2,4×.** A flag vale para a app inteira, mas só medi o laço. O valor fica entre o C2 (1) e o C1 (3) do modelo, na mesma posição relativa da medida. É o número menos seguro deste documento.
+4. **Sem inlining, todo o código do C2 custa 2,4×.** A flag vale para a app inteira, mas só medi o laço. O valor fica entre o C2 (1) e o C1 (3) do modelo, na mesma posição relativa da medida. No laço isolado, a diferença medida é maior que essa. É o número menos seguro deste documento.
 5. **O custo do C1 não muda sem inlining,** embora a flag também o afete.
 6. **Native com custo fixo.** Sem JIT não há aposta nem deopt. Mais tipos também poderiam custar algo lá, mas não medi.
 7. **Depois do deopt, o método recomeça do zero,** como hoje. No teste real, o C2 às vezes recompilou direto, em poucos milissegundos. O modelo exagera a recuperação para ela ser visível, e o painel avisa que a duração é ilustrativa.
 8. **`GiftItem` só entra na app com 3 tipos.** Se entrasse sempre, mudaria o carregamento de classes de todos os links.
-9. **Correção com carga baixa (regra 4).** Links com `load` baixo podem mudar. É um defeito, e o resultado novo é o certo.
+9. **Correção com carga baixa (regra 4).** Links com `load` baixo ou com muitos beans podem mudar. É um defeito, e o resultado novo é o certo.
+
+10. **Os tipos chegam sempre aos 40 e aos 80 s.** Com 1 CPU ou carga baixa, o segundo deopt pode não acontecer. Preferi explicar isso no painel a mudar os tempos ou a fila do C2, o que mudaria os links atuais.
+
+Os ajustes das regras 5 a 8 e 11, do formato da curva e do item 10 vieram da revisão independente do documento, que testou o texto contra o motor atual.
 
 **Fica com quem constrói:** o desenho exato do painel e da árvore em telas estreitas; como `GiftItem` entra no conteúdo gerado; nomes de arquivos e componentes.
 
