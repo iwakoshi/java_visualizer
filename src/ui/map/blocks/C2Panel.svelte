@@ -3,6 +3,7 @@
   import { t } from '../../../i18n/i18n';
   import { getJv } from '../../context';
   import { c2View, objectMbPerS, type SeenType } from '../c2View';
+  import { fmtFixed } from '../jitView';
 
   let { lane, hot }: { lane: LaneId; hot: HotMethod & { c2: C2Facts } } = $props();
 
@@ -35,7 +36,7 @@
     const mb = objectMbPerS(hot.c2.object.bytes, Math.min(params.load, st.rps));
     return t('zoom.c2.allocated', lang)
       .replace('{n}', String(hot.c2.object.bytes))
-      .replace('{x}', mb < MIN_SHOWN_MB_PER_S ? `< ${MIN_SHOWN_MB_PER_S}` : mb.toFixed(2));
+      .replace('{x}', mb < MIN_SHOWN_MB_PER_S ? `< ${fmtFixed(MIN_SHOWN_MB_PER_S, 2, lang)}` : fmtFixed(mb, 2, lang));
   });
 
   /** What the arrival of the `i`-th type did to the C2 code, if there is something to say. */
@@ -65,8 +66,9 @@
                 <code>{virtualName}()</code>
                 {#if virtual}
                   <span class="tag">{t('zoom.c2.virtual', lang)}</span>
-                {:else if !view.inlined}
-                  <span class="tag">{t('zoom.c2.call', lang)}</span>
+                {:else}
+                  {#if !view.inlined}<span class="tag">{t('zoom.c2.call', lang)}</span>{/if}
+                  <span class="dim">{t(view.known === 1 ? 'zoom.c2.knownOne' : 'zoom.c2.known', lang).replace('{n}', String(view.known))}</span>
                 {/if}
                 {#if targets.length}
                   <ul>
@@ -99,7 +101,7 @@
           {#each view.seen as s, i (s.className)}
             {@const why = effect(s, i)}
             <li>
-              <span class="at">{(s.t / 1000).toFixed(1)} s</span>
+              <span class="at">{fmtFixed(s.t / 1000, 1, lang)} s</span>
               <div>
                 <code>{s.className}</code>
                 {#if why}<span>{t(why, lang)}</span>{/if}

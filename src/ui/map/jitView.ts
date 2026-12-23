@@ -1,8 +1,14 @@
 import * as C from '../../engine/constants';
 import type { LaneTimeline, MethodState, Params } from '../../engine/types';
+import type { Lang } from '../../i18n/types';
 
 export type Compiler = 'c1' | 'c2';
 type TierOpts = Pick<Params, 'tieredCompilation' | 'tieredStopAtLevel'>;
+
+/** A number with exactly `digits` decimals, in the reader's number format. */
+export function fmtFixed(n: number, digits: number, lang: Lang): string {
+  return n.toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
 
 /** Compiler a queued method waits for, given its current tier (same rules as the engine's JIT model). */
 export function pendingCompiler(tier: MethodState['tier'], p: TierOpts): Compiler {

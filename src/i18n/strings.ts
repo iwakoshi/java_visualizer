@@ -258,6 +258,8 @@ export const UI_STRINGS = {
   'zoom.c2.inlined': { pt: 'embutido', en: 'inlined' },
   'zoom.c2.call': { pt: 'chamada', en: 'call' },
   'zoom.c2.virtual': { pt: 'chamada virtual: 3 tipos, o C2 guarda perfil de 2', en: 'virtual call: 3 types, C2 profiles 2' },
+  'zoom.c2.knownOne': { pt: '1 tipo visto', en: '1 type seen' },
+  'zoom.c2.known': { pt: '{n} tipos vistos', en: '{n} types seen' },
   'zoom.c2.waiting': {
     pt: 'total() ainda não chegou ao tier 4. A árvore aparece quando o C2 compilar.',
     en: 'total() has not reached tier 4 yet. The tree appears once C2 compiles it.',
@@ -282,12 +284,12 @@ export const UI_STRINGS = {
     en: 'a 3rd type arrived, and the code handled only 2',
   },
   'zoom.c2.beforeC2.2': {
-    pt: 'o 2º tipo chegou antes de o C2 compilar: não havia aposta para desfazer',
-    en: 'the 2nd type arrived before C2 compiled: there was no bet to undo',
+    pt: 'o 2º tipo chegou antes de o código do C2 ficar pronto: não havia aposta para desfazer',
+    en: 'the 2nd type arrived before the C2 code was ready: there was no bet to undo',
   },
   'zoom.c2.beforeC2.3': {
-    pt: 'o 3º tipo chegou antes de o C2 recompilar: não havia aposta para desfazer',
-    en: 'the 3rd type arrived before C2 recompiled: there was no bet to undo',
+    pt: 'o 3º tipo chegou antes de o código do C2 ficar pronto: não havia aposta para desfazer',
+    en: 'the 3rd type arrived before the C2 code was ready: there was no bet to undo',
   },
   'zoom.c2.noBet': {
     pt: 'sem inlining, o código não dependia de quantos tipos existem',

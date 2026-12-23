@@ -7,7 +7,7 @@
   import { cliForm } from '../../panels/FlagsPanel.svelte';
   import { getJv } from '../../context';
   import C2Panel from './C2Panel.svelte';
-  import { codeCachePct, counterZones, latestAt, pendingCompiler, tier3Entries, type Compiler } from '../jitView';
+  import { codeCachePct, counterZones, fmtFixed, latestAt, pendingCompiler, tier3Entries, type Compiler } from '../jitView';
 
   let { lane, zoomed = false }: { lane: LaneId; zoomed?: boolean } = $props();
 
@@ -115,7 +115,7 @@
               {/each}
             </div>
             {#if m.deopt}
-              <div class="deopt"><span class="arrow" aria-hidden="true">↩</span> deopt: {t(`zoom.c2.${m.deopt.reason}`, lang)} <span class="dim">({(m.deopt.t / 1000).toFixed(1)} s): {t('zoom.jit.deoptBack', lang)}</span></div>
+              <div class="deopt"><span class="arrow" aria-hidden="true">↩</span> deopt: {t(`zoom.c2.${m.deopt.reason}`, lang)} <span class="dim">({fmtFixed(m.deopt.t / 1000, 1, lang)} s): {t('zoom.jit.deoptBack', lang)}</span></div>
             {/if}
           </li>
         {/each}
