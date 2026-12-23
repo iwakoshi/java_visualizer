@@ -2,7 +2,7 @@ import { fireEvent, render, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PARAMS, type ViewConfig } from '../../src/embed/params';
-import { AOT_REJECTED_WARNING } from '../../src/engine/constants';
+import { AOT_REJECTED_WARNING, SAFEPOINT_STORY_MS } from '../../src/engine/constants';
 import { methodIds } from '../../src/engine/throughput';
 import { stateAt } from '../../src/engine/state';
 import { toStory } from '../../src/engine/timescale';
@@ -27,6 +27,12 @@ function event(ctx: JvContext, lane: LaneId, pred: (e: TimelineEvent) => boolean
 /** Seeks the clock to `simMs` of `phase` (+1 story ms past float round-off) and lets the DOM update. */
 async function seek(ctx: JvContext, phase: Phase, simMs: number) {
   ctx.clock.seek(toStory(phase, simMs, ctx.timeline) + 1);
+  await tick();
+}
+
+/** Seeks to the shown pause that starts at run ms `simMs`, just past its arriving stage. */
+async function seekStopped(ctx: JvContext, simMs: number) {
+  ctx.clock.seek(toStory('run', simMs, ctx.timeline) + SAFEPOINT_STORY_MS + 1);
   await tick();
 }
 
@@ -281,7 +287,7 @@ describe('cpu zoom', () => {
     const zoom = getByTestId('block-cpu');
     expect(zoom.querySelector('[data-kind="gc"]')).not.toBeNull();
     const young = shownPause(ctx, (e) => e.kind === 'gc.young' && e.t > 3000);
-    await seek(ctx, 'run', young.t);
+    await seekStopped(ctx, young.t);
     expect(text(getByTestId('cpu-stopped'))).toContain('stopped by the GC');
     expect(text(getByTestId('cpu-stopped'))).toContain('worker-1');
     expect(text(getByTestId('cpu-gc-pause'))).toContain('stretched to be visible');
@@ -294,7 +300,7 @@ describe('cpu zoom', () => {
   it('says parados pelo GC in Portuguese', async () => {
     const { getByTestId, ctx } = mk({ zoom: 'cpu', lang: 'pt' });
     const young = shownPause(ctx, (e) => e.kind === 'gc.young' && e.t > 3000);
-    await seek(ctx, 'run', young.t);
+    await seekStopped(ctx, young.t);
     expect(text(getByTestId('cpu-stopped'))).toContain('parados pelo GC');
     expect(text(getByTestId('cpu-gc-pause'))).toContain('ampliada para ficar visível');
   });
@@ -313,7 +319,7 @@ describe('cpu zoom', () => {
   it('marks the miniature stretched during a stretched pause', async () => {
     const { getAllByTestId, ctx } = mk({ lane: 'quarkus-jvm' });
     const young = shownPause(ctx, (e) => e.kind === 'gc.young' && e.t > 3000);
-    await seek(ctx, 'run', young.t);
+    await seekStopped(ctx, young.t);
     expect(text(getAllByTestId('cpu-stopped-mini')[0])).toMatch(/stopped by the GC: \d+ \(stretched\)/);
   });
 });

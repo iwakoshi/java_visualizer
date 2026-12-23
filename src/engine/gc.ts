@@ -83,8 +83,11 @@ export function createGc(lane: LaneId, collector: Collector, p: Params, startAll
   let mixedQuota = 0;                  // G1: dead old each mixed frees
 
   const EPS = 1e-9;
-  const emit = (t: number, kind: EventKind, data: TimelineEvent['data']) =>
-    events.push({ lane, phase: 'run', t, kind, block: 'memory', data: { collector, ...data } });
+  /** A GC pause also carries its safepoint part; a stall or a concurrent mark has none. */
+  const emit = (t: number, kind: EventKind, data: TimelineEvent['data']) => {
+    const safepoint: TimelineEvent['data'] = data.pause === true ? { safepointMs: C.SAFEPOINT_MS[collector] } : {};
+    events.push({ lane, phase: 'run', t, kind, block: 'memory', data: { collector, ...data, ...safepoint } });
+  };
 
   const pause = (at: number, ms: number): number => {
     const start = Math.max(at, cursor);

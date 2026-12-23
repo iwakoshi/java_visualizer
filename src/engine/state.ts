@@ -1,4 +1,4 @@
-import { PAUSE_DISPLAY_FLOOR, PAUSE_MIN_STORY_MS } from './constants';
+import { PAUSE_DISPLAY_FLOOR, PAUSE_MIN_STORY_MS, SAFEPOINT_STORY_MS } from './constants';
 import { gcSummary, stopsApp } from './gcSummary';
 import { memoryAt } from './memory';
 import { activeProcessorCount, ciCompilerCount } from '../flags/rules';
@@ -109,16 +109,34 @@ function shownPauses(lane: LaneTimeline, tl: Timeline): ShownPause[] {
   return out;
 }
 
-/** GC at story ms `storyMs` (run phase, run ms `simMs`): the shown pause covering it, and the concurrent window at simMs. */
-function gcAt(lane: LaneTimeline, tl: Timeline, storyMs: number, simMs: number, running: boolean): { gc: GcState; pauseThreads: number } {
+/**
+ * How far the app threads are in reaching the safepoint of a shown pause, 0..1; 1 once stopped. The arriving stage takes
+ * the first third of the shown pause, SAFEPOINT_STORY_MS at most. An allocation stall is not a safepoint: always 1.
+ */
+function arrivalAt(x: ShownPause, storyMs: number): number {
+  if (x.event.data.safepointMs === undefined) return 1;
+  return Math.min(1, (storyMs - x.from) / Math.min(SAFEPOINT_STORY_MS, (x.until - x.from) / 3));
+}
+
+/**
+ * GC at story ms `storyMs` (run phase, run ms `simMs`): the shown pause covering it, with its GC threads and the arrival
+ * of the app threads at the safepoint (see arrivalAt), and the concurrent window at simMs.
+ */
+function gcAt(lane: LaneTimeline, tl: Timeline, storyMs: number, simMs: number, running: boolean): { gc: GcState; pauseThreads: number; arrival: number } {
   const gc: GcState = { collector: lane.collector, pause: null, concurrentThreads: 0 };
   let pauseThreads = 0;
-  if (!running) return { gc, pauseThreads };
+  let arrival = 1;
+  if (!running) return { gc, pauseThreads, arrival };
   const shown = shownPauses(lane, tl);
   const i = countWhile(shown, (x) => x.from <= storyMs) - 1;
   if (i >= 0 && storyMs < shown[i].until) {
     const x = shown[i];
-    gc.pause = { kind: x.event.kind, durationMs: Number(x.event.data.durationMs), stretched: x.stretched, skipped: x.skipped };
+    const { durationMs, safepointMs } = x.event.data;
+    arrival = arrivalAt(x, storyMs);
+    gc.pause = {
+      kind: x.event.kind, durationMs: Number(durationMs), stretched: x.stretched, skipped: x.skipped,
+      stage: arrival < 1 ? 'arriving' : 'stopped', safepointMs: safepointMs === undefined ? null : Number(safepointMs),
+    };
     pauseThreads = Number(x.event.data.threads);
   }
   // a ZGC old cycle and a young one running at once add up, as in the engine's step
@@ -126,21 +144,24 @@ function gcAt(lane: LaneTimeline, tl: Timeline, storyMs: number, simMs: number, 
     const wi = countWhile(windows, (w) => w.start <= simMs) - 1;
     if (wi >= 0 && simMs < windows[wi].end) gc.concurrentThreads += windows[wi].threads;
   }
-  return { gc, pauseThreads };
+  return { gc, pauseThreads, arrival };
 }
 
 /**
  * Threads of a lane and the cores they hold. Order of claim: GC threads of a pause (workers stopped, never on a core),
- * then busy compiler threads, then concurrent GC threads, then workers.
+ * then busy compiler threads, then concurrent GC threads, then workers. While the workers are still reaching the
+ * safepoint (`arrival` < 1), the pause's GC threads have not started: the cores are claimed as outside a pause, and the
+ * workers leave theirs one by one.
  */
-function threadsFor(lane: LaneId, tl: Timeline, busy: number, gc: GcState, pauseThreads: number): Thread[] {
+function threadsFor(lane: LaneId, tl: Timeline, busy: number, gc: GcState, pauseThreads: number, arrival: number): Thread[] {
   const apc = activeProcessorCount(tl.params);
   const workers = Math.min(apc * 2, 8);
   let core = 0;
   const claim = (t: Thread) => { if (core < apc) t.core = core++; return t; };
 
+  const stopped = gc.pause?.stage === 'stopped';
   const stw: Thread[] = [];
-  if (gc.pause) {
+  if (stopped) {
     const name = gc.collector === 'serial' ? () => 'VM Thread' : gc.collector === 'zgc' ? (i: number) => `ZWorker#${i}` : (i: number) => `GC Thread#${i}`;
     const n = gc.collector === 'serial' ? 1 : Math.max(1, pauseThreads);
     for (let i = 0; i < n; i++) stw.push(claim({ name: name(i), kind: 'gc', core: null }));
@@ -155,12 +176,15 @@ function threadsFor(lane: LaneId, tl: Timeline, busy: number, gc: GcState, pause
   jit.slice(0, busy).forEach(claim);
   const conc: Thread[] = [];
   // ZGC's pause runs on the same ZWorker threads as its concurrent cycle: list them once
-  if (gc.concurrentThreads > 0 && !(gc.pause && gc.collector === 'zgc')) {
+  if (gc.concurrentThreads > 0 && !(stopped && gc.collector === 'zgc')) {
     const prefix = gc.collector === 'zgc' ? 'ZWorker#' : 'G1 Conc#';
     for (let i = 0; i < gc.concurrentThreads; i++) conc.push(claim({ name: `${prefix}${i}`, kind: 'gc', core: null }));
   }
   const app: Thread[] = Array.from({ length: workers }, (_, i): Thread =>
-    gc.pause ? { name: `worker-${i + 1}`, kind: 'app', core: null, paused: true } : claim({ name: `worker-${i + 1}`, kind: 'app', core: null }));
+    stopped ? { name: `worker-${i + 1}`, kind: 'app', core: null, paused: true } : claim({ name: `worker-${i + 1}`, kind: 'app', core: null }));
+  if (gc.pause && !stopped) {
+    for (const t of app.slice(0, Math.floor(arrival * (app.length + 1)))) { t.core = null; t.paused = true; }
+  }
   return [...app, ...stw, ...jit, ...conc];
 }
 
@@ -177,7 +201,7 @@ export function stateAt(tl: Timeline, s: Scenario, storyMs: number): SimState {
     const sample = lane.samples[si];
     const reached = countWhile(lane.events, (e) => rank(e) < now || (rank(e) === now && e.t <= simMs));
     const running = phase === 'run';
-    const { gc, pauseThreads } = gcAt(lane, tl, ms, simMs, running);
+    const { gc, pauseThreads, arrival } = gcAt(lane, tl, ms, simMs, running);
     lanes[lane.lane] = {
       activeSegment: activeSegment(lane, phase, simMs),
       loadedClasses: lane.events.slice(0, reached)
@@ -185,7 +209,7 @@ export function stateAt(tl: Timeline, s: Scenario, storyMs: number): SimState {
       methods: sample.methods.map((m) => ({ ...m })),
       rps: running ? sample.rps : 0,
       ready: running && simMs >= lane.readyMs,
-      threads: running ? threadsFor(lane.lane, tl, sample.compilingThreads, gc, pauseThreads) : [],
+      threads: running ? threadsFor(lane.lane, tl, sample.compilingThreads, gc, pauseThreads, arrival) : [],
       lastEvents: lane.events.slice(Math.max(0, reached - 5), reached),
       memory: running ? memoryAt(lane, s, tl.params, simMs) : null,
       gc,

@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PARAMS } from '../../src/embed/params';
 import * as C from '../../src/engine/constants';
-import { gcSummary, stopsApp } from '../../src/engine/gcSummary';
-import { simulate } from '../../src/engine/simulate';
+import { gcSummary } from '../../src/engine/gcSummary';
 import { stateAt } from '../../src/engine/state';
 import { toStory } from '../../src/engine/timescale';
 import { createGcLoop } from '../../src/engine/throughput';
-import type { GcStep, LaneTimeline, Params, Timeline, TimelineEvent } from '../../src/engine/types';
-import { activeProcessorCount, gcThreadCounts } from '../../src/flags/rules';
+import type { GcStep, LaneTimeline, Params, Timeline } from '../../src/engine/types';
+import { activeProcessorCount } from '../../src/flags/rules';
 import { SCENARIOS } from '../../src/scenarios';
 import { pauseColumns } from '../../src/ui/compare/ThroughputChart.svelte';
 import { gcCountersAt } from '../../src/ui/map/memory/counters';
+import { sim, timelineWithStall } from './helpers/pauses';
 
 /**
  * ZGC concurrent backlog (residual finding after the final review): it must stay bounded, and no concurrent work may be
@@ -21,12 +21,6 @@ import { gcCountersAt } from '../../src/ui/map/memory/counters';
 const s = SCENARIOS.orders;
 const STEP = C.SIM_STEP_MS;
 const BOUND = 1000;   // ZGC_STALL_BACKLOG_MS
-const cache = new Map<string, Timeline>();
-function sim(over: Partial<Params>): Timeline {
-  const key = JSON.stringify(over);
-  if (!cache.has(key)) cache.set(key, simulate(s, { ...DEFAULT_PARAMS, ...over }));
-  return cache.get(key)!;
-}
 const trad = (tl: Timeline): LaneTimeline => tl.lanes.find((l) => l.lane === 'traditional')!;
 const cycles = (l: LaneTimeline) => l.events.filter((e) => e.kind === 'gc.concurrent');
 const stalls = (l: LaneTimeline) => l.events.filter((e) => e.kind === 'gc.stall');
@@ -122,21 +116,13 @@ describe('ZGC allocation stall', { timeout: 120000 }, () => {
   });
 
   it('a stall shows as a stop on screen, in the compare marks and in the counters, never as the longest pause', () => {
-    const base = sim({ gc: 'zgc', load: 100000, ramGb: 1, cores: 8 });
-    const l0 = trad(base);
-    const conc = gcThreadCounts('zgc', activeProcessorCount(base.params)).concurrent;
-    // a stall before the first stop of the lane: the first stop is always shown (display thinning keeps it)
-    const first = l0.events.find((e) => e.phase === 'run' && stopsApp(e))!;
-    const t = Math.max(l0.readyMs, first.t - 400);
-    const stallEv: TimelineEvent = { lane: 'traditional', phase: 'run', t, kind: 'gc.stall', block: 'memory', data: { collector: 'zgc', pause: false, durationMs: 300, freedMb: 0, promotedMb: 0, threads: conc } };
-    const events = [...l0.events, stallEv].sort((a, b) => (a.phase === b.phase ? a.t - b.t : a.phase === 'build' ? -1 : 1));
-    const tl: Timeline = { ...base, lanes: base.lanes.map((l) => (l.lane === 'traditional' ? { ...l, events } : l)) };
+    const { tl, t } = timelineWithStall();
     const lane = trad(tl);
     const st = stateAt(tl, s, toStory('run', t, tl) + 1).lanes.traditional;
     expect(st.gc.pause?.kind).toBe('gc.stall');
     expect(st.threads.some((th) => th.paused)).toBe(true);
     const xOf = (ms: number) => ms / 100;
-    expect(pauseColumns(events, xOf).some((c) => c.col === Math.floor(xOf(t)))).toBe(true);
+    expect(pauseColumns(lane.events, xOf).some((c) => c.col === Math.floor(xOf(t)))).toBe(true);
     const counters = gcCountersAt(lane, t + 1);
     expect(counters.stall).toBe(1);
     expect(counters.maxPauseMs ?? 0).toBeLessThan(1);

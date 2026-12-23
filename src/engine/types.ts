@@ -145,8 +145,15 @@ export interface MemoryState {
  */
 export interface GcState {
   collector: Collector;
-  /** `skipped`: real pauses since the previous displayed one that were not shown (display thinning, see state.ts). */
-  pause: { kind: EventKind; durationMs: number; stretched: boolean; skipped: number } | null;
+  /**
+   * `skipped`: real pauses since the previous displayed one that were not shown (display thinning, see state.ts).
+   * `stage`: 'arriving' while the workers reach the safepoint one by one, then 'stopped'. `safepointMs`: the simulated
+   * part of durationMs spent arriving; null for an allocation stall, which is not a safepoint (always 'stopped').
+   */
+  pause: {
+    kind: EventKind; durationMs: number; stretched: boolean; skipped: number;
+    stage: 'arriving' | 'stopped'; safepointMs: number | null;
+  } | null;
   concurrentThreads: number;
 }
 export interface SimState {
@@ -157,7 +164,7 @@ export interface SimState {
     methods: MethodState[];
     rps: number;
     ready: boolean;
-    /** `paused`: a worker stopped by a GC pause (never on a core). */
+    /** `paused`: a worker stopped by a GC pause, or already at its safepoint while the others arrive (never on a core). */
     threads: { name: string; kind: 'app' | 'jit-c1' | 'jit-c2' | 'gc'; core: number | null; paused?: true }[];
     lastEvents: TimelineEvent[];   // até 5 mais recentes
     memory: MemoryState | null;    // null during the build phase

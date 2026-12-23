@@ -129,3 +129,10 @@ export const PAUSE_DISPLAY_FLOOR = 0.03;
 // Threads and safepoints (spec 2026-12-23-threads-safepoints).
 /** Platform threads of the server pool, in every lane: the Tomcat default. */
 export const APP_POOL_THREADS = 200;
+/**
+ * Part of a GC pause spent bringing the app threads to the safepoint, sim ms per collector (JDK log "Reaching
+ * safepoint"). Included in the pause's durationMs, and below the shortest pause of each collector. Illustrative.
+ */
+export const SAFEPOINT_MS = { serial: 0.2, parallel: 0.2, g1: 0.2, zgc: 0.1 } as const;
+/** Story ms the arriving stage of a shown pause lasts at most (never more than a third of the shown pause). */
+export const SAFEPOINT_STORY_MS = 100;
