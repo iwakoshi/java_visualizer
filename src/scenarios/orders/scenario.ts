@@ -7,11 +7,13 @@ import sourcesJson from './generated/sources.json';
 import bytecodeJson from './generated/bytecode.json';
 import apRoundsJson from './generated/ap-rounds.json';
 import augmentationJson from './generated/augmentation.json';
+import giftItemJson from './generated/gift-item.json';
 
 const sources: SourceFile[] = sourcesJson;
 const bytecode: MethodBytecode[] = bytecodeJson;
 const apRounds: ApRound[] = apRoundsJson;
 const augmentation = augmentationJson as GeneratedArtifact[];
+const giftItem: { sources: SourceFile[]; bytecode: MethodBytecode[] } = giftItemJson;
 
 const PKG = 'com.example.orders.';
 const appClasses = [
@@ -196,4 +198,12 @@ export const orders: Scenario = {
   sourceCaptions,
   refs,
   laneRefs,
+};
+
+/** The app whose orders also carry a `GiftItem` (3 item types). Everything else is shared with `orders`. */
+export const ordersWithGift: Scenario = {
+  ...orders,
+  sources: [...sources, ...giftItem.sources],
+  bytecode: [...bytecode, ...giftItem.bytecode],
+  classes: [...classes, { name: `${PKG}GiftItem`, loader: 'app' }],
 };

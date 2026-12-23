@@ -1,0 +1,62 @@
+{
+  "sources": [
+    {
+      "path": "com/example/orders/GiftItem.java",
+      "code": "package com.example.orders;\n\npublic class GiftItem extends Item {\n\n    public GiftItem(String name, int quantity) {\n        super(name, 0, quantity);\n    }\n\n    @Override\n    public long price() {\n        return 0;\n    }\n}\n"
+    }
+  ],
+  "bytecode": [
+    {
+      "className": "GiftItem",
+      "method": "<init>",
+      "instructions": [
+        {
+          "offset": 0,
+          "text": "aload_0",
+          "line": 6
+        },
+        {
+          "offset": 1,
+          "text": "aload_1",
+          "line": 6
+        },
+        {
+          "offset": 2,
+          "text": "lconst_0",
+          "line": 6
+        },
+        {
+          "offset": 3,
+          "text": "iload_2",
+          "line": 6
+        },
+        {
+          "offset": 4,
+          "text": "invokespecial #1 // Method com/example/orders/Item.\"<init>\":(Ljava/lang/String;JI)V",
+          "line": 6
+        },
+        {
+          "offset": 7,
+          "text": "return",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "className": "GiftItem",
+      "method": "price",
+      "instructions": [
+        {
+          "offset": 0,
+          "text": "lconst_0",
+          "line": 11
+        },
+        {
+          "offset": 1,
+          "text": "lreturn",
+          "line": 11
+        }
+      ]
+    }
+  ]
+}

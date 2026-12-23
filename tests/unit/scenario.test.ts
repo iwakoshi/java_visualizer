@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { orders } from '../../src/scenarios/orders/scenario';
-import { SCENARIOS, DEFAULT_SCENARIO_ID } from '../../src/scenarios';
-import { EVENT_KINDS } from '../../src/engine/types';
+import { SCENARIOS, DEFAULT_SCENARIO_ID, scenarioFor } from '../../src/scenarios';
+import { EVENT_KINDS, type ItemTypes } from '../../src/engine/types';
 
 const sourceOf = (className: string) =>
   orders.sources.find((s) => s.path.endsWith(`/${className}.java`));
@@ -90,5 +90,24 @@ describe('orders scenario', () => {
   it('class list covers all three loaders', () => {
     const loaders = new Set(orders.classes.map((c) => c.loader));
     expect(loaders).toEqual(new Set(['bootstrap', 'platform', 'app']));
+  });
+
+  it('GiftItem exists only in the app with 3 item types', () => {
+    const names = (n: ItemTypes) => scenarioFor('orders', n).classes.map((c) => c.name);
+    const gift = 'com.example.orders.GiftItem';
+    expect(names(1)).not.toContain(gift);
+    expect(names(2)).not.toContain(gift);
+    expect(names(3)).toEqual([...names(2), gift]);
+    expect(scenarioFor('orders', 2)).toBe(orders);
+    expect(scenarioFor('orders', 3)).toBe(scenarioFor('orders', 3));
+    expect(scenarioFor('nope', 2)).toBe(orders);
+  });
+
+  it('GiftItem has its source and a bytecode whose lines exist in it', () => {
+    const s = scenarioFor('orders', 3);
+    const src = s.sources.find((f) => f.path.endsWith('/GiftItem.java'))!;
+    const price = s.bytecode.find((b) => b.className === 'GiftItem' && b.method === 'price')!;
+    expect(src.code).toContain('extends Item');
+    for (const i of price.instructions) expect(i.line).toBeLessThanOrEqual(src.code.split('\n').length);
   });
 });
