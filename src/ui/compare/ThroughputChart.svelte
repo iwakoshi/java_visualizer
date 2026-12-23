@@ -44,7 +44,7 @@
 
 <script lang="ts">
   import { APP_POOL_THREADS } from '../../engine/constants';
-  import { poolCeilingRps } from '../../engine/threads';
+  import { inFlight, poolCeilingRps } from '../../engine/threads';
   import type { LaneTimeline } from '../../engine/types';
   import { STARTUP_SIM_MS, STORY_BUILD_MS, STORY_TOTAL_MS, toStory } from '../../engine/timescale';
   import { t } from '../../i18n/i18n';
@@ -101,9 +101,14 @@
   );
   const ticks = $derived([0, STARTUP_SIM_MS, jv.timeline.runEndMs].map((ms) => ({ ms, left: (xOf(ms) / W) * 100 })));
   const fmtRps = (n: number) => Math.round(n).toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US');
+  /** Some drawn lane ends the run with every pool thread taken and load left over; near the ceiling the CPU or the load may be the limit instead. */
+  const poolBound = $derived(lanes.some((l) => {
+    const last = l.samples.at(-1);
+    return last !== undefined && inFlight(jv.timeline.params, last).limit === 'pool';
+  }));
   const ceilingText = $derived(ceiling === null ? null
     : t('compare.ceiling', lang).replace('{n}', fmtRps(APP_POOL_THREADS)).replace('{x}', fmtRps(ceiling))
-      + (scale.line !== null && jv.timeline.params.threads === 'platform' ? t('compare.ceiling.limit', lang) : ''));
+      + (scale.line !== null && poolBound ? t('compare.ceiling.limit', lang) : ''));
 </script>
 
 <div class="chart" data-testid="throughput-chart">

@@ -375,6 +375,15 @@ describe('memory zoom: stacks of the app threads', () => {
     expect(queryByTestId('stacks-pool')).toBeNull();
   });
 
+  it('writes a single unmounted thread in the singular', async () => {
+    const { getByTestId, ctx } = await stacksOf({ ioMs: 50, load: 40, threads: 'virtual' });
+    expect(ctx.state.lanes.traditional.flight!.waiting).toBe(1);
+    expect(text(getByTestId('stacks-virtual')).trim()).toBe('≈ 1 pilha de thread virtual guardada no heap');
+    ctx.config.lang = 'en';
+    await tick();
+    expect(text(getByTestId('stacks-virtual')).trim()).toBe('≈ 1 virtual thread stack kept in the heap');
+  });
+
   it('writes the count in the reader language', async () => {
     const { getByTestId, ctx } = await stacksOf({ ioMs: 1000, load: 10_000, threads: 'virtual' }, 'en');
     const n = ctx.state.lanes.traditional.flight!.waiting.toLocaleString('en-US');

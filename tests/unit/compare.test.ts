@@ -172,7 +172,7 @@ describe('CompareView pool ceiling', () => {
   });
 
   it('platform threads with a wait: the curves stay just under the line, and the text says what limits them', () => {
-    const { container, getByTestId } = chart({ ioMs: 50 });
+    const { container, getByTestId } = chart({ ioMs: 50, load: 10_000 });
     const line = getByTestId('pool-ceiling');
     const y = Number(line.getAttribute('y1'));
     expect(line.getAttribute('y2')).toBe(line.getAttribute('y1'));
@@ -181,6 +181,25 @@ describe('CompareView pool ceiling', () => {
     expect(container.querySelector('.max')!.textContent).toBe('4.000');
     expect(getByTestId('pool-ceiling-text').textContent!.trim())
       .toBe('teto de 200 threads de plataforma: ≈ 4.000 req/s · o limite aqui é o número de threads, não a CPU');
+  });
+
+  it('does not blame the threads when the CPU or the load is the limit, even with the line showing', () => {
+    // one CPU serves about 14,900 req/s, just under the ceiling of 15,385; at 3,990 req/s the pool still has a free thread
+    for (const params of [{ cores: 1, ioMs: 13 }, { cores: 1, ioMs: 13, load: 15_000 }, { ioMs: 50, load: 3990 }]) {
+      const { getByTestId, unmount } = chart(params);
+      expect(getByTestId('pool-ceiling'), JSON.stringify(params)).toBeTruthy();
+      expect(getByTestId('pool-ceiling-text').textContent, JSON.stringify(params)).toMatch(/^teto de 200 threads de plataforma: ≈ [\d.]+ req\/s$/);
+      unmount();
+    }
+  });
+
+  it('the claim about the limit holds for the whole run: playback does not change it', async () => {
+    const { getByTestId, ctx } = chart({ ioMs: 50, load: 10_000 });
+    for (const ms of [0, STORY_BUILD_MS + 1, STORY_TOTAL_MS]) {
+      ctx.clock.seek(ms);
+      await Promise.resolve();
+      expect(getByTestId('pool-ceiling-text').textContent, String(ms)).toContain('não a CPU');
+    }
   });
 
   it('virtual threads: the curves pass over the line, which stays as a reference', () => {
@@ -207,7 +226,7 @@ describe('CompareView pool ceiling', () => {
   });
 
   it('says it in English, with English numbers', () => {
-    expect(chart({ ioMs: 50 }, { lang: 'en' }).getByTestId('pool-ceiling-text').textContent!.trim())
+    expect(chart({ ioMs: 50, load: 10_000 }, { lang: 'en' }).getByTestId('pool-ceiling-text').textContent!.trim())
       .toBe('ceiling of 200 platform threads: ≈ 4,000 req/s · the limit here is the number of threads, not the CPU');
   });
 });

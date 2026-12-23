@@ -36,7 +36,7 @@
   {#if flight?.threads === 'platform'}
     <p class="requests" data-testid="stacks-pool">{t('mem.stacks.pool', lang).replace('{n}', fmt(APP_POOL_THREADS))}</p>
   {:else if flight}
-    <p class="requests" data-testid="stacks-virtual">{t('mem.stacks.virtual', lang).replace('{n}', fmt(flight.waiting))}</p>
+    <p class="requests" data-testid="stacks-virtual">{t(flight.waiting === 1 ? 'mem.stacks.virtualOne' : 'mem.stacks.virtual', lang).replace('{n}', fmt(flight.waiting))}</p>
   {/if}
   {#if stacks.some((x) => x.kind === 'app')}<p class="note">{t('mem.stacks.simplified', lang)}</p>{/if}
 </Band>

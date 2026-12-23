@@ -473,6 +473,7 @@ export const UI_STRINGS = {
     en: 'pool: up to {n} threads, 1 MB reserved each (reserved is not used)',
   },
   'mem.stacks.virtual': { pt: '≈ {n} pilhas de threads virtuais guardadas no heap', en: '≈ {n} virtual thread stacks kept in the heap' },
+  'mem.stacks.virtualOne': { pt: '≈ 1 pilha de thread virtual guardada no heap', en: '≈ 1 virtual thread stack kept in the heap' },
   'mem.stacks.simplified': { pt: 'todos os workers mostram a mesma requisição (simplificação)', en: 'every worker shows the same request (a simplification)' },
   'mem.heap.caption': {
     pt: 'Os objetos nascem no eden. Quando ele enche, uma coleta jovem copia os que ainda estão vivos para um survivor e esvazia o eden; quem sobrevive a várias coletas vai para o old.',
