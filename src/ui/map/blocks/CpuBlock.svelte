@@ -38,6 +38,8 @@
   const pauseSplit = $derived(pause === null || pause.safepointMs === null ? null
     : t('zoom.cpu.pauseSplit', lang).replace('{a}', fmtMs(pause.safepointMs)).replace('{b}', fmtMs(pause.durationMs - pause.safepointMs)));
   const virtual = $derived(params.threads === 'virtual');
+  /** Pool threads ready to run beyond the listed ones: the state gives no total, so the queue points to the flow's ready area. */
+  const moreReady = $derived(!virtual && st.flight?.limit === 'cpu');
   const idleCarriers = $derived(st.threads.filter((th) => th.idle).length);
   /** The thread's name, with the virtual thread it carries, if any. */
   const fullName = (th: { name: string; mounted?: string }) => (th.mounted ? `${th.name} ◂ ${th.mounted}` : th.name);
@@ -109,10 +111,11 @@
       {/each}
     </ol>
     <div class="queue" data-testid="cpu-waiting">
-      <span class="qh">{t('zoom.cpu.queue', lang)}: <b>{waiting.length}</b></span>
+      <span class="qh">{t(virtual && st.ready ? 'zoom.cpu.queueVirtual' : 'zoom.cpu.queue', lang)}{#if !moreReady}: <b>{waiting.length}</b>{/if}</span>
       <div class="chips">
         {#each waiting as th (th.name)}<span class="chip" style:border-color={THREAD_COLORS[th.kind]}>{fullName(th)}</span>{/each}
-        {#if !waiting.length}<span class="none">{st.threads.length ? t('zoom.cpu.queueEmpty', lang) : t('zoom.cpu.notRunning', lang)}</span>{/if}
+        {#if moreReady}<span class="none">{t(waiting.length ? 'zoom.cpu.queueAndReady' : 'zoom.cpu.queueReady', lang)}</span>
+        {:else if !waiting.length}<span class="none">{st.threads.length ? t('zoom.cpu.queueEmpty', lang) : t('zoom.cpu.notRunning', lang)}</span>{/if}
       </div>
     </div>
     {#if stopped.length}
@@ -130,7 +133,7 @@
       <p class="idle">{t('zoom.cpu.idleJit', lang)}: {split.idleJit.map((th) => th.name).join(', ')}</p>
     {/if}
     {#if st.flight}
-      {#if pause}<p class="idle" data-testid="cpu-flow-held">{t('zoom.flow.held', lang)}</p>{/if}
+      {#if pause && pause.kind !== 'gc.stall'}<p class="idle" data-testid="cpu-flow-held">{t('zoom.flow.held', lang)}</p>{/if}
       <ThreadFlow flight={st.flight} {lang} />
     {/if}
     {#if virtual}

@@ -466,6 +466,38 @@ describe('thread flow in the cpu block', () => {
     for (const name of ready) expect(within(getByTestId('flow-ready')).getByText(name)).toBeTruthy();
   });
 
+  /** Seeks to a CPU-limited moment outside a pause where some worker has no core (`coreless`), or where every thread with work has one. */
+  async function seekQueue(ctx: JvContext, coreless: boolean) {
+    const lane = ctx.timeline.lanes.find((l) => l.lane === 'quarkus-jvm')!;
+    const at = lane.samples.map((x) => toStory('run', x.t, ctx.timeline) + 1).find((ms) => {
+      const now = stateAt(ctx.timeline, SCENARIOS.orders, ms).lanes['quarkus-jvm'];
+      if (now.flight?.limit !== 'cpu' || now.gc.pause) return false;
+      return now.threads.some((th) => th.kind !== 'jit-c1' && th.kind !== 'jit-c2' && th.core === null) === coreless;
+    });
+    if (at === undefined) throw new Error('no such moment');
+    ctx.clock.seek(at);
+    await tick();
+  }
+
+  it('platform above the CPU capacity: the core queue points to the ready threads instead of claiming to be empty', async () => {
+    const { getByTestId, ctx } = await flow({ ioMs: 1, load: 100_000 });
+    await seekQueue(ctx, false);
+    expect(text(getByTestId('cpu-waiting')).trim()).toBe('Fila de espera (threads sem núcleo) as threads prontas para rodar, abaixo');
+    await seekQueue(ctx, true);
+    const queue = getByTestId('cpu-waiting');
+    expect(within(queue).getAllByText(/^worker-\d+$/).length).toBeGreaterThan(0);
+    expect(text(queue)).toContain('e as threads prontas para rodar, abaixo');
+    expect(text(queue)).not.toMatch(/ninguém esperando|sem núcleo\):/);
+  });
+
+  it('virtual: the core queue is about carriers and JVM threads, with its count', async () => {
+    const { getByTestId, ctx } = await flow({ ioMs: 50, load: 100_000, threads: 'virtual' });
+    await seekQueue(ctx, true);
+    const queue = getByTestId('cpu-waiting');
+    const chips = within(queue).getAllByText(/^ForkJoinPool-1-worker-\d+ ◂ vt-\d+$/);
+    expect(text(queue)).toContain(`Fila de espera (carriers e threads da JVM sem núcleo): ${chips.length} `);
+  });
+
   it('says it in English, with English numbers', async () => {
     const { getByTestId } = await flow({ ioMs: 50, load: 10_000 }, { lang: 'en' });
     expect(text(getByTestId('flow-total'))).toContain('Pool: 200 of 200');
@@ -473,7 +505,8 @@ describe('thread flow in the cpu block', () => {
   });
 
   it('defaults: no thread flow, safepoint line, idle carriers or virtual notes', async () => {
-    const { queryByTestId } = await flow({});
+    const { getByTestId, queryByTestId } = await flow({});
+    expect(text(getByTestId('cpu-waiting'))).toMatch(/^Fila de espera \(threads sem núcleo\): \d+ /);
     for (const id of ['thread-flow', 'cpu-safepoint', 'cpu-idle-carriers', 'cpu-virtual-notes', 'cpu-flow-held']) expect(queryByTestId(id), id).toBeNull();
   });
 
@@ -504,7 +537,7 @@ describe('safepoint stages in the cpu block', () => {
     const { getByTestId, queryByTestId, ctx } = mk({ zoom: 'cpu', lang: 'pt' });
     const young = shownPause(ctx, (e) => e.kind === 'gc.young' && e.t > 3000);
     const arrival = Number(young.data.safepointMs);
-    const split = `chegada ${ms(arrival)} + trabalho ${ms(Number(young.data.durationMs) - arrival)}`;
+    const split = `chegada ${ms(arrival)} + trabalho do GC ${ms(Number(young.data.durationMs) - arrival)}`;
     await seekInto(ctx, young.t, 1);
     expect(text(getByTestId('cpu-safepoint'))).toContain('Chegando ao safepoint');
     expect(text(getByTestId('cpu-safepoint'))).toContain(split);
@@ -538,7 +571,7 @@ describe('safepoint stages in the cpu block', () => {
 
   it('an allocation stall is not a safepoint: no stage line, same text as before', async () => {
     // no setting of the app makes this scenario stall, so a shown GC pause stands in for one, with the state's stall fields
-    const { ctx, context } = jvContext({ mode: 'map', lang: 'pt', zoom: 'cpu' });
+    const { ctx, context } = jvContext({ mode: 'map', lang: 'pt', zoom: 'cpu', params: { ...DEFAULT_PARAMS, ioMs: 50, load: 10_000 } });
     const young = shownPause(ctx, (e) => e.kind === 'gc.young' && e.t > 3000);
     const st = stateAt(ctx.timeline, SCENARIOS.orders, toStory('run', young.t, ctx.timeline) + SAFEPOINT_STORY_MS + 1);
     Object.assign(st.lanes['quarkus-jvm'].gc.pause!, { kind: 'gc.stall', stage: 'stopped', safepointMs: null });
@@ -547,5 +580,7 @@ describe('safepoint stages in the cpu block', () => {
     expect(text(getByTestId('cpu-gc-pause'))).toContain('Parada por alocação');
     expect(text(getByTestId('cpu-stopped'))).toContain('parados pelo GC');
     expect(queryByTestId('cpu-safepoint')).toBeNull();
+    expect(getByTestId('thread-flow')).toBeTruthy();
+    expect(queryByTestId('cpu-flow-held')).toBeNull();
   });
 });

@@ -240,6 +240,9 @@ export const UI_STRINGS = {
   'zoom.cpu.container': { pt: 'limite do container', en: 'container limit' },
   'zoom.cpu.noContainer': { pt: 'sem container', en: 'no container' },
   'zoom.cpu.queue': { pt: 'Fila de espera (threads sem núcleo)', en: 'Waiting queue (threads without a core)' },
+  'zoom.cpu.queueVirtual': { pt: 'Fila de espera (carriers e threads da JVM sem núcleo)', en: 'Waiting queue (carriers and JVM threads without a core)' },
+  'zoom.cpu.queueReady': { pt: 'as threads prontas para rodar, abaixo', en: 'the ready-to-run threads below' },
+  'zoom.cpu.queueAndReady': { pt: 'e as threads prontas para rodar, abaixo', en: 'and the ready-to-run threads below' },
   'zoom.cpu.queueEmpty': { pt: 'ninguém esperando', en: 'nobody waiting' },
   'zoom.cpu.notRunning': { pt: 'As threads aparecem quando a app começa a rodar.', en: 'Threads show up once the app runs.' },
   'zoom.cpu.note': {
@@ -255,7 +258,7 @@ export const UI_STRINGS = {
   'zoom.cpu.atSafepoint': { pt: 'já no safepoint', en: 'already at the safepoint' },
   'zoom.cpu.arriving': { pt: 'Chegando ao safepoint', en: 'Reaching the safepoint' },
   'zoom.cpu.atStop': { pt: 'Parado no safepoint', en: 'Stopped at the safepoint' },
-  'zoom.cpu.pauseSplit': { pt: 'chegada {a} ms + trabalho {b} ms', en: 'arrival {a} ms + work {b} ms' },
+  'zoom.cpu.pauseSplit': { pt: 'chegada {a} ms + trabalho do GC {b} ms', en: 'arrival {a} ms + GC work {b} ms' },
   'zoom.cpu.safepointNote': {
     pt: 'Cada thread para na próxima checagem de safepoint. Threads esperando banco ou rede já contam como paradas e não atrasam a pausa.',
     en: 'Each thread stops at its next safepoint check. Threads waiting on a database or the network already count as stopped and do not delay the pause.',
