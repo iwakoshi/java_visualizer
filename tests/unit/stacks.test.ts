@@ -53,6 +53,16 @@ describe('threadStacks', () => {
     expect(jit.filter((x) => x.frames.length === 0)).toHaveLength(jit.length - busy);
   });
 
+  it('gives idle carriers no frames and busy ones the request', () => {
+    const virtual = simulate(s, { ...DEFAULT_PARAMS, threads: 'virtual', ioMs: 50, load: 10000 });
+    const st = stateAt(virtual, s, 30000);
+    const idle = st.lanes.traditional.threads.filter((x) => x.idle).map((x) => x.name);
+    expect(idle).toHaveLength(3);
+    const app = threadStacks(st, 'traditional', s, virtual).filter((x) => x.kind === 'app');
+    expect(app).toHaveLength(4);
+    for (const x of app) expect(x.frames.length > 0, x.thread).toBe(!idle.includes(x.thread));
+  }, 20000);
+
   it('has no compiler threads on native', () => {
     const st = stateRun(60000);
     expect(threadStacks(st, 'native', s, tl).some((x) => x.kind === 'jit-c1' || x.kind === 'jit-c2')).toBe(false);

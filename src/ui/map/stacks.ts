@@ -10,7 +10,7 @@ export interface ThreadStack { thread: string; kind: 'main' | ThreadKind; frames
 /**
  * Thread stacks of a lane for the memory map. Before the lane is ready only `main` exists, running the current
  * startup step. Afterwards every thread of the state gets a stack: workers all show the request frames ending in
- * the active method (a declared simplification), busy compiler threads the method they compile, idle ones nothing.
+ * the active method (a declared simplification), busy compiler threads the method they compile, idle ones (and idle carriers) nothing.
  */
 export function threadStacks(state: SimState, lane: LaneId, s: Scenario, tl: Timeline): ThreadStack[] {
   const st = state.lanes[lane];
@@ -25,7 +25,7 @@ export function threadStacks(state: SimState, lane: LaneId, s: Scenario, tl: Tim
   let busy = busyCompilerThreads(tl.lanes.find((l) => l.lane === lane), state.phase, state.simMs);
   return st.threads.map((th): ThreadStack => {
     let frames: Frame[] = [];
-    if (th.kind === 'app') frames = request;
+    if (th.kind === 'app') frames = th.idle ? [] : request;
     else if ((th.kind === 'jit-c1' || th.kind === 'jit-c2') && busy > 0) {
       busy--;
       frames = [{ label: compiling === undefined ? '…' : String(compiling), kind: 'compile' }];

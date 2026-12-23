@@ -1,5 +1,5 @@
 import { activeProcessorCount } from '../flags/rules';
-import type { Params } from './types';
+import type { AppThreads, Params, SampledThread } from './types';
 import { APP_POOL_THREADS } from './constants';
 
 /** Requests/s the platform thread pool can hold: each request keeps a thread for its wait plus its CPU time. Infinity when virtual or ioMs = 0. */
@@ -13,6 +13,10 @@ export function poolCeilingRps(ioMs: number): number | null {
   return ioMs > 0 ? (APP_POOL_THREADS * 1000) / ioMs : null;
 }
 
+/**
+ * Requests in flight at one sample. The inputs (liveRps, cpuUs) must come from the same sample, never interpolated;
+ * `limit` means nothing before the lane is ready.
+ */
 export interface InFlight {
   total: number; onCpu: number; waiting: number;
   excessRps: number;                      // offered load above liveRps
@@ -27,7 +31,44 @@ export function inFlight(p: Params, x: { liveRps: number; cpuUs: number }): InFl
   const served = Math.min(p.load, x.liveRps);
   if (served <= 0) return { total: 0, onCpu: 0, waiting: 0, excessRps, limit };
   const maxThreads = p.threads === 'platform' ? APP_POOL_THREADS : Infinity;
-  const onCpu = Math.min(Math.max(1, Math.ceil((served * x.cpuUs) / 1e6)), activeProcessorCount(p), maxThreads);
+  // 1e-9: float noise on a whole number of CPUs must not add one
+  const onCpu = Math.min(Math.max(1, Math.ceil((served * x.cpuUs) / 1e6 - 1e-9)), activeProcessorCount(p), maxThreads);
   const total = Math.min(maxThreads, Math.max(onCpu, Math.round((served * (p.ioMs + x.cpuUs / 1000)) / 1000)));
   return { total, onCpu, waiting: total - onCpu, excessRps, limit };
+}
+
+/** Threads in the illustrative sample, at most. */
+export const SAMPLE_MAX = 12;
+/** Story ms between moves of the sample. */
+export const SAMPLE_TICK_MS = 400;
+/** Sampled threads shown on a core and ready to run, at most. */
+const SAMPLE_CPU_MAX = 4;
+const SAMPLE_READY_MAX = 3;
+
+const threadName = (kind: AppThreads, i: number) => `${kind === 'virtual' ? 'vt' : 'worker'}-${i}`;
+
+/** The `n` thread names of a kind, starting one further along the ring at every tick. */
+function ringNames(kind: AppThreads, n: number, storyMs: number): string[] {
+  const tick = Math.floor(storyMs / SAMPLE_TICK_MS);
+  return Array.from({ length: n }, (_, i) => threadName(kind, ((tick + i) % n) + 1));
+}
+
+/**
+ * Up to SAMPLE_MAX threads circulating between the places a request goes through; illustrative, the totals are in `f`.
+ * `ready` is used only when the CPU is the limit. The first `onCpu` names are the ones on the cores, in core order;
+ * cores beyond the sampled ones get the names after the sample.
+ */
+export function sampleThreads(f: InFlight, kind: AppThreads, storyMs: number): { sample: SampledThread[]; onCpu: string[] } {
+  const n = Math.min(SAMPLE_MAX, f.total);
+  const names = ringNames(kind, n, storyMs);
+  const cpu = Math.min(f.onCpu, n, SAMPLE_CPU_MAX);
+  const ready = f.limit === 'cpu' ? SAMPLE_READY_MAX : 0;
+  const sample = names.map((name, i): SampledThread => ({ name, place: i < cpu ? 'cpu' : i < cpu + ready ? 'ready' : 'waiting' }));
+  const extra = Array.from({ length: f.onCpu - cpu }, (_, i) => threadName(kind, n + i + 1));
+  return { sample, onCpu: [...names.slice(0, cpu), ...extra] };
+}
+
+/** Virtual threads mounted on `cpus` busy carriers when requests never wait: a ring over twice as many names. */
+export function mountedWithoutWait(cpus: number, storyMs: number): string[] {
+  return ringNames('virtual', 2 * cpus, storyMs).slice(0, cpus);
 }

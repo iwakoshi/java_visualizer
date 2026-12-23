@@ -1,5 +1,6 @@
 import type { Localized } from '../i18n/types';
 import type { HeapLayout } from './heap';
+import type { InFlight } from './threads';
 
 export type LaneId = 'traditional' | 'traditional-aot' | 'quarkus-jvm' | 'native';
 export type BlockId = 'source' | 'javac' | 'classloading' | 'memory' | 'engine' | 'cpu' | 'augmentation' | 'native-image' | 'aot-cache';
@@ -156,6 +157,8 @@ export interface GcState {
   } | null;
   concurrentThreads: number;
 }
+/** One thread of the illustrative sample: ready to run, on a core (or mounted on a carrier), or waiting. */
+export interface SampledThread { name: string; place: 'ready' | 'cpu' | 'waiting' }
 export interface SimState {
   storyMs: number; phase: Phase; simMs: number;
   lanes: Record<LaneId, {
@@ -164,8 +167,20 @@ export interface SimState {
     methods: MethodState[];
     rps: number;
     ready: boolean;
-    /** `paused`: a worker stopped by a GC pause, or already at its safepoint while the others arrive (never on a core). */
-    threads: { name: string; kind: 'app' | 'jit-c1' | 'jit-c2' | 'gc'; core: number | null; paused?: true }[];
+    /**
+     * `paused`: a worker stopped by a GC pause, or already at its safepoint while the others arrive (never on a core).
+     * `mounted`: the virtual thread running on this carrier. `idle`: a carrier with nothing to run, so not waiting for
+     * a core, and never `paused` (a parked thread is already safe).
+     */
+    threads: {
+      name: string; kind: 'app' | 'jit-c1' | 'jit-c2' | 'gc'; core: number | null;
+      paused?: true; mounted?: string; idle?: true;
+    }[];
+    /**
+     * Requests in flight and a sample of their threads; null when requests never wait (ioMs = 0) or the lane is not
+     * ready. Held at the pause's start while a pause is shown.
+     */
+    flight: (InFlight & { threads: AppThreads; sample: SampledThread[] }) | null;
     lastEvents: TimelineEvent[];   // até 5 mais recentes
     memory: MemoryState | null;    // null during the build phase
     gc: GcState;

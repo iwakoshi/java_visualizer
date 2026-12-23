@@ -2,8 +2,9 @@ import { PAUSE_DISPLAY_FLOOR, PAUSE_MIN_STORY_MS, SAFEPOINT_STORY_MS } from './c
 import { gcSummary, stopsApp } from './gcSummary';
 import { memoryAt } from './memory';
 import { activeProcessorCount, ciCompilerCount } from '../flags/rules';
+import { inFlight, mountedWithoutWait, sampleThreads } from './threads';
 import { STORY_TOTAL_MS, toSim, toStory } from './timescale';
-import type { GcState, LaneId, LaneTimeline, Phase, Scenario, SimState, TimelineEvent, Timeline } from './types';
+import type { GcState, LaneId, LaneTimeline, Params, Phase, Scenario, SimState, TimelineEvent, Timeline } from './types';
 
 type LaneState = SimState['lanes'][LaneId];
 type Thread = LaneState['threads'][number];
@@ -118,21 +119,27 @@ function arrivalAt(x: ShownPause, storyMs: number): number {
   return Math.min(1, (storyMs - x.from) / Math.min(SAFEPOINT_STORY_MS, (x.until - x.from) / 3));
 }
 
+/** What gcAt returns. */
+interface GcNow { gc: GcState; pauseThreads: number; arrival: number; since: { storyMs: number; simMs: number } | null }
+
 /**
  * GC at story ms `storyMs` (run phase, run ms `simMs`): the shown pause covering it, with its GC threads and the arrival
- * of the app threads at the safepoint (see arrivalAt), and the concurrent window at simMs.
+ * of the app threads at the safepoint (see arrivalAt), and the concurrent window at simMs. `since`: when the shown
+ * pause started, null outside one.
  */
-function gcAt(lane: LaneTimeline, tl: Timeline, storyMs: number, simMs: number, running: boolean): { gc: GcState; pauseThreads: number; arrival: number } {
+function gcAt(lane: LaneTimeline, tl: Timeline, storyMs: number, simMs: number, running: boolean): GcNow {
   const gc: GcState = { collector: lane.collector, pause: null, concurrentThreads: 0 };
   let pauseThreads = 0;
   let arrival = 1;
-  if (!running) return { gc, pauseThreads, arrival };
+  let since: GcNow['since'] = null;
+  if (!running) return { gc, pauseThreads, arrival, since };
   const shown = shownPauses(lane, tl);
   const i = countWhile(shown, (x) => x.from <= storyMs) - 1;
   if (i >= 0 && storyMs < shown[i].until) {
     const x = shown[i];
     const { durationMs, safepointMs } = x.event.data;
     arrival = arrivalAt(x, storyMs);
+    since = { storyMs: x.from, simMs: x.event.t };
     gc.pause = {
       kind: x.event.kind, durationMs: Number(durationMs), stretched: x.stretched, skipped: x.skipped,
       stage: arrival < 1 ? 'arriving' : 'stopped', safepointMs: safepointMs === undefined ? null : Number(safepointMs),
@@ -144,18 +151,50 @@ function gcAt(lane: LaneTimeline, tl: Timeline, storyMs: number, simMs: number, 
     const wi = countWhile(windows, (w) => w.start <= simMs) - 1;
     if (wi >= 0 && simMs < windows[wi].end) gc.concurrentThreads += windows[wi].threads;
   }
-  return { gc, pauseThreads, arrival };
+  return { gc, pauseThreads, arrival, since };
+}
+
+/** The app side of a lane: its threads before any core is claimed, and the requests in flight. */
+interface AppSide { app: Thread[]; flight: LaneState['flight'] }
+
+/**
+ * App threads at story ms `storyMs`, run ms `simMs`. Platform threads without a wait, or a lane still starting: a fixed
+ * list of workers. Platform with a wait: only the workers on a core. Virtual: one carrier per active CPU, the busy ones
+ * with a virtual thread mounted, the rest idle.
+ */
+function appSide(lane: LaneTimeline, p: Params, ready: boolean, storyMs: number, simMs: number): AppSide {
+  const apc = activeProcessorCount(p);
+  const worker = (name: string): Thread => ({ name, kind: 'app', core: null });
+  if (!ready || (p.threads === 'platform' && p.ioMs === 0)) {
+    return { app: Array.from({ length: Math.min(apc * 2, 8) }, (_, i) => worker(`worker-${i + 1}`)), flight: null };
+  }
+  let onCpu: string[];
+  let flight: AppSide['flight'] = null;
+  if (p.ioMs === 0) onCpu = mountedWithoutWait(apc, storyMs);
+  else {
+    // the lane may get ready inside a step: until the next sample, use the first one with a served rate
+    const at = Math.max(countWhile(lane.samples, (x) => x.t <= simMs) - 1, countWhile(lane.samples, (x) => x.t < lane.readyMs));
+    const f = inFlight(p, lane.samples[Math.min(at, lane.samples.length - 1)]);
+    const drawn = sampleThreads(f, p.threads, storyMs);
+    onCpu = drawn.onCpu;
+    flight = { ...f, threads: p.threads, sample: drawn.sample };
+  }
+  if (p.threads === 'platform') return { app: onCpu.map(worker), flight };
+  const app = Array.from({ length: apc }, (_, i): Thread => {
+    const carrier = worker(`ForkJoinPool-1-worker-${i + 1}`);
+    return i < onCpu.length ? { ...carrier, mounted: onCpu[i] } : { ...carrier, idle: true };
+  });
+  return { app, flight };
 }
 
 /**
  * Threads of a lane and the cores they hold. Order of claim: GC threads of a pause (workers stopped, never on a core),
  * then busy compiler threads, then concurrent GC threads, then workers. While the workers are still reaching the
  * safepoint (`arrival` < 1), the pause's GC threads have not started: the cores are claimed as outside a pause, and the
- * workers leave theirs one by one.
+ * workers leave theirs one by one. `app` comes from appSide; its idle carriers claim no core and do not stop.
  */
-function threadsFor(lane: LaneId, tl: Timeline, busy: number, gc: GcState, pauseThreads: number, arrival: number): Thread[] {
+function threadsFor(lane: LaneId, tl: Timeline, app: Thread[], busy: number, { gc, pauseThreads, arrival }: GcNow): Thread[] {
   const apc = activeProcessorCount(tl.params);
-  const workers = Math.min(apc * 2, 8);
   let core = 0;
   const claim = (t: Thread) => { if (core < apc) t.core = core++; return t; };
 
@@ -180,10 +219,11 @@ function threadsFor(lane: LaneId, tl: Timeline, busy: number, gc: GcState, pause
     const prefix = gc.collector === 'zgc' ? 'ZWorker#' : 'G1 Conc#';
     for (let i = 0; i < gc.concurrentThreads; i++) conc.push(claim({ name: `${prefix}${i}`, kind: 'gc', core: null }));
   }
-  const app: Thread[] = Array.from({ length: workers }, (_, i): Thread =>
-    stopped ? { name: `worker-${i + 1}`, kind: 'app', core: null, paused: true } : claim({ name: `worker-${i + 1}`, kind: 'app', core: null }));
-  if (gc.pause && !stopped) {
-    for (const t of app.slice(0, Math.floor(arrival * (app.length + 1)))) { t.core = null; t.paused = true; }
+  const running = app.filter((t) => !t.idle);
+  if (!stopped) running.forEach(claim);
+  if (gc.pause) {
+    const n = stopped ? running.length : Math.floor(arrival * (running.length + 1));
+    for (const t of running.slice(0, n)) { t.core = null; t.paused = true; }
   }
   return [...app, ...stw, ...jit, ...conc];
 }
@@ -201,18 +241,22 @@ export function stateAt(tl: Timeline, s: Scenario, storyMs: number): SimState {
     const sample = lane.samples[si];
     const reached = countWhile(lane.events, (e) => rank(e) < now || (rank(e) === now && e.t <= simMs));
     const running = phase === 'run';
-    const { gc, pauseThreads, arrival } = gcAt(lane, tl, ms, simMs, running);
+    const ready = running && simMs >= lane.readyMs;
+    const gcNow = gcAt(lane, tl, ms, simMs, running);
+    // a shown pause holds the app side at its start: the same threads arrive at the safepoint and wait there
+    const { app, flight } = appSide(lane, tl.params, ready, gcNow.since?.storyMs ?? ms, gcNow.since?.simMs ?? simMs);
     lanes[lane.lane] = {
       activeSegment: activeSegment(lane, phase, simMs),
       loadedClasses: lane.events.slice(0, reached)
         .filter((e) => e.kind === 'cl.load').map((e) => String(e.data.class)),
       methods: sample.methods.map((m) => ({ ...m })),
       rps: running ? sample.rps : 0,
-      ready: running && simMs >= lane.readyMs,
-      threads: running ? threadsFor(lane.lane, tl, sample.compilingThreads, gc, pauseThreads, arrival) : [],
+      ready,
+      threads: running ? threadsFor(lane.lane, tl, app, sample.compilingThreads, gcNow) : [],
+      flight,
       lastEvents: lane.events.slice(Math.max(0, reached - 5), reached),
       memory: running ? memoryAt(lane, s, tl.params, simMs) : null,
-      gc,
+      gc: gcNow.gc,
     };
   }
   return { storyMs: ms, phase, simMs, lanes };
