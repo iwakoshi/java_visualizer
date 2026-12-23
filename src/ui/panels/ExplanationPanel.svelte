@@ -9,9 +9,9 @@
   const latest = $derived(jv.state.lanes[lane].lastEvents.at(-1) ?? null);
   const caption = $derived.by(() => {
     if (!latest) return undefined;
-    const source = latest.data.source;
-    const bySource = typeof source === 'string' ? jv.scenario.sourceCaptions?.[source]?.[latest.kind] : undefined;
-    return bySource ?? jv.scenario.captions[latest.kind];
+    const { kind, data } = latest;
+    const specific = (key: unknown) => (typeof key === 'string' ? jv.scenario.sourceCaptions?.[key]?.[kind] : undefined);
+    return specific(data.source) ?? specific(data.reason) ?? jv.scenario.captions[kind];
   });
   const ref = $derived(latest ? jv.scenario.laneRefs?.[lane]?.[latest.kind] ?? jv.scenario.refs[latest.kind] : undefined);
 </script>

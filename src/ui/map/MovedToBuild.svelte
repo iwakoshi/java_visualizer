@@ -13,6 +13,7 @@
 <section class="moved" data-testid="moved-to-build" aria-label={t('movedToBuild.title', lang)}>
   <h3><Icon name="build" />{t('movedToBuild.title', lang)}</h3>
   <p>{t(`movedToBuild.${block}`, lang)}</p>
+  {#if block === 'engine'}<p>{t('movedToBuild.engineBets', lang)}</p>{/if}
   <button type="button" onclick={() => jv.zoomTo(lane, 'native-image')}>
     {t('movedToBuild.open', lang)} <span aria-hidden="true">→</span>
   </button>
