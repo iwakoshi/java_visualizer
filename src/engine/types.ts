@@ -10,6 +10,7 @@ export type NativeTier = 'aot';
 export type Collector = 'serial' | 'parallel' | 'g1' | 'zgc';
 export type GcChoice = 'default' | Collector;
 export type RamGb = 1 | 2 | 4 | 8 | 16;
+export type AppThreads = 'platform' | 'virtual';
 
 export interface Params {
   cores: number;                    // núcleos da máquina, 1..256
@@ -21,6 +22,8 @@ export interface Params {
   gc: GcChoice;                     // coletor pedido; 'default' = ergonomia da JVM
   ramGb: RamGb;                     // memória da máquina/container; heap máx = 25%
   aotCache: 'accepted' | 'rejected';   // JDK 25 AOT cache of the traditional-aot lane: usable or rejected at run time
+  threads: AppThreads;                 // app requests run on platform (pool) or virtual threads
+  ioMs: number;                        // wait per request (I/O), ms, 0..1000
 }
 
 export interface SourceFile { path: string; code: string }

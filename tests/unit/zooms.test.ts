@@ -184,6 +184,17 @@ describe('engine zoom', () => {
   });
 });
 
+describe('engine zoom flags', () => {
+  it('writes boolean flags as -XX:+/- and the others as -XX:Name=value', () => {
+    const { getByTestId } = mk({ zoom: 'engine', params: { ...DEFAULT_PARAMS, gc: 'serial' } });
+    const e = text(getByTestId('block-engine'));
+    expect(e).toContain('-XX:-UseCountedLoopSafepoints');
+    expect(e).toContain('-XX:LoopStripMiningIter=0');
+    expect(e).toContain('-XX:+TieredCompilation');
+    expect(e).toContain('-XX:TieredStopAtLevel=4');
+  });
+});
+
 describe('AOT cache in class loading and engine zooms', () => {
   const aot = { lane: 'traditional-aot' as const };
   const total = (root: HTMLElement) => within(root).getByTestId('engine-method-PriceCalculator.total');

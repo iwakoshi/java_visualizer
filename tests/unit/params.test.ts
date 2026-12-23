@@ -106,3 +106,18 @@ describe('startHeightReporter', () => {
     expect(CONFIG_KEYS).toContain('ram');
   });
 });
+
+describe('threads and io', () => {
+  it('parses threads and io, with fallback and clamping', () => {
+    expect(parse('').params).toMatchObject({ threads: 'platform', ioMs: 0 });
+    expect(parse('threads=virtual&io=50').params).toMatchObject({ threads: 'virtual', ioMs: 50 });
+    expect(parse('threads=green&io=abc').params).toMatchObject({ threads: 'platform', ioMs: 0 });
+    expect(parse('io=-5').params.ioMs).toBe(0);
+    expect(parse('io=5000').params.ioMs).toBe(1000);
+    expect(parse('io=12.6').params.ioMs).toBe(13);
+  });
+  it('serializes threads and io only when not default, and round-trips them', () => {
+    expect(toQuery(parse('threads=virtual&io=50'))).toBe('threads=virtual&io=50');
+    expect(toQuery(parse(''))).toBe('');
+  });
+});

@@ -12,7 +12,7 @@ export interface ViewConfig {
 }
 
 export const DEFAULT_PARAMS: Params = {
-  cores: 4, containerCpuLimit: null, beans: 50, load: 1000, tieredCompilation: true, tieredStopAtLevel: 4, gc: 'default', ramGb: 2, aotCache: 'accepted',
+  cores: 4, containerCpuLimit: null, beans: 50, load: 1000, tieredCompilation: true, tieredStopAtLevel: 4, gc: 'default', ramGb: 2, aotCache: 'accepted', threads: 'platform', ioMs: 0,
 };
 
 const BLOCKS: BlockId[] = ['source', 'javac', 'classloading', 'memory', 'engine', 'cpu', 'augmentation', 'native-image', 'aot-cache'];
@@ -61,6 +61,8 @@ export function parseConfig(q: URLSearchParams, knownScenarios: string[]): ViewC
     gc: GCS.find(g => g === q.get('gc')) ?? DEFAULT_PARAMS.gc,
     ramGb: RAMS.find(r => r === num(q.get('ram'))) ?? DEFAULT_PARAMS.ramGb,
     aotCache: q.get('aotCache') === 'rejected' ? 'rejected' : 'accepted',
+    threads: q.get('threads') === 'virtual' ? 'virtual' : 'platform',
+    ioMs: int(q.get('io'), DEFAULT_PARAMS.ioMs, 0, 1000),
   };
   return { scenario, mode, lanes, lane, zoom, t, autoplay: q.get('autoplay') === '1', speed, lang, params };
 }
@@ -68,7 +70,7 @@ export function parseConfig(q: URLSearchParams, knownScenarios: string[]): ViewC
 /** Every URL query key, in its canonical case. */
 export const CONFIG_KEYS = [
   'scenario', 'mode', 'lanes', 'lane', 'zoom', 't', 'autoplay', 'speed', 'lang',
-  'cores', 'cpuLimit', 'beans', 'load', 'tiered', 'stopAt', 'gc', 'ram', 'aotCache',
+  'cores', 'cpuLimit', 'beans', 'load', 'tiered', 'stopAt', 'gc', 'ram', 'threads', 'io', 'aotCache',
 ] as const;
 
 /**
@@ -109,5 +111,7 @@ export function toQuery(c: ViewConfig): string {
   if (p.gc !== d.gc) q.set('gc', p.gc);
   if (p.ramGb !== d.ramGb) q.set('ram', String(p.ramGb));
   if (p.aotCache === 'rejected') q.set('aotCache', 'rejected');
+  if (p.threads !== d.threads) q.set('threads', p.threads);
+  if (p.ioMs !== d.ioMs) q.set('io', String(p.ioMs));
   return q.toString();
 }

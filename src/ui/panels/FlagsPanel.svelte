@@ -2,15 +2,19 @@
   import type { BlockId, LaneId } from '../../engine/types';
   import type { FlagValue } from '../../flags/rules';
 
+  /** Flags of other areas the CPU zoom shows too. */
+  const CPU_ZOOM_EXTRAS = ['CICompilerCount', 'UseCountedLoopSafepoints', 'LoopStripMiningIter'];
+
   /**
    * Whether flag `f` governs the block in focus (no zoom, or a block without flags: every flag).
-   * The CPU zoom also shows CICompilerCount: it is derived from the CPU count (spec §6.2, item 6).
+   * The CPU zoom also shows CICompilerCount (derived from the CPU count, spec §6.2, item 6) and the
+   * loop safepoint flags (how fast the threads on the CPUs reach a safepoint).
    */
   export function inFocus(zoom: BlockId | null, f: FlagValue): boolean {
     if (zoom === 'aot-cache') return f.area === 'aot';
     if (zoom === 'memory') return f.area === 'gc';
     if (zoom === 'engine') return f.area === 'jit';
-    if (zoom === 'cpu') return f.area === 'cpu' || f.flag === 'CICompilerCount';
+    if (zoom === 'cpu') return f.area === 'cpu' || CPU_ZOOM_EXTRAS.includes(f.flag);
     return true;
   }
 

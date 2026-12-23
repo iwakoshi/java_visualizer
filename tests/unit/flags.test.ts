@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { activeProcessorCount, ciCompilerCount, computeFlags } from '../../src/flags/rules';
+import { DEFAULT_PARAMS } from '../../src/embed/params';
 import { ALL_LANES } from '../../src/engine/lanes';
 import { appliesTo, cliForm, inFocus } from '../../src/ui/panels/FlagsPanel.svelte';
 import type { Params } from '../../src/engine/types';
 
-const base: Params = { cores: 4, containerCpuLimit: null, beans: 50, load: 1000, tieredCompilation: true, tieredStopAtLevel: 4, gc: 'default', ramGb: 2, aotCache: 'accepted' };
+const base: Params = { cores: 4, containerCpuLimit: null, beans: 50, load: 1000, tieredCompilation: true, tieredStopAtLevel: 4, gc: 'default', ramGb: 2, aotCache: 'accepted', threads: 'platform', ioMs: 0 };
 const get = (p: Params, flag: string) => computeFlags(p).find((f) => f.flag === flag)!;
 
 describe('activeProcessorCount', () => {
@@ -139,5 +140,31 @@ describe('GC flags', () => {
   });
   it('memory zoom shows exactly the gc flags', () => {
     for (const f of computeFlags(base)) expect(inFocus('memory', f)).toBe(f.area === 'gc');
+  });
+});
+
+describe('thread and safepoint flags', () => {
+  const flag = (over: Partial<Params>, name: string) => computeFlags({ ...DEFAULT_PARAMS, ...over }).find((f) => f.flag === name);
+  it('virtual threads show the scheduler properties, platform threads the server pool', () => {
+    expect(flag({ threads: 'virtual' }, 'jdk.virtualThreadScheduler.parallelism')?.value).toBe('4');
+    expect(flag({ threads: 'virtual' }, 'jdk.virtualThreadScheduler.maxPoolSize')?.value).toBe('256');
+    expect(flag({ threads: 'virtual' }, 'server.tomcat.threads.max')).toBeUndefined();
+    expect(flag({}, 'server.tomcat.threads.max')?.value).toBe('200');
+    expect(flag({}, 'jdk.virtualThreadScheduler.parallelism')).toBeUndefined();
+  });
+  it('loop safepoint flags follow the collector', () => {
+    for (const gc of ['g1', 'zgc'] as const) {
+      expect(flag({ gc }, 'UseCountedLoopSafepoints')?.value).toBe('true');
+      expect(flag({ gc }, 'LoopStripMiningIter')?.value).toBe('1000');
+    }
+    for (const gc of ['serial', 'parallel'] as const) {
+      expect(flag({ gc }, 'UseCountedLoopSafepoints')?.value).toBe('false');
+      expect(flag({ gc }, 'LoopStripMiningIter')?.value).toBe('0');
+    }
+  });
+  it('the cpu zoom includes the loop safepoint flags; they do not apply to native', () => {
+    const f = flag({}, 'LoopStripMiningIter')!;
+    expect(inFocus('cpu', f)).toBe(true);
+    expect(appliesTo('native', f)).toBe(false);
   });
 });

@@ -1,4 +1,5 @@
-import type { Collector, LaneId, Params } from '../engine/types';
+import type { AppThreads, Collector, LaneId, Params } from '../engine/types';
+import { APP_POOL_THREADS } from '../engine/constants';
 import { heapLayout } from '../engine/heap';
 import type { Localized } from '../i18n/types';
 
@@ -137,6 +138,54 @@ function g1Flags(regionMb: number): FlagValue[] {
   ];
 }
 
+/** Safepoint polls inside C2 counted loops: G1 and ZGC turn them on (loop strip mining), Serial and Parallel do not. */
+function loopSafepointFlags(collector: Collector): FlagValue[] {
+  const on = collector === 'g1' || collector === 'zgc';
+  const rule: Localized = on
+    ? {
+        pt: 'Laços contados compilados pelo C2 checam o safepoint a cada 1000 iterações: um laço longo não segura a pausa.',
+        en: 'Counted loops compiled by C2 poll for a safepoint every 1000 iterations: a long loop does not hold up the pause.',
+      }
+    : {
+        pt: 'Laços contados compilados pelo C2 podem rodar sem checar o safepoint: um laço longo atrasa a chegada, e todas as outras threads esperam.',
+        en: 'Counted loops compiled by C2 may run without polling for a safepoint: a long loop delays reaching it, and every other thread waits.',
+      };
+  const source: FlagSource = on ? 'derived' : 'default';
+  return [
+    { flag: 'UseCountedLoopSafepoints', value: String(on), source, area: 'jit', rule },
+    { flag: 'LoopStripMiningIter', value: on ? '1000' : '0', source, area: 'jit', rule },
+  ];
+}
+
+/** What runs the app's requests: the virtual thread scheduler, or the server's pool of platform threads. */
+function appThreadFlags(threads: AppThreads, activeCpus: number): FlagValue[] {
+  if (threads === 'platform') {
+    return [{
+      flag: 'server.tomcat.threads.max', value: String(APP_POOL_THREADS), source: 'default', area: 'cpu',
+      rule: {
+        pt: `Padrão do servidor, não da JVM: ${APP_POOL_THREADS} threads no Tomcat. No Quarkus o equivalente é quarkus.thread-pool.max-threads = máx(8 × CPUs, 200). A simulação usa ${APP_POOL_THREADS} em todas as pistas.`,
+        en: `A server default, not a JVM one: ${APP_POOL_THREADS} threads in Tomcat. In Quarkus the equivalent is quarkus.thread-pool.max-threads = max(8 × CPUs, 200). The simulation uses ${APP_POOL_THREADS} in every lane.`,
+      },
+    }];
+  }
+  return [
+    {
+      flag: 'jdk.virtualThreadScheduler.parallelism', value: String(activeCpus), source: 'default', area: 'cpu',
+      rule: {
+        pt: 'Quantas carriers executam as threads virtuais: por padrão, uma por CPU ativa.',
+        en: 'How many carriers run the virtual threads: by default, one per active CPU.',
+      },
+    },
+    {
+      flag: 'jdk.virtualThreadScheduler.maxPoolSize', value: String(Math.max(activeCpus, 256)), source: 'default', area: 'cpu',
+      rule: {
+        pt: 'Limite de carriers quando o escalonador precisa compensar uma que ficou bloqueada: máx(parallelism, 256).',
+        en: 'Carrier limit when the scheduler has to make up for one that is blocked: max(parallelism, 256).',
+      },
+    },
+  ];
+}
+
 export function computeFlags(p: Params): FlagValue[] {
   const n = activeProcessorCount(p);
   const ci = ciCompilerCount(n, p);
@@ -185,6 +234,7 @@ export function computeFlags(p: Params): FlagValue[] {
       flag: 'CICompilerCount', value: String(ci.total), source: 'derived', area: 'jit',
       rule: ciRule(n, ci, p),
     },
+    ...loopSafepointFlags(collector),
     {
       flag: COLLECTOR_FLAG[collector], value: 'true', source: why === 'explicit' ? 'explicit' : 'derived', area: 'gc',
       rule: collectorRule(collector, why, n, p.ramGb),
@@ -243,6 +293,7 @@ export function computeFlags(p: Params): FlagValue[] {
         en: 'The ForkJoin common pool uses CPUs − 1 threads (minimum 1), since the calling thread also does work.',
       },
     },
+    ...appThreadFlags(p.threads, n),
     {
       flag: 'AOTCacheOutput', value: 'app.aot', source: 'explicit', area: 'aot',
       rule: {

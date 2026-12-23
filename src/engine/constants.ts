@@ -125,3 +125,7 @@ export const PAUSE_MIN_STORY_MS = 300;
  * paused share, but at least this much, so a lane with rare short pauses still shows one now and then. Illustrative.
  */
 export const PAUSE_DISPLAY_FLOOR = 0.03;
+
+// Threads and safepoints (spec 2026-12-23-threads-safepoints).
+/** Platform threads of the server pool, in every lane: the Tomcat default. */
+export const APP_POOL_THREADS = 200;

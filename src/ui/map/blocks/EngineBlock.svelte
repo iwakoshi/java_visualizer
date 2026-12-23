@@ -3,6 +3,7 @@
   import { cacheAccepted } from '../../../engine/lanes';
   import { computeFlags, activeProcessorCount, ciCompilerCount } from '../../../flags/rules';
   import { t } from '../../../i18n/i18n';
+  import { cliForm } from '../../panels/FlagsPanel.svelte';
   import { getJv } from '../../context';
   import { codeCachePct, counterZones, latestAt, pendingCompiler, tier3Entries, type Compiler } from '../jitView';
 
@@ -163,7 +164,7 @@
     </section>
 
     <p class="flags">
-      {#each flags as f (f.flag)}<code>-XX:{f.flag === 'TieredCompilation' ? (f.value === 'true' ? '+' : '-') + f.flag : `${f.flag}=${f.value}`}</code>{/each}
+      {#each flags as f (f.flag)}<code>{cliForm(f)}</code>{/each}
     </p>
   </div>
 {:else}

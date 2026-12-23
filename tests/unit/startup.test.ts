@@ -4,7 +4,7 @@ import { SCENARIOS } from '../../src/scenarios';
 import type { LaneId, Params } from '../../src/engine/types';
 
 const s = SCENARIOS.orders;
-const base: Params = { cores: 4, containerCpuLimit: null, beans: 50, load: 1000, tieredCompilation: true, tieredStopAtLevel: 4, gc: 'default', ramGb: 2, aotCache: 'accepted' };
+const base: Params = { cores: 4, containerCpuLimit: null, beans: 50, load: 1000, tieredCompilation: true, tieredStopAtLevel: 4, gc: 'default', ramGb: 2, aotCache: 'accepted', threads: 'platform', ioMs: 0 };
 const lane = (l: LaneId, p: Partial<Params> = {}) => buildLane(l, s, { ...base, ...p });
 
 describe('buildLane', () => {
