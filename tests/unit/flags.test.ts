@@ -5,7 +5,7 @@ import { ALL_LANES } from '../../src/engine/lanes';
 import { appliesTo, cliForm, inFocus } from '../../src/ui/panels/FlagsPanel.svelte';
 import type { Params } from '../../src/engine/types';
 
-const base: Params = { cores: 4, containerCpuLimit: null, beans: 50, load: 1000, tieredCompilation: true, tieredStopAtLevel: 4, gc: 'default', ramGb: 2, aotCache: 'accepted', threads: 'platform', ioMs: 0 };
+const base: Params = { cores: 4, containerCpuLimit: null, beans: 50, load: 1000, tieredCompilation: true, tieredStopAtLevel: 4, itemTypes: 2, inlining: true, gc: 'default', ramGb: 2, aotCache: 'accepted', threads: 'platform', ioMs: 0 };
 const get = (p: Params, flag: string) => computeFlags(p).find((f) => f.flag === flag)!;
 
 describe('activeProcessorCount', () => {
@@ -166,5 +166,14 @@ describe('thread and safepoint flags', () => {
     const f = flag({}, 'LoopStripMiningIter')!;
     expect(inFocus('cpu', f)).toBe(true);
     expect(appliesTo('native', f)).toBe(false);
+  });
+});
+
+describe('JIT details flags', () => {
+  it('Inline is explicit only when turned off; TypeProfileWidth is the default 2', () => {
+    const of = (p: Partial<Params>, flag: string) => computeFlags({ ...DEFAULT_PARAMS, ...p }).find((f) => f.flag === flag);
+    expect(of({}, 'Inline')).toMatchObject({ value: 'true', source: 'default', area: 'jit' });
+    expect(of({ inlining: false }, 'Inline')).toMatchObject({ value: 'false', source: 'explicit' });
+    expect(of({}, 'TypeProfileWidth')).toMatchObject({ value: '2', source: 'default', area: 'jit' });
   });
 });

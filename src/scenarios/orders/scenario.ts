@@ -7,11 +7,13 @@ import sourcesJson from './generated/sources.json';
 import bytecodeJson from './generated/bytecode.json';
 import apRoundsJson from './generated/ap-rounds.json';
 import augmentationJson from './generated/augmentation.json';
+import giftItemJson from './generated/gift-item.json';
 
 const sources: SourceFile[] = sourcesJson;
 const bytecode: MethodBytecode[] = bytecodeJson;
 const apRounds: ApRound[] = apRoundsJson;
 const augmentation = augmentationJson as GeneratedArtifact[];
+const giftItem: { sources: SourceFile[]; bytecode: MethodBytecode[] } = giftItemJson;
 
 const PKG = 'com.example.orders.';
 const appClasses = [
@@ -31,7 +33,18 @@ const classes: Scenario['classes'] = [
 const hotMethods: HotMethod[] = [
   {
     id: 'PriceCalculator.total', className: 'PriceCalculator', method: 'total',
-    callsPerRequest: 1, inlines: ['Item.price'], escapeAnalysis: true, polymorphicAfterMs: 40000,
+    callsPerRequest: 1, inlines: ['Item.price'], escapeAnalysis: true,
+    c2: {
+      bytes: 48,
+      calls: ['Order.items', 'ArrayList.iterator', 'Itr.hasNext', 'Itr.next'],
+      virtualCall: 'Item.price',
+      receivers: [
+        { className: 'Item', fromMs: 0 },
+        { className: 'DiscountedItem', fromMs: 40000 },
+        { className: 'GiftItem', fromMs: 80000 },
+      ],
+      object: { name: 'ArrayList$Itr', bytes: 32 },
+    },
     stack: ['OrderService.process'],
   },
   { id: 'Item.price', className: 'Item', method: 'price', callsPerRequest: 5, stack: ['OrderService.process', 'PriceCalculator.total'] },
@@ -126,7 +139,7 @@ const captions: Record<EventKind, Localized> = {
     'A JIT assumption no longer holds, for example a new subclass made the call polymorphic; the method falls back to the interpreter.'),
 };
 
-/** Class loading from the AOT cache is a different story from the generic cl.load caption. */
+/** Class loading from the AOT cache is a different story from the generic cl.load caption; each deopt reason has its own too. */
 const sourceCaptions: Scenario['sourceCaptions'] = {
   'aot-cache': {
     'cl.load': c(
@@ -137,6 +150,16 @@ const sourceCaptions: Scenario['sourceCaptions'] = {
     'cl.load': c(
       'A classe vem do AOT cache, mas com ZGC no JDK 25 os objetos arquivados do cache não são usados: só as classes. Carregar objetos do cache com qualquer coletor chega com o JEP 516 (JDK 26).',
       'The class comes from the AOT cache, but under ZGC in JDK 25 the cache\'s archived objects are not used: only the classes. Loading cached objects with any collector arrives with JEP 516 (JDK 26).'),
+  },
+  'class_check': {
+    'jit.deopt': c(
+      'O C2 tinha apostado que todos os itens eram do tipo Item. Chegou um DiscountedItem, a aposta caiu e o método volta ao interpretador até ser recompilado. É o funcionamento normal do C2.',
+      'C2 had bet that every item was an Item. A DiscountedItem arrived, the bet failed, and the method falls back to the interpreter until it is recompiled. This is how C2 normally works.'),
+  },
+  'bimorphic_or_optimized_type_check': {
+    'jit.deopt': c(
+      'O código do C2 tratava dois tipos de item. Chegou um terceiro, e o método volta ao interpretador. Na próxima compilação, o C2 deixa price() como chamada virtual.',
+      'The C2 code handled two item types. A third one arrived, and the method falls back to the interpreter. In the next compilation C2 leaves price() as a virtual call.'),
   },
 };
 
@@ -196,4 +219,12 @@ export const orders: Scenario = {
   sourceCaptions,
   refs,
   laneRefs,
+};
+
+/** The app whose orders also carry a `GiftItem` (3 item types). Everything else is shared with `orders`. */
+export const ordersWithGift: Scenario = {
+  ...orders,
+  sources: [...sources, ...giftItem.sources],
+  bytecode: [...bytecode, ...giftItem.bytecode],
+  classes: [...classes, { name: `${PKG}GiftItem`, loader: 'app' }],
 };

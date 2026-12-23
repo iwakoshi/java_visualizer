@@ -7,7 +7,7 @@ o visualizador. O app web **nunca roda Java**: ele só lê os JSONs commitados e
 | Módulo | O que é |
 | --- | --- |
 | `processor/` | `@GenerateAccessors` + `AccessorsProcessor` (annotation processor que gera `<Nome>Accessors`) |
-| `orders-app/` | App Quarkus 3.x (`quarkus-arc`): `Order`, `Item` (`@GenerateAccessors`), `DiscountedItem`, `OrderService` (`@ApplicationScoped` + `@Inject`), `PriceCalculator.total(Order)` (método quente) |
+| `orders-app/` | App Quarkus 3.x (`quarkus-arc`): `Order`, `Item` (`@GenerateAccessors`), `DiscountedItem`, `GiftItem` (o 3º tipo de item), `OrderService` (`@ApplicationScoped` + `@Inject`), `PriceCalculator.total(Order)` (método quente) |
 | `warmup-driver/` | `main` sem Quarkus que chama `OrderService.process` em laço; na 2ª metade usa `DiscountedItem` e torna polimórfico o call site `item.price()` |
 | `scripts/extract.mjs` | Build + extração dos JSONs |
 
@@ -33,6 +33,7 @@ O script roda `mvn clean package -DskipTests` em `content-src/`, depois escreve:
 | `ap-rounds.json` | rodadas do `javac -XprintRounds` (lidas do log do Maven) + fontes em `target/generated-sources/annotations` (`ApRound[]`) |
 | `augmentation.json` | classes de `target/quarkus-app/quarkus/generated-bytecode.jar`, classificadas pelo nome (`_Bean` → `di`, `_ClientProxy` → `proxy`, `Config` → `config`, resto → `other`); `javap -c` resumido de 3 delas (`GeneratedArtifact[]`) |
 | `jit-order.json` | `-XX:+PrintCompilation` do `warmup-driver` por 10 s, só métodos do cenário — apenas para validar a ordem do cenário, não é usado em runtime |
+| `gift-item.json` | o `.java` e o `javap -c -l -p` de `GiftItem`, à parte (`{ sources, bytecode }`); só entra no cenário com 3 tipos de item |
 
 `jit-order.json` muda a cada execução (tempos reais da máquina); os outros só mudam
 quando o código Java, o JDK ou a versão do Quarkus mudam.

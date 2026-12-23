@@ -7,7 +7,7 @@
   import { detectLang, t } from '../i18n/i18n';
   import type { Lang } from '../i18n/types';
   import { createClock } from '../player/clock.svelte';
-  import { DEFAULT_SCENARIO_ID, SCENARIOS } from '../scenarios';
+  import { SCENARIOS, scenarioFor } from '../scenarios';
   import { setJv } from './context';
   import CompareView from './compare/CompareView.svelte';
   import MapView from './map/MapView.svelte';
@@ -47,7 +47,7 @@
   // svelte-ignore state_referenced_locally
   const gate = autoplayGate;
 
-  const scenario = $derived(SCENARIOS[config.scenario] ?? SCENARIOS[DEFAULT_SCENARIO_ID]);
+  const scenario = $derived(scenarioFor(config.scenario, config.params.itemTypes));
   // Re-simulates whenever any param changes; the clock (and its storyMs) is untouched.
   const simulated = $derived(simulate(scenario, $state.snapshot(config.params)));
   /** Lanes on screen set the build scale; the map also counts its lane in focus, which Compare may have hidden. */

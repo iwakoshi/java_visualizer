@@ -12,6 +12,7 @@ export type Collector = 'serial' | 'parallel' | 'g1' | 'zgc';
 export type GcChoice = 'default' | Collector;
 export type RamGb = 1 | 2 | 4 | 8 | 16;
 export type AppThreads = 'platform' | 'virtual';
+export type ItemTypes = 1 | 2 | 3;
 
 export interface Params {
   cores: number;                    // núcleos da máquina, 1..256
@@ -20,6 +21,8 @@ export interface Params {
   load: number;                     // req/s oferecidas, 1..100000
   tieredCompilation: boolean;
   tieredStopAtLevel: 1 | 4;
+  itemTypes: ItemTypes;             // item types the orders carry
+  inlining: boolean;                // false = -XX:-Inline
   gc: GcChoice;                     // coletor pedido; 'default' = ergonomia da JVM
   ramGb: RamGb;                     // memória da máquina/container; heap máx = 25%
   aotCache: 'accepted' | 'rejected';   // JDK 25 AOT cache of the traditional-aot lane: usable or rejected at run time
@@ -30,12 +33,20 @@ export interface Params {
 export interface SourceFile { path: string; code: string }
 export interface BytecodeInstr { offset: number; text: string; line: number }
 export interface MethodBytecode { className: string; method: string; instructions: BytecodeInstr[] }
+/** What C2 does with a method, for the engine zoom and the deopt rules. */
+export interface C2Facts {
+  bytes: number;                                      // bytecode size of the method
+  calls: string[];                                    // calls always inlined in tier 4, in source order
+  receivers: { className: string; fromMs: number }[]; // types reaching the virtual call, by arrival (run ms)
+  virtualCall: string;                                // hot method id of that call
+  object: { name: string; bytes: number };            // allocation removed by escape analysis
+}
 export interface HotMethod {
   id: string; className: string; method: string;
   callsPerRequest: number;
   inlines?: string[];               // ids de HotMethod inlinados quando em tier 4
   escapeAnalysis?: boolean;
-  polymorphicAfterMs?: number;      // simMs de run em que o call site vira polimórfico → deopt
+  c2?: C2Facts;
   stack?: string[];                 // frames below this method during a request, outermost first (memory map)
 }
 export interface GeneratedArtifact { name: string; kind: 'di' | 'config' | 'proxy' | 'other'; code: string }
@@ -52,7 +63,7 @@ export interface Scenario {
   anonymousHotMethods: number;      // métodos "do resto da app" que entram na fila do JIT
   captions: Partial<Record<EventKind, Localized>>;
   refs: Partial<Record<EventKind, string>>;   // URL da fonte oficial
-  /** Captions for events that carry `data.source` (e.g. classes served from the AOT cache), overriding `captions`. */
+  /** Captions for events that carry `data.source` (e.g. classes served from the AOT cache) or `data.reason` (deopts), overriding `captions`. */
   sourceCaptions?: Partial<Record<string, Partial<Record<EventKind, Localized>>>>;
   laneRefs?: Partial<Record<LaneId, Partial<Record<EventKind, string>>>>;   // exceções de refs por pista
 }

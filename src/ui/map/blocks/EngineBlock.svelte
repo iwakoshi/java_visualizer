@@ -1,11 +1,13 @@
 <script lang="ts">
+  import type { DeoptReason } from '../../../engine/bets';
   import type { LaneId, MethodState } from '../../../engine/types';
   import { cacheAccepted } from '../../../engine/lanes';
   import { computeFlags, activeProcessorCount, ciCompilerCount } from '../../../flags/rules';
   import { t } from '../../../i18n/i18n';
   import { cliForm } from '../../panels/FlagsPanel.svelte';
   import { getJv } from '../../context';
-  import { codeCachePct, counterZones, latestAt, pendingCompiler, tier3Entries, type Compiler } from '../jitView';
+  import C2Panel from './C2Panel.svelte';
+  import { codeCachePct, counterZones, fmtFixed, latestAt, pendingCompiler, tier3Entries, type Compiler } from '../jitView';
 
   let { lane, zoomed = false }: { lane: LaneId; zoomed?: boolean } = $props();
 
@@ -21,20 +23,21 @@
   const params = $derived(jv.timeline.params);
   const named = $derived(jv.scenario.hotMethods.map((h) => {
     const m = st.methods.find((x) => x.id === h.id);
-    return { hot: h, id: h.id, tier: m?.tier ?? 0, label: tierLabel(m?.tier ?? 0), invocations: m?.invocations ?? 0, compiling: m?.compiling ?? false, profiled: m?.profiled ?? false };
+    return { id: h.id, tier: m?.tier ?? 0, label: tierLabel(m?.tier ?? 0), invocations: m?.invocations ?? 0, compiling: m?.compiling ?? false, profiled: m?.profiled ?? false };
   }));
   const codeCache = $derived(codeCachePct(st.methods));
   const fmt = (n: number) => Math.round(n).toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US');
 
   // ---- zoom: timeline-static data, derived once per timeline ----
   const laneTl = $derived(jv.timeline.lanes.find((l) => l.lane === lane) ?? null);
-  /** Per named method: when it entered tier 3 (and its count then), and when it was deoptimized. */
+  /** Per named method: when it entered tier 3 (and its count then), and when it was deoptimized, and why. */
   const history = $derived(new Map(jv.scenario.hotMethods.map((h) => [h.id, {
     tier3: laneTl ? tier3Entries(laneTl, h.id) : [],
-    deopts: laneTl?.events.filter((e) => e.kind === 'jit.deopt' && e.data.method === h.id).map((e) => ({ t: e.t })) ?? [],
+    deopts: laneTl?.events.filter((e) => e.kind === 'jit.deopt' && e.data.method === h.id).map((e) => ({ t: e.t, reason: e.data.reason as DeoptReason })) ?? [],
   }])));
   const ci = $derived(ciCompilerCount(activeProcessorCount(params), params));
   const flags = $derived(computeFlags(params).filter((f) => f.area === 'jit'));
+  const c2Methods = $derived(jv.scenario.hotMethods.flatMap((h) => (h.c2 ? [{ ...h, c2: h.c2 }] : [])));
   const namedIds = $derived(new Set(jv.scenario.hotMethods.map((h) => h.id)));
 
   // ---- zoom: clock-dependent bits ----
@@ -111,14 +114,8 @@
                 <span style:flex-grow={z.share}>{z.threshold}</span>
               {/each}
             </div>
-            {#if m.tier === 4 && (m.hot.inlines?.length || m.hot.escapeAnalysis)}
-              <div class="badges">
-                {#each m.hot.inlines ?? [] as callee (callee)}<span class="badge">{t('zoom.jit.inlined', lang)} {callee}</span>{/each}
-                {#if m.hot.escapeAnalysis}<span class="badge">{t('zoom.jit.escape', lang)}</span>{/if}
-              </div>
-            {/if}
             {#if m.deopt}
-              <div class="deopt"><span class="arrow" aria-hidden="true">↩</span> {t('zoom.jit.deopt', lang)} <span class="dim">({(m.deopt.t / 1000).toFixed(1)} s): {t('zoom.jit.deoptBack', lang)}</span></div>
+              <div class="deopt"><span class="arrow" aria-hidden="true">↩</span> deopt: {t(`zoom.c2.${m.deopt.reason}`, lang)} <span class="dim">({fmtFixed(m.deopt.t / 1000, 1, lang)} s): {t('zoom.jit.deoptBack', lang)}</span></div>
             {/if}
           </li>
         {/each}
@@ -162,6 +159,8 @@
       </ul>
       <p class="note">{t('zoom.jit.codeCacheNote', lang)}</p>
     </section>
+
+    {#each c2Methods as hot (hot.id)}<C2Panel {lane} {hot} />{/each}
 
     <p class="flags">
       {#each flags as f (f.flag)}<code>{cliForm(f)}</code>{/each}
@@ -221,8 +220,6 @@
   .fill.c2 { background: #a78bfa; }
   .marks { display: flex; gap: 2px; color: #9ca3af; font-size: 10.5px; font-variant-numeric: tabular-nums; }
   .marks span { flex-basis: 0; text-align: right; }
-  .badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
-  .badge { background: #a78bfa33; color: #c4b5fd; border: 1px solid #a78bfa88; border-radius: 4px; padding: 0 6px; font-size: 11.5px; }
   .deopt { margin-top: 4px; color: #fca5a5; font-size: 12px; }
   .arrow { display: inline-block; }
   .recent .arrow { animation: back 1s ease-in-out 3; }

@@ -81,6 +81,8 @@ próprios; vários na mesma página não interferem entre si. Mudar um atributo 
 | `io` | 0–1000 | `0` | Espera por requisição (E/S), em ms |
 | `tiered` | `0` | ligado | `0` = `-XX:-TieredCompilation` |
 | `stopAt` | `1` | `4` | `1` = `-XX:TieredStopAtLevel=1` |
+| `types` | `1`, `2`, `3` | `2` | Tipos de item nos pedidos: o 2º chega aos 40 s de execução e o 3º aos 80 s |
+| `inline` | `0` | ligado | `0` = `-XX:-Inline` |
 | `aotCache` | `accepted`, `rejected` | `accepted` | `rejected` = o cache AOT do treino não vale na execução (pista `traditional-aot`) |
 
 Valores inválidos são ignorados (cai no padrão).

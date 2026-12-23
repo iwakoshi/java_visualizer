@@ -42,6 +42,16 @@ export const AOT_PROFILE_C2_FACTOR = 0.6;
 export const AOT_PROFILED_TIER4_THRESHOLD = Math.round(AOT_PROFILE_C2_FACTOR * TIER4_INVOCATION_THRESHOLD);  // 3000
 /** Cost of one call, in µs, per tier (0 interpreted, 1/2/3 C1, 4 C2, aot native-image). */
 export const COST_US = { 0: 10, 1: 3, 2: 3.2, 3: 3.5, 4: 1, aot: 1.25 } as const;
+/**
+ * Factor on the cost of a virtual call site that sees a third receiver type, and of the C2 code around it: the ratio
+ * measured between 3 and 2 types on a local JDK 25 (29.4 ÷ 10.8; spec 2026-12-23-jit-details §7.1). Illustrative.
+ */
+export const THIRD_TYPE_FACTOR = 2.72;
+/**
+ * Factor on the cost of all C2 code with -XX:-Inline. Only the loop was measured; the value sits between C2 (1) and C1
+ * (3), at the same relative position as in that measurement (spec 2026-12-23-jit-details §7.4). Illustrative.
+ */
+export const NO_INLINE_C2_FACTOR = 2.4;
 /** Fraction of a CPU each busy compiler thread takes away from the app. */
 export const COMPILER_THREAD_CPU_SHARE = 0.8;
 /** Floor of CPUs left for the app while compiler threads run. */

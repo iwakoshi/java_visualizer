@@ -11,13 +11,13 @@ function fnv1a(text: string): number {
   return h >>> 0;
 }
 
-/** What the threads phase must not change: everything but the new `safepointMs` in event data. */
+/** What the threads phase must not change: everything but the later `safepointMs` and deopt `reason` in event data. */
 function fingerprint(p: Params): number {
   const lanes = simulate(SCENARIOS.orders, p).lanes.map(({ readyMs, segments, events, throughput }) => ({
     readyMs,
     segments,
     events: events.map((e) => {
-      const { safepointMs: _, ...data } = e.data;
+      const { safepointMs: _, reason: __, ...data } = e.data;
       return { ...e, data };
     }),
     throughput,

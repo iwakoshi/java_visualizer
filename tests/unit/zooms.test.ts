@@ -1,4 +1,4 @@
-import { fireEvent, render, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PARAMS, type ViewConfig } from '../../src/embed/params';
@@ -7,9 +7,10 @@ import { methodIds } from '../../src/engine/throughput';
 import { stateAt } from '../../src/engine/state';
 import { toStory } from '../../src/engine/timescale';
 import { SCENARIOS } from '../../src/scenarios';
-import type { LaneId, Phase, TimelineEvent } from '../../src/engine/types';
+import type { LaneId, Params, Phase, TimelineEvent } from '../../src/engine/types';
 import type { JvContext } from '../../src/ui/context';
 import MapView from '../../src/ui/map/MapView.svelte';
+import ExplanationPanel from '../../src/ui/panels/ExplanationPanel.svelte';
 import { jvContext } from './helpers/jv.svelte';
 
 function mk(over: Partial<ViewConfig> = {}) {
@@ -145,24 +146,23 @@ describe('execution cursor', () => {
 describe('engine zoom', () => {
   const total = (root: HTMLElement) => within(root).getByTestId('engine-method-PriceCalculator.total');
 
-  it('after the tier-4 compile of PriceCalculator.total shows C2 with Item.price inlined', async () => {
+  it('after the tier-4 compile of PriceCalculator.total the counters row shows C2 and no badge', async () => {
     const { getByTestId, ctx } = mk({ zoom: 'engine' });
-    const c2 = event(ctx, 'quarkus-jvm', (e) => e.kind === 'jit.compiled' && e.data.method === 'PriceCalculator.total' && e.data.tier === 4);
-    await seek(ctx, 'run', c2.t + 100);
-    const row = text(total(getByTestId('block-engine')));
-    expect(row).toContain('C2');
-    expect(row).toContain('inlined Item.price');
-    expect(row).toContain('escape analysis');
+    await seek(ctx, 'run', 39000);
+    const row = total(getByTestId('block-engine'));
+    expect(within(row).getByText('C2')).toBeTruthy();
+    expect(row.querySelector('.badge')).toBeNull();
   });
 
-  it('after jit.deopt goes back to interp with the polymorphic label', async () => {
+  it('after jit.deopt goes back to interp and says why', async () => {
     const { getByTestId, ctx } = mk({ zoom: 'engine' });
     const deopt = event(ctx, 'quarkus-jvm', (e) => e.kind === 'jit.deopt' && e.data.method === 'PriceCalculator.total');
     await seek(ctx, 'run', deopt.t + 50);
     const row = text(total(getByTestId('block-engine')));
     expect(row).toContain('interp');
-    expect(row).not.toContain('inlined Item.price');
-    expect(row).toContain('call site became polymorphic');
+    expect(row).toContain('a type the code did not expect arrived');
+    expect(row).toContain('40.0 s');
+    expect(row).not.toContain('polymorphic');
   });
 
   it('marks the counters at 200 and 5000 with tiered compilation', () => {
@@ -187,6 +187,173 @@ describe('engine zoom', () => {
     expect(text(getByTestId('jit-queue-c1'))).toContain('queued / compiling');
     expect(text(getByTestId('jit-queue-c1'))).toContain('C1 · 1 thread ·');
     expect(text(getByTestId('jit-queue-c2'))).toContain('C2 · 2 threads ·');
+  });
+});
+
+describe('C2 panel in the engine zoom', () => {
+  /** The engine zoom at run ms `at`; `tags` are the words next to each line of the tree. */
+  async function panelAt(at: number, params: Partial<Params> = {}, over: Partial<ViewConfig> = {}) {
+    const r = mk({ zoom: 'engine', params: { ...DEFAULT_PARAMS, ...params }, ...over });
+    await seek(r.ctx, 'run', at);
+    const panel = r.getByTestId('c2-panel');
+    const tree = within(panel).queryByTestId('c2-tree');
+    const row = text(r.getByTestId('engine-method-PriceCalculator.total'));
+    return { panel: text(panel), row, tree, treeText: tree ? text(tree) : '' };
+  }
+  /** Text of each line of the tree, without the lines nested under it. */
+  const lines = (tree: HTMLElement) => [...tree.querySelectorAll('li')].map((li) =>
+    [...li.childNodes].filter((n) => n.nodeName !== 'UL').map((n) => n.textContent).join('').replace(/\s+/g, ' ').trim());
+
+  it('compiled with two types: everything is inlined and the iterator is eliminated', async () => {
+    const { panel, tree } = await panelAt(60000);
+    expect(panel).toContain('What C2 did with PriceCalculator.total()');
+    expect(lines(tree!)).toEqual([
+      'total() 48 bytes',
+      'Order.items() inlined', 'ArrayList.iterator() inlined', 'Itr.hasNext() inlined', 'Itr.next() inlined',
+      'price() the code knows 2 types', 'Item.price() inlined', 'DiscountedItem.price() inlined',
+    ]);
+    expect(tree!.tagName).toBe('UL');
+    expect(tree!.querySelectorAll('ul ul ul > li')).toHaveLength(2);
+    expect(panel).toContain('ArrayList$Itr');
+    expect(panel).toContain('eliminated');
+    expect(panel).toContain('class_check');
+    expect(panel).toContain('40.0 s');
+    expect(panel).toContain('Methods that inlined total() are discarded too. Only total() is shown here. The recovery time is illustrative.');
+    expect(panel).toContain('-Xlog:deoptimization=debug');
+    expect(panel).toContain('-XX:+UnlockDiagnosticVMOptions -XX:+PrintInlining');
+  });
+
+  it('compiled with one type: only Item.price() is under price()', async () => {
+    const { tree } = await panelAt(39000);
+    expect(lines(tree!).slice(-2)).toEqual(['price() the code knows 1 type', 'Item.price() inlined']);
+  });
+
+  it('three types: price() stays a virtual call, the object is still eliminated', async () => {
+    const { panel, tree } = await panelAt(110000, { itemTypes: 3 });
+    expect(lines(tree!).at(-1)).toBe('price() virtual call: 3 types, C2 profiles 2');
+    expect(panel).not.toContain('GiftItem.price()');
+    expect(panel).toContain('eliminated');
+    expect(panel).toContain('bimorphic_or_optimized_type_check');
+  });
+
+  it('without inlining every line is a call and the object is allocated', async () => {
+    const { panel, tree, treeText } = await panelAt(110000, { itemTypes: 3, inlining: false });
+    expect(lines(tree!).slice(1)).toEqual([
+      'Order.items() call', 'ArrayList.iterator() call', 'Itr.hasNext() call', 'Itr.next() call', 'price() call the code knows 2 types',
+    ]);   // the code was compiled before the third type and still holds
+    expect(treeText).not.toContain('inlined');
+    expect(panel).not.toContain('Methods that inlined');
+    expect(panel).toContain('Only total() is shown here. The recovery time is illustrative.');
+    expect(panel).toMatch(/allocated: 32 bytes per call, ≈ \d+\.\d\d MB\/s/);
+    expect(panel).toContain("little next to the model's 20 KB per request");
+    expect(panel).toContain('without inlining, code that knows 2 types already makes a virtual call, which accepts any type: there was no bet to undo');
+  });
+
+  it('without inlining, price() counts the types the code knows: one, or three when compiled after the third', async () => {
+    expect(lines((await panelAt(39000, { inlining: false })).tree!).at(-1)).toBe('price() call the code knows 1 type');
+    cleanup();
+    const late = await panelAt(119000, { itemTypes: 3, cores: 1, inlining: false });
+    expect(lines(late.tree!).at(-1)).toBe('price() call the code knows 3 types');
+  });
+
+  it('a rate below 0.01 MB/s is shown as such', async () => {
+    expect((await panelAt(39000, { load: 100, inlining: false })).panel).toContain('per call, < 0.01 MB/s');
+  });
+
+  it('just after the deopt the tree goes away', async () => {
+    const { panel, tree } = await panelAt(40100);
+    expect(panel).toContain('back in the interpreter');
+    expect(panel).toContain('allocated: 32 bytes per call');
+    expect(tree).toBeNull();
+  });
+
+  it('once C1 has compiled it again, no longer says it is in the interpreter', async () => {
+    const r = mk({ zoom: 'engine' });
+    const c1 = event(r.ctx, 'quarkus-jvm', (e) => e.kind === 'jit.compiled' && e.data.method === 'PriceCalculator.total' && e.data.tier === 3 && e.t > 40000);
+    await seek(r.ctx, 'run', c1.t + 100);
+    const panel = text(r.getByTestId('c2-panel'));
+    expect(panel).toContain('total() has left the interpreter (C1)');
+    expect(panel).not.toContain('back in the interpreter');
+  });
+
+  it('before the app is ready: waiting, no type and no allocation listed', async () => {
+    const { panel, tree } = await panelAt(50000, { beans: 2000 }, { lane: 'traditional' });
+    expect(panel).toContain('has not reached tier 4 yet');
+    expect(tree).toBeNull();
+    expect(panel).not.toContain('allocated');
+    expect(panel).not.toContain('DiscountedItem');
+  });
+
+  it('C1 only: says C2 does not run, and speaks of no C2 compile or recovery', async () => {
+    const { panel, tree } = await panelAt(110000, { itemTypes: 3, tieredStopAtLevel: 1 });
+    expect(panel).toContain('C2 does not run');
+    expect(tree).toBeNull();
+    expect(panel).toContain('GiftItem');
+    expect(panel).not.toContain('before C2');
+    expect(panel).not.toContain('Methods that inlined');
+    expect(panel).not.toContain('The recovery time');
+    expect(panel).toContain('-Xlog:deoptimization=debug');
+  });
+
+  it('1 CPU, three types: explains why the third caused no deopt', async () => {
+    expect((await panelAt(110000, { itemTypes: 3, cores: 1 })).panel).toContain('the 3rd type arrived before the C2 code was ready: there was no bet to undo');
+  });
+
+  it('very low load: C2 had not compiled at either arrival, and both texts hold', async () => {
+    const { panel } = await panelAt(110000, { itemTypes: 3, load: 50 });
+    expect(panel).toContain('the 2nd type arrived before the C2 code was ready');
+    expect(panel).toContain('the 3rd type arrived before the C2 code was ready');
+    expect(panel).not.toContain('recompiled');
+  });
+
+  it('speaks of discarded code and recovery only once a listed type caused a deopt', async () => {
+    const NOTE = 'Only total() is shown here';
+    for (const [at, params] of [[110000, { itemTypes: 1 }], [39000, {}], [39000, { cores: 1 }], [110000, { itemTypes: 3, load: 50 }]] as const) {
+      const { panel } = await panelAt(at, params);
+      expect(panel).not.toContain(NOTE);
+      expect(panel).not.toContain('Methods that inlined');
+      expect(panel).toContain('-Xlog:deoptimization=debug');
+      cleanup();
+    }
+    expect((await panelAt(40100)).panel).toContain(`Methods that inlined total() are discarded too. ${NOTE}`);
+  });
+
+  it('without inlining, explains in Portuguese why the third type broke no bet', async () => {
+    expect((await panelAt(110000, { itemTypes: 3, inlining: false }, { lang: 'pt' })).panel)
+      .toContain('sem inlining, o código que conhece 2 tipos já faz uma chamada virtual, que aceita qualquer tipo: não havia aposta para desfazer');
+  });
+
+  it('is written in Portuguese too', async () => {
+    const { panel, treeText } = await panelAt(60000, {}, { lang: 'pt' });
+    expect(panel).toContain('O que o C2 fez com PriceCalculator.total()');
+    expect(treeText).toContain('Item.price() embutido');
+    expect(treeText).toContain('o código conhece 2 tipos');
+    expect(panel).toContain('chegou um tipo que o código não esperava');
+  });
+
+  it('writes decimals as the language does', async () => {
+    const pt = await panelAt(40100, {}, { lang: 'pt' });
+    expect(pt.panel).toContain('40,0 s');
+    expect(pt.panel).toMatch(/≈ 0,\d\d MB\/s/);
+    expect(pt.panel).not.toMatch(/\d\.\d/);
+    expect(pt.row).toContain('(40,0 s)');
+    cleanup();
+    expect((await panelAt(39000, { load: 100, inlining: false }, { lang: 'pt' })).panel).toContain('por chamada, < 0,01 MB/s');
+  });
+
+  it('the native engine zoom says there are no bets at run time; its class loading does not', () => {
+    expect(text(mk({ zoom: 'engine', lane: 'native' }).getByTestId('moved-to-build'))).toContain('no bets at run time');
+    cleanup();
+    expect(text(mk({ zoom: 'classloading', lane: 'native' }).getByTestId('moved-to-build'))).not.toContain('no bets');
+  });
+
+  it('the explanation panel has a caption for each deopt reason', async () => {
+    const { ctx, context } = jvContext({ lang: 'en', params: { ...DEFAULT_PARAMS, itemTypes: 3 } });
+    const { getByTestId } = render(ExplanationPanel, { context });
+    await seek(ctx, 'run', 40000);
+    expect(text(getByTestId('explanation-panel'))).toContain('C2 had bet that every item was an Item.');
+    await seek(ctx, 'run', 80000);
+    expect(text(getByTestId('explanation-panel'))).toContain('The C2 code handled two item types.');
   });
 });
 

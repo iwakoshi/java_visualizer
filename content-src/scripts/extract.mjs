@@ -58,8 +58,8 @@ function build() {
 
 // ---------------------------------------------------------------- sources.json
 
-function extractSources() {
-  return SCENARIO_CLASSES.map((cls) => ({
+function extractSources(classes) {
+  return classes.map((cls) => ({
     path: sourcePath(cls),
     code: readFileSync(join(APP_SRC, sourcePath(cls)), 'utf8'),
   }));
@@ -119,8 +119,8 @@ export function parseJavap(text, className, fqcn) {
   return methods;
 }
 
-function extractBytecode() {
-  return SCENARIO_CLASSES.flatMap((cls) => {
+function extractBytecode(classes) {
+  return classes.flatMap((cls) => {
     const classFile = join(APP_CLASSES, PACKAGE_DIR, `${cls}.class`);
     const text = run('javap', ['-c', '-l', '-p', classFile]);
     return parseJavap(text, cls, `com.example.orders.${cls}`);
@@ -256,18 +256,20 @@ function main() {
   const buildLog = build();
   mkdirSync(OUT, { recursive: true });
 
-  const bytecode = extractBytecode();
+  const bytecode = extractBytecode(SCENARIO_CLASSES);
   const total = bytecode.find((m) => m.className === 'PriceCalculator' && m.method === 'total');
   if (!total || total.instructions.some((i) => i.line <= 0)) {
     throw new Error('PriceCalculator.total sem bytecode ou com instrução sem linha');
   }
 
   console.log(`Escrevendo em ${OUT}:`);
-  writeJson('sources.json', extractSources());
+  writeJson('sources.json', extractSources(SCENARIO_CLASSES));
   writeJson('bytecode.json', bytecode);
   writeJson('ap-rounds.json', extractApRounds(buildLog));
   writeJson('augmentation.json', extractAugmentation());
   writeJson('jit-order.json', extractJitOrder());
+  // À parte: só entra no cenário quando os pedidos têm 3 tipos de item.
+  writeJson('gift-item.json', { sources: extractSources(['GiftItem']), bytecode: extractBytecode(['GiftItem']) });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

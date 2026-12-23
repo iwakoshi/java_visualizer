@@ -150,8 +150,8 @@ function consoleErrors(page: Page): string[] {
 }
 
 /** `scrollWidth` once it has held for half a second: it is briefly larger just after load. */
-async function settledScrollWidth(page: Page): Promise<number> {
-  await page.getByTestId('block-cpu').waitFor();
+async function settledScrollWidth(page: Page, block = 'block-cpu'): Promise<number> {
+  await page.getByTestId(block).waitFor();
   const handle = await page.waitForFunction(() => {
     const w = window as unknown as { settle?: { width: number; since: number } };
     const width = document.documentElement.scrollWidth;
@@ -185,5 +185,36 @@ test('at 360px the virtual-thread CPU zoom adds no horizontal overflow', async (
   await page.goto(CPU_ZOOM_VIRTUAL);
   await expect(page.getByTestId('thread-flow')).toBeVisible();
   expect(await settledScrollWidth(page)).toBeLessThanOrEqual(baseline);
+  expect(errors).toEqual([]);
+});
+
+const JIT_ZOOM = '/embed.html?mode=map&zoom=jit&lane=traditional&types=3&t=36&lang=en';
+
+test('zoom=jit with types=3 shows the inlining tree and the deopt reason without console errors', async ({ page }) => {
+  const errors = consoleErrors(page);
+  await page.goto(JIT_ZOOM);
+  await expect(page.getByTestId('c2-tree')).toBeVisible();
+  await expect(page.getByTestId('c2-tree')).toContainText('virtual call');
+  await expect(page.getByTestId('c2-panel')).toContainText('bimorphic_or_optimized_type_check');
+  expect(errors).toEqual([]);
+});
+
+test('types=3 and inline=0 explain the throughput chart without console errors', async ({ page }) => {
+  const errors = consoleErrors(page);
+  await page.goto('/embed.html?types=3&lang=en');
+  await expect(page.getByTestId('jit-text')).toContainText('about 2.7×');
+  await page.goto('/embed.html?inline=0&lang=en');
+  await expect(page.getByTestId('jit-text')).toContainText('loses most of its gain');
+  expect(errors).toEqual([]);
+});
+
+test('at 360px the C2 panel adds no horizontal overflow', async ({ page }) => {
+  const errors = consoleErrors(page);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(JIT_ZOOM.replace('zoom=jit', 'zoom=cpu'));
+  const baseline = await settledScrollWidth(page);
+  await page.goto(JIT_ZOOM);
+  await expect(page.getByTestId('c2-tree')).toBeVisible();
+  expect(await settledScrollWidth(page, 'block-engine')).toBeLessThanOrEqual(baseline);
   expect(errors).toEqual([]);
 });

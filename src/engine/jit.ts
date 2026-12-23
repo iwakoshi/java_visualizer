@@ -1,5 +1,6 @@
 import { activeProcessorCount, ciCompilerCount } from '../flags/rules';
 import type { Collector, EventKind, HotMethod, MethodState, Params, Scenario, Tier, TimelineEvent } from './types';
+import { brokenBet, costFactorsAt, typesSeen } from './bets';
 import * as C from './constants';
 import { cacheAccepted, type JitLane } from './lanes';
 import { callsPerRequestMap, capacityRps, createGcLoop, methodIds, type ThroughputSample } from './throughput';
@@ -11,7 +12,7 @@ interface SimMethod extends MethodState {
   calls: number;
   hot?: HotMethod;
   tierBase: number;   // invocations when the method entered tier 2/3 (the step to tier 4 counts from here)
-  deopted: boolean;   // the polymorphic call site already caused its deopt
+  known: number;      // receiver types the C2 code was compiled for (methods with C2Facts, tier 4)
 }
 interface Job { m: SimMethod; target: Tier; enqueuedAt: number }
 interface CompilerThread { compiler: Compiler; job: (Job & { finishAt: number }) | null }
@@ -34,8 +35,9 @@ export function runJit(
   // the training profile only helps when tiered compilation can reach C2
   const profiled = cacheAccepted(lane, p) && p.tieredCompilation && p.tieredStopAtLevel === 4;
   const methods: SimMethod[] = methodIds(s).map((id) => ({
-    id, tier: 0, invocations: 0, compiling: false, calls: calls.get(id) ?? 1, hot: hotById.get(id), tierBase: 0, deopted: false, profiled,
+    id, tier: 0, invocations: 0, compiling: false, calls: calls.get(id) ?? 1, hot: hotById.get(id), tierBase: 0, known: 0, profiled,
   }));
+  const factorsAt = costFactorsAt(s, p);
   const queues: Record<Compiler, Job[]> = { c1: [], c2: [] };
   const threads: CompilerThread[] = [
     ...Array.from({ length: c1 }, (): CompilerThread => ({ compiler: 'c1', job: null })),
@@ -51,10 +53,16 @@ export function runJit(
     m.tier = target;
     m.compiling = false;
     if (target === 2 || target === 3) m.tierBase = m.invocations;
-    emit(t, 'jit.compiled', target === 4 && m.hot?.escapeAnalysis
+    if (target === 4 && m.hot?.c2) m.known = typesSeen(m.hot.c2, p, t);
+    emit(t, 'jit.compiled', target === 4 && p.inlining && m.hot?.escapeAnalysis
       ? { method: m.id, tier: target, escapeAnalysis: true }
       : { method: m.id, tier: target });
-    if (target === 4) m.hot?.inlines?.forEach((inlined) => emit(t, 'jit.inline', { method: m.id, inlined }));
+    if (target !== 4 || !p.inlining) return;
+    for (const inlined of m.hot?.inlines ?? []) {
+      // with 3 receiver types C2 keeps the virtual call instead of inlining its targets
+      if (m.known >= 3 && inlined === m.hot?.c2?.virtualCall) continue;
+      emit(t, 'jit.inline', { method: m.id, inlined });
+    }
   };
 
   const startNext = (th: CompilerThread, at: number) => {
@@ -98,16 +106,16 @@ export function runJit(
       }
     }
 
-    // 2. call site turned polymorphic: the C2 code's assumption fails → back to the interpreter
+    // 2. a receiver type the C2 code did not know arrived: its bet fails → back to the interpreter
     for (const m of methods) {
-      const after = m.hot?.polymorphicAfterMs;
-      if (after !== undefined && !m.deopted && m.tier === 4 && t >= after) {
-        m.deopted = true;
+      if (m.tier !== 4 || !m.hot?.c2) continue;
+      const reason = brokenBet(m.known, typesSeen(m.hot.c2, p, t), p);
+      if (reason) {
         m.tier = 0;
         m.invocations = 0;
         m.tierBase = 0;
         m.profiled = false;   // the training profile no longer describes this method
-        emit(t, 'jit.deopt', { method: m.id, tier: 0 });
+        emit(t, 'jit.deopt', { method: m.id, tier: 0, reason });
       }
     }
 
@@ -117,7 +125,8 @@ export function runJit(
     // 4. compiler and concurrent GC threads compete with app threads for the CPUs; GC pauses and barriers cut capacity
     const busy = threads.filter((th) => th.job).length;
     const appCpus = Math.max(C.MIN_APP_CPUS, apc - busy * C.COMPILER_THREAD_CPU_SHARE);
-    const { served, ...step } = gc.step(t, appCpus, (cpus) => capacityRps(methods, calls, cpus));
+    const factorOf = factorsAt(t);
+    const { served, ...step } = gc.step(t, appCpus, (cpus) => capacityRps(methods, calls, cpus, factorOf));
     samples.push({ t, methods: snapshot(), compilingThreads: busy, ...step });
 
     // 5. serve traffic for this step; counters crossing a threshold enqueue a compilation
