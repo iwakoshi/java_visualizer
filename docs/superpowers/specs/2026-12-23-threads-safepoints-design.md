@@ -1,6 +1,6 @@
 # Threads virtuais e safepoints — Design
 
-Data: 2026-12-23 · Status: aguardando aprovação
+Data: 2026-12-23 · Status: aprovado
 
 Complementa os designs da v1 (`2026-12-08`), da pista AOT cache (`2026-12-17-aot-cache-lane`), do mapa de memória (`2026-12-17-memory-map`) e da fase de GC (`2026-12-18-gc-phase`). Tudo que este documento não muda continua valendo de lá: números ilustrativos, PT/EN, embed, motor determinístico.
 
