@@ -469,8 +469,8 @@ export const UI_STRINGS = {
   'mem.stacks.each': { pt: '1 MB reservado por thread', en: '1 MB reserved per thread' },
   'mem.stacks.idle': { pt: 'ociosa', en: 'idle' },
   'mem.stacks.pool': {
-    pt: 'pool: até {n} threads, 1 MB reservado cada (reservado não é usado)',
-    en: 'pool: up to {n} threads, 1 MB reserved each (reserved is not used)',
+    pt: 'pool: até {n} threads, 1 MB reservado cada (reservar não é usar)',
+    en: 'pool: up to {n} threads, 1 MB reserved each (reserved is not the same as used)',
   },
   'mem.stacks.virtual': { pt: '≈ {n} pilhas de threads virtuais guardadas no heap', en: '≈ {n} virtual thread stacks kept in the heap' },
   'mem.stacks.virtualOne': { pt: '≈ 1 pilha de thread virtual guardada no heap', en: '≈ 1 virtual thread stack kept in the heap' },

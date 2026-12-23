@@ -363,7 +363,7 @@ describe('memory zoom: stacks of the app threads', () => {
   it('platform threads with a wait: the pool and its reserved stacks', async () => {
     const { getByTestId, queryByTestId } = await stacksOf({ ioMs: 50 });
     expect(text(within(getByTestId('mem-stacks')).getByTestId('stacks-pool')).trim())
-      .toBe('pool: até 200 threads, 1 MB reservado cada (reservado não é usado)');
+      .toBe('pool: até 200 threads, 1 MB reservado cada (reservar não é usar)');
     expect(queryByTestId('stacks-virtual')).toBeNull();
   });
 
