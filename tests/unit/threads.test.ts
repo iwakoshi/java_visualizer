@@ -12,6 +12,27 @@ function sim(over: Partial<Params> = {}): Timeline {
   return cache.get(key)!;
 }
 const laneOf = (tl: Timeline, id: LaneId): LaneTimeline => tl.lanes.find((l) => l.lane === id)!;
+/** Path and values of the first difference, null when equal. Exact (Object.is); toEqual on whole timelines takes seconds. */
+function firstDifference(a: unknown, b: unknown, path: string): string | null {
+  if (Object.is(a, b)) return null;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return `${path}: ${String(a)} vs ${String(b)}`;
+  const x = a as Record<string, unknown>, y = b as Record<string, unknown>;
+  const keys = Object.keys(x), others = Object.keys(y);
+  for (const k of keys) {
+    const diff = k in y ? firstDifference(x[k], y[k], `${path}.${k}`) : `${path}.${k}: missing on the right`;
+    if (diff) return diff;
+  }
+  return others.length === keys.length ? null : `${path}: ${keys.length} vs ${others.length} entries`;
+}
+function expectSameLanes(a: Timeline, b: Timeline, fields: ('samples' | 'events' | 'throughput')[]) {
+  expect(b.lanes.length).toBe(a.lanes.length);
+  a.lanes.forEach((l, i) => {
+    for (const f of fields) {
+      expect(l[f].length, `${l.lane}.${f}`).toBeGreaterThan(0);
+      expect(firstDifference(l[f], b.lanes[i][f], `${l.lane}.${f}`)).toBeNull();
+    }
+  });
+}
 const at = (l: LaneTimeline) => l.samples.filter((x) => x.t >= 60000);
 
 // several full simulations per case: generous timeout for a loaded parallel suite
@@ -19,10 +40,7 @@ describe('pool limit in the throughput loops (spec §6)', { timeout: 20000 }, ()
   it('no wait: virtual equals platform in every lane (rule 2)', () => {
     for (const cores of [1, 4, 256]) {
       const a = sim({ cores, load: 100000 }), b = sim({ cores, load: 100000, threads: 'virtual' });
-      a.lanes.forEach((l, i) => {
-        expect(b.lanes[i].samples).toEqual(l.samples);
-        expect(b.lanes[i].events).toEqual(l.events);
-      });
+      expectSameLanes(a, b, ['samples', 'events']);
     }
   });
 
@@ -37,12 +55,12 @@ describe('pool limit in the throughput loops (spec §6)', { timeout: 20000 }, ()
 
   it('virtual: the wait does not change capacity (rule 4)', () => {
     const a = sim({ threads: 'virtual', load: 10000 }), b = sim({ threads: 'virtual', load: 10000, ioMs: 50 });
-    a.lanes.forEach((l, i) => expect(b.lanes[i].throughput).toEqual(l.throughput));
+    expectSameLanes(a, b, ['throughput']);
   });
 
   it('when the CPU is the lower limit both kinds tie (rule 6)', () => {
     const a = sim({ ioMs: 1, load: 100000 }), b = sim({ ioMs: 1, load: 100000, threads: 'virtual' });
-    a.lanes.forEach((l, i) => expect(b.lanes[i].throughput).toEqual(l.throughput));
+    expectSameLanes(a, b, ['throughput']);
   });
 
   it('the warm label follows the CPU, not the pool (decision 8)', () => {
@@ -52,12 +70,11 @@ describe('pool limit in the throughput loops (spec §6)', { timeout: 20000 }, ()
 
   it('samples keep the limits: zeros before ready, pauses cut rps but not liveRps', () => {
     for (const l of sim({ ioMs: 50, load: 10000, gc: 'serial' }).lanes) {
-      for (const x of l.samples) {
-        if (x.t < l.readyMs) expect(x).toMatchObject({ rps: 0, cpuRps: 0, liveRps: 0, cpuUs: 0 });
-        else expect(x.cpuUs).toBeGreaterThan(0);
-        expect(x.rps).toBeLessThanOrEqual(x.cpuRps);
-        expect(x.rps).toBeLessThanOrEqual(x.liveRps);
-      }
+      const before = l.samples.filter((x) => x.t < l.readyMs), after = l.samples.filter((x) => x.t >= l.readyMs);
+      expect(before.length, l.lane).toBeGreaterThan(0);
+      // t of the first offending sample
+      expect(before.find((x) => x.rps !== 0 || x.cpuRps !== 0 || x.liveRps !== 0 || x.cpuUs !== 0)?.t, l.lane).toBeUndefined();
+      expect(after.find((x) => !(x.cpuUs > 0 && x.rps <= x.cpuRps && x.rps <= x.liveRps))?.t, l.lane).toBeUndefined();
       const paused = at(l).filter((x) => x.gc.pausedMs > 0);
       expect(paused.length, l.lane).toBeGreaterThan(0);
       for (const x of paused) expect(x.rps).toBeLessThan(x.liveRps);
