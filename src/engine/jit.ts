@@ -18,8 +18,8 @@ interface CompilerThread { compiler: Compiler; job: (Job & { finishAt: number })
 
 /**
  * Tiered JIT model of a JVM lane (traditional or Quarkus JVM mode), stepped every SIM_STEP_MS of run time.
- * Sampled rps is the capacity (what the app could serve), not the served traffic; GC pauses, concurrent GC threads
- * and barriers cut it (createGcLoop). `events` are the JIT's; `gcEvents` the collector's.
+ * Sampled rps is the capacity (what the app could serve), not the served traffic; GC pauses, concurrent GC threads,
+ * barriers and the thread pool cut it (createGcLoop). `events` are the JIT's; `gcEvents` the collector's.
  */
 export function runJit(
   lane: JitLane, s: Scenario, p: Params, readyMs: number, runEndMs: number,
@@ -117,8 +117,8 @@ export function runJit(
     // 4. compiler and concurrent GC threads compete with app threads for the CPUs; GC pauses and barriers cut capacity
     const busy = threads.filter((th) => th.job).length;
     const appCpus = Math.max(C.MIN_APP_CPUS, apc - busy * C.COMPILER_THREAD_CPU_SHARE);
-    const { rps, served, heap, gc: g } = gc.step(t, appCpus, (cpus) => capacityRps(methods, calls, cpus));
-    samples.push({ t, rps, methods: snapshot(), compilingThreads: busy, heap, gc: g });
+    const { served, ...step } = gc.step(t, appCpus, (cpus) => capacityRps(methods, calls, cpus));
+    samples.push({ t, methods: snapshot(), compilingThreads: busy, ...step });
 
     // 5. serve traffic for this step; counters crossing a threshold enqueue a compilation
     const enqueuedAt = t + C.SIM_STEP_MS;

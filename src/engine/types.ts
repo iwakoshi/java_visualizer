@@ -107,7 +107,14 @@ export interface HeapSample {
 /** `pausedMs`: the app stopped in the step (GC pauses and ZGC allocation stalls); `stalledMs`: the stall part of it. */
 export interface GcStep { pausedMs: number; stalledMs: number; concurrentThreads: number; barrier: number }
 /** `heap`: occupancy at the start of the step; `gc`: what GC took from the step (in a sample, the barrier actually applied). */
-export interface LaneSample { t: number; rps: number; methods: MethodState[]; compilingThreads: number; heap: HeapSample; gc: GcStep }
+export interface LaneSample {
+  t: number;
+  rps: number;                             // capacity: the lower of the CPU and pool limits, pauses included
+  cpuRps: number;                          // the CPU limit alone, pauses included; 0 before readyMs
+  liveRps: number;                         // rps without the pause cut: what the app serves between pauses; 0 before readyMs
+  cpuUs: number;                           // CPU µs per request with the current tiers; 0 before readyMs
+  methods: MethodState[]; compilingThreads: number; heap: HeapSample; gc: GcStep;
+}
 export interface Timeline { scenarioId: string; params: Params; lanes: LaneTimeline[]; runEndMs: number; maxBuildMs: number }
 
 /** `profiled`: the AOT cache's training profile still holds for this method (tier 0 → 2 → 4 instead of 0 → 3 → 4). */

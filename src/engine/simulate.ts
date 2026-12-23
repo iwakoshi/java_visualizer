@@ -19,14 +19,14 @@ function dominantLabel(sample: LaneSample, calls: Map<string, number>): Label {
   return best;
 }
 
-/** Warm-up segments of a JVM lane: a new one whenever the dominant tier changes; 'warm' once capacity passes 95% of its peak. */
+/** Warm-up segments of a JVM lane: a new one whenever the dominant tier changes; 'warm' once the CPU capacity passes 95% of its peak (the thread pool limit does not count). */
 function warmupSegments(lane: LaneId, samples: LaneSample[], readyMs: number, runEndMs: number, calls: Map<string, number>): Segment[] {
-  const peak = samples.reduce((m, x) => Math.max(m, x.rps), 0);
+  const peak = samples.reduce((m, x) => Math.max(m, x.cpuRps), 0);
   const out: Segment[] = [];
   let warm = false;
   for (const sample of samples) {
     if (sample.t < readyMs) continue;
-    warm = warm || sample.rps >= WARM_FRACTION * peak;
+    warm = warm || sample.cpuRps >= WARM_FRACTION * peak;
     const label = warm ? 'warm' : dominantLabel(sample, calls);
     const last = out[out.length - 1];
     if (last?.label === label) continue;

@@ -1,9 +1,13 @@
 import { activeProcessorCount, resolveCollector } from '../flags/rules';
-import type { Collector, GcStep, HeapSample, LaneId, MethodState, Params, Scenario, TimelineEvent } from './types';
+import type { Collector, GcStep, HeapSample, LaneId, LaneSample, MethodState, Params, Scenario, TimelineEvent } from './types';
 import { ALLOC_PER_REQUEST_KB, COST_US, GC_CONC_CPU_SHARE, MIN_APP_CPUS, SIM_STEP_MS } from './constants';
 import { createGc, startAllocMb } from './gc';
+import { poolCapacityRps } from './threads';
 
-export interface ThroughputSample<N extends number = number> {
+/** Capacity fields of a sample; see LaneSample. */
+type Limits = Pick<LaneSample, 'cpuRps' | 'liveRps' | 'cpuUs'>;
+
+export interface ThroughputSample<N extends number = number> extends Limits {
   t: number;
   rps: number;
   methods: MethodState[];
@@ -17,15 +21,16 @@ export interface GcLoop {
   collector: Collector;
   /** gc.* events, sorted by t; the caller drops those past the end of the run. */
   events: TimelineEvent[];
-  /** Sample fields before readyMs: the heap seeded from the startup allocation, no GC cost. */
-  idle(): { heap: HeapSample; gc: GcStep };
+  /** Sample fields before readyMs: the heap seeded from the startup allocation, no capacity, no GC cost. */
+  idle(): Limits & { heap: HeapSample; gc: GcStep };
   /**
    * One step from readyMs on. App CPUs lose the busy concurrent GC threads (floor MIN_APP_CPUS); capacity loses the
-   * paused share of the step and the barrier; served = min(load, capacity) allocates into the heap.
+   * paused share of the step and the barrier; the platform thread pool caps the result (not reduced by concurrent GC
+   * or barriers); served = min(load, capacity) allocates into the heap.
    * Ruling (task 4): the barrier is paid only on the served share of capacity, so a near-idle app pays almost none
    * (rule 8); under saturation it is the full barrier. `gc.barrier` in the result is the share actually applied.
    */
-  step(t: number, appCpus: number, capacityAt: (cpus: number) => number): { rps: number; served: number; heap: HeapSample; gc: GcStep };
+  step(t: number, appCpus: number, capacityAt: (cpus: number) => number): Limits & { rps: number; served: number; heap: HeapSample; gc: GcStep };
 }
 
 export function createGcLoop(lane: LaneId, p: Params): GcLoop {
@@ -35,17 +40,26 @@ export function createGcLoop(lane: LaneId, p: Params): GcLoop {
   return {
     collector,
     events: model.events,
-    idle: () => ({ heap: model.heap(), gc: { pausedMs: 0, stalledMs: 0, concurrentThreads: 0, barrier: 0 } }),
+    idle: () => ({ cpuRps: 0, liveRps: 0, cpuUs: 0, heap: model.heap(), gc: { pausedMs: 0, stalledMs: 0, concurrentThreads: 0, barrier: 0 } }),
     step(t, appCpus, capacityAt) {
       const heap = model.heap();
       const g = model.step(t);
       const cpus = Math.max(MIN_APP_CPUS, appCpus - g.concurrentThreads * GC_CONC_CPU_SHARE);
-      const running = capacityAt(cpus) * Math.max(0, 1 - g.pausedMs / SIM_STEP_MS);
-      const barrier = running > 0 ? g.barrier * Math.min(1, p.load / running) : 0;
-      const rps = running * (1 - barrier);
+      const cpuUs = 1e6 / capacityAt(1);
+      const poolRps = poolCapacityRps(p, cpuUs);
+      /** Limits while the app runs for `share` of the step. */
+      const limitsAt = (share: number) => {
+        const running = capacityAt(cpus) * share;
+        const pool = poolRps === Infinity ? Infinity : poolRps * share;   // Infinity × 0 is NaN
+        const barrier = running > 0 ? g.barrier * Math.min(1, Math.min(p.load, pool) / running) : 0;
+        const cpu = running * (1 - barrier);
+        return { cpu, rps: Math.min(cpu, pool), barrier };
+      };
+      const { cpu: cpuRps, rps, barrier } = limitsAt(Math.max(0, 1 - g.pausedMs / SIM_STEP_MS));
+      const liveRps = limitsAt(1).rps;
       const served = Math.min(p.load, rps);
       model.allocate(t, served * (SIM_STEP_MS / 1000) * mbPerRequest);
-      return { rps, served, heap, gc: { pausedMs: g.pausedMs, stalledMs: g.stalledMs, concurrentThreads: g.concurrentThreads, barrier } };
+      return { rps, cpuRps, liveRps, cpuUs, served, heap, gc: { pausedMs: g.pausedMs, stalledMs: g.stalledMs, concurrentThreads: g.concurrentThreads, barrier } };
     },
   };
 }
@@ -83,8 +97,8 @@ export function runNative(s: Scenario, p: Params, readyMs: number, runEndMs: num
       samples.push({ t, rps: 0, methods: methods.map((m) => ({ ...m })), compilingThreads: 0, ...gc.idle() });
       continue;
     }
-    const { rps, served, heap, gc: g } = gc.step(t, apc, capacityAt);
-    samples.push({ t, rps, methods: methods.map((m) => ({ ...m })), compilingThreads: 0, heap, gc: g });
+    const { served, ...step } = gc.step(t, apc, capacityAt);
+    samples.push({ t, methods: methods.map((m) => ({ ...m })), compilingThreads: 0, ...step });
     for (const m of methods) m.invocations += served * (calls.get(m.id) ?? 1) * (SIM_STEP_MS / 1000);
   }
   return { samples, gcEvents: gc.events.filter((e) => e.t <= runEndMs), collector: gc.collector };
