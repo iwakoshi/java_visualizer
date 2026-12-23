@@ -4,6 +4,7 @@
   import { t } from '../../../i18n/i18n';
   import { getJv } from '../../context';
   import { THREAD_COLORS, busyCompilerThreads, shortThread, splitWaiting } from '../threads';
+  import ThreadFlow from './ThreadFlow.svelte';
 
   let { lane, zoomed = false }: { lane: LaneId; zoomed?: boolean } = $props();
 
@@ -31,12 +32,21 @@
   const stopped = $derived(st.threads.filter((th) => th.paused));
   const pause = $derived(st.gc.pause);
   const fmtMs = (ms: number) => ms.toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US', { maximumFractionDigits: ms < 10 ? 2 : 0 });
+  /** While the workers arrive, the GC has not stopped anyone yet: those off the cores are just at the safepoint. */
+  const stoppedLabel = $derived(t(pause?.stage === 'arriving' ? 'zoom.cpu.atSafepoint' : 'zoom.cpu.stopped', lang));
+  /** Arrival and work parts of the pause; null outside one and in an allocation stall, which is not a safepoint. */
+  const pauseSplit = $derived(pause === null || pause.safepointMs === null ? null
+    : t('zoom.cpu.pauseSplit', lang).replace('{a}', fmtMs(pause.safepointMs)).replace('{b}', fmtMs(pause.durationMs - pause.safepointMs)));
+  const virtual = $derived(params.threads === 'virtual');
+  const idleCarriers = $derived(st.threads.filter((th) => th.idle).length);
+  /** The thread's name, with the virtual thread it carries, if any. */
+  const fullName = (th: { name: string; mounted?: string }) => (th.mounted ? `${th.name} ◂ ${th.mounted}` : th.name);
 </script>
 
 {#snippet mini()}
   <div class="cores" class:compact>
     {#each cores as c (c.i)}
-      <div class="core" data-testid="core" title="{t('map.core', lang)} {c.i}: {c.thread?.name ?? t('map.idle', lang)}">
+      <div class="core" data-testid="core" title="{t('map.core', lang)} {c.i}: {c.thread ? fullName(c.thread) : t('map.idle', lang)}">
         {#if !compact}<span class="cn">{t('map.core', lang)} {c.i}</span>{/if}
         {#if c.thread}
           <span class="th" data-testid="core-thread" style:background={THREAD_COLORS[c.thread.kind]}>{compact ? '' : shortThread(c.thread.name)}</span>
@@ -49,7 +59,10 @@
   <div class="foot">
     <span>{t('map.activeCpus', lang)}: <b>{apc}</b></span>
     {#if stopped.length}
-      <span class="stop" data-testid="cpu-stopped-mini">{t('zoom.cpu.stopped', lang)}: <b>{stopped.length}</b>{#if pause?.stretched}{' '}({t('zoom.cpu.stretchedShort', lang)}){/if}</span>
+      <span class="stop" data-testid="cpu-stopped-mini">{stoppedLabel}: <b>{stopped.length}</b>{#if pause?.stretched}{' '}({t('zoom.cpu.stretchedShort', lang)}){/if}</span>
+    {/if}
+    {#if st.flight}
+      <span data-testid="cpu-waiting-mini">{t('zoom.cpu.waitingMini', lang)}: <b>{fmtCpu(st.flight.waiting)}</b></span>
     {/if}
     {#if waiting.length}
       <span class="wait">{t('map.waiting', lang)}:
@@ -74,15 +87,21 @@
       <p class="pause" data-testid="cpu-gc-pause">
         <b>{t(pause.kind === 'gc.stall' ? 'zoom.cpu.stall' : 'zoom.cpu.pause', lang)}</b> · <code>{pause.kind}</code> · {fmtMs(pause.durationMs)} ms{#if pause.stretched} · <em>{t('zoom.cpu.stretched', lang)}</em>{/if}{#if pause.skipped > 0} · <span data-testid="cpu-gc-skipped">+{pause.skipped} {t('zoom.cpu.skipped', lang)}</span>{/if}
       </p>
+      {#if pauseSplit}
+        <div class="safepoint" data-testid="cpu-safepoint">
+          <p><b>{t(pause.stage === 'arriving' ? 'zoom.cpu.arriving' : 'zoom.cpu.atStop', lang)}</b> · {pauseSplit}</p>
+          <p class="note">{t('zoom.cpu.safepointNote', lang)}</p>
+        </div>
+      {/if}
     {:else if st.gc.concurrentThreads > 0}
       <p class="pause conc" data-testid="cpu-gc-concurrent">{t('zoom.cpu.concurrent', lang)}: <b>{st.gc.concurrentThreads}</b></p>
     {/if}
-    <ol class="lanes" class:compact>
+    <ol class="lanes" class:compact class:virtual>
       {#each cores as c (c.i)}
         <li class="lane" data-testid="core-lane">
           <span class="cn">{t('map.core', lang)} {c.i}</span>
           {#if c.thread}
-            <span class="run" style:background={THREAD_COLORS[c.thread.kind]}>{c.thread.name}</span>
+            <span class="run" style:background={THREAD_COLORS[c.thread.kind]}>{fullName(c.thread)}</span>
           {:else}
             <span class="run idle">{t('map.idle', lang)}</span>
           {/if}
@@ -92,20 +111,33 @@
     <div class="queue" data-testid="cpu-waiting">
       <span class="qh">{t('zoom.cpu.queue', lang)}: <b>{waiting.length}</b></span>
       <div class="chips">
-        {#each waiting as th (th.name)}<span class="chip" style:border-color={THREAD_COLORS[th.kind]}>{th.name}</span>{/each}
+        {#each waiting as th (th.name)}<span class="chip" style:border-color={THREAD_COLORS[th.kind]}>{fullName(th)}</span>{/each}
         {#if !waiting.length}<span class="none">{st.threads.length ? t('zoom.cpu.queueEmpty', lang) : t('zoom.cpu.notRunning', lang)}</span>{/if}
       </div>
     </div>
     {#if stopped.length}
       <div class="queue stopped" data-testid="cpu-stopped">
-        <span class="qh">{t('zoom.cpu.stopped', lang)}: <b>{stopped.length}</b></span>
+        <span class="qh">{stoppedLabel}: <b>{stopped.length}</b></span>
         <div class="chips">
-          {#each stopped as th (th.name)}<span class="chip" style:border-color={THREAD_COLORS[th.kind]}>{th.name}</span>{/each}
+          {#each stopped as th (th.name)}<span class="chip" style:border-color={THREAD_COLORS[th.kind]}>{fullName(th)}</span>{/each}
         </div>
       </div>
     {/if}
+    {#if idleCarriers}
+      <p class="idle" data-testid="cpu-idle-carriers">{t('zoom.cpu.idleCarriers', lang).replace('{n}', fmtCpu(idleCarriers))}</p>
+    {/if}
     {#if split.idleJit.length}
       <p class="idle">{t('zoom.cpu.idleJit', lang)}: {split.idleJit.map((th) => th.name).join(', ')}</p>
+    {/if}
+    {#if st.flight}
+      {#if pause}<p class="idle" data-testid="cpu-flow-held">{t('zoom.flow.held', lang)}</p>{/if}
+      <ThreadFlow flight={st.flight} {lang} />
+    {/if}
+    {#if virtual}
+      <div class="note" data-testid="cpu-virtual-notes">
+        <p>{t('zoom.cpu.pinning', lang)}</p>
+        <p>{t('zoom.cpu.enableVirtual', lang)} <a href="https://docs.oracle.com/en/java/javase/25/core/virtual-threads.html" target="_blank" rel="noopener noreferrer">{t('explain.source', lang)} ↗</a></p>
+      </div>
     {/if}
     <p class="note">{t('zoom.cpu.note', lang)} {t('zoom.cpu.gcNote', lang)}</p>
   </div>
@@ -135,6 +167,7 @@
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
   .lanes { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
   .lanes.compact { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .lanes.compact.virtual { grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); }
   .lane { display: flex; align-items: center; gap: 8px; background: #111827; border: 1px solid #374151; border-radius: 6px; padding: 3px 6px; min-width: 0; }
   .lane .cn { flex: none; width: 7ch; font-size: 12px; }
   .run { flex: 1; min-width: 0; border-radius: 4px; padding: 1px 8px; color: #0b1120; font-weight: 600; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background-color .2s; }
@@ -154,5 +187,11 @@
   .pause.conc { color: #e5e7eb; background: #111827; }
   .queue.stopped { border-color: #f97316; }
   .note { margin: 0; color: #6b7280; font-size: 11.5px; line-height: 1.4; max-width: 80ch; }
+  .note p { margin: 0 0 4px; overflow-wrap: anywhere; }
+  .note a { color: #93c5fd; }
+  .note a:focus-visible { outline: 2px solid #93c5fd; outline-offset: 1px; }
+  .safepoint { padding: 4px 8px; border-left: 3px solid #f97316; border-radius: 4px; background: #1c1917; color: #fed7aa; font-size: 12.5px; }
+  .safepoint p { margin: 0; }
+  .safepoint .note { margin-top: 2px; color: #9ca3af; }
   @media (prefers-reduced-motion: reduce) { .th, .run { transition: none; } }
 </style>

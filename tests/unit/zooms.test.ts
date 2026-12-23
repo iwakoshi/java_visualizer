@@ -404,3 +404,148 @@ describe('cpu zoom without JIT work', () => {
     expect(text(zoom)).toContain('Idle JIT threads');
   });
 });
+
+describe('thread flow in the cpu block', () => {
+  const RUN_LATE = 100_000;
+  /** The CPU zoom in Portuguese at the warm end of the run, with `params` on top of the defaults. */
+  async function flow(params: Partial<ViewConfig['params']>, over: Partial<ViewConfig> = {}) {
+    const r = mk({ zoom: 'cpu', lang: 'pt', params: { ...DEFAULT_PARAMS, ...params }, ...over });
+    // a moment outside any shown pause, late enough for the JIT to be done
+    let at = toStory('run', RUN_LATE, r.ctx.timeline);
+    const lane = r.ctx.config.lane;
+    while (stateAt(r.ctx.timeline, SCENARIOS.orders, at).lanes[lane].gc.pause) at += 10;
+    r.ctx.clock.seek(at);
+    await tick();
+    return { ...r, st: r.ctx.state.lanes[lane] };
+  }
+
+  it('platform: the pool total, the waiting threads and the load with no thread', async () => {
+    const { getByTestId, queryByTestId, st } = await flow({ ioMs: 50, load: 10_000 });
+    expect(st.flight!.limit).toBe('pool');
+    expect(text(getByTestId('flow-total'))).toContain('Pool: 200 de 200');
+    expect(text(getByTestId('flow-cpu'))).toContain('Na CPU: 1');
+    expect(text(getByTestId('flow-waiting'))).toContain('Esperando, ainda ocupando uma thread do pool: 199');
+    expect(text(getByTestId('flow-excess'))).toMatch(/^Carga acima do teto: 6\.\d{3} req\/s sem thread$/);
+    expect(text(getByTestId('thread-flow'))).toContain('Amostra ilustrativa de até 12 threads; os totais vêm do modelo.');
+    expect(queryByTestId('flow-ready')).toBeNull();
+    expect(queryByTestId('cpu-virtual-notes')).toBeNull();
+  });
+
+  it('virtual: mounted and unmounted totals, a carrier with its virtual thread, idle carriers', async () => {
+    const { getByTestId, getAllByTestId, queryByTestId, st } = await flow({ ioMs: 50, load: 10_000, threads: 'virtual' });
+    expect(text(getByTestId('flow-total'))).toContain('Em andamento: ≈ 501');
+    expect(text(getByTestId('flow-ready')).trim()).toMatch(/^Prontas para rodar nenhuma/);   // no total
+    expect(text(getByTestId('flow-cpu'))).toContain('Montadas, rodando numa carrier: 1');
+    expect(text(getByTestId('flow-waiting'))).toContain('Esperando, desmontadas (pilha no heap): 500');
+    expect(queryByTestId('flow-excess')).toBeNull();
+    expect(text(getAllByTestId('core-lane')[0])).toContain('ForkJoinPool-1-worker-1 ◂ vt-');
+    const idle = st.threads.filter((th) => th.idle).length;
+    expect(idle).toBeGreaterThan(0);
+    expect(text(getByTestId('cpu-idle-carriers'))).toBe(`Carriers sem trabalho: ${idle}`);
+    expect(text(getByTestId('cpu-waiting'))).toContain('ninguém esperando');
+    const notes = getByTestId('cpu-virtual-notes');
+    expect(text(notes)).toContain('jdk.VirtualThreadPinned');
+    expect(text(notes)).toContain('spring.threads.virtual.enabled=true');
+    expect(notes.querySelector('a')!.getAttribute('href')).toBe('https://docs.oracle.com/en/java/javase/25/core/virtual-threads.html');
+  });
+
+  it('virtual above the CPU capacity: threads ready to run and the excess load', async () => {
+    const { getByTestId, queryByTestId, st } = await flow({ ioMs: 50, load: 100_000, threads: 'virtual' });
+    expect(st.flight!.limit).toBe('cpu');
+    expect(text(getByTestId('flow-excess'))).toContain('Carga acima da capacidade da CPU: ');
+    expect(within(getByTestId('flow-ready')).getAllByText(/^vt-\d+$/).length).toBeGreaterThan(0);
+    expect(text(getByTestId('flow-cpu'))).toContain(`: ${st.flight!.onCpu} `);
+    expect(queryByTestId('cpu-idle-carriers')).toBeNull();
+  });
+
+  it('platform above the CPU capacity: the ready threads of the sample stay visible', async () => {
+    const { getByTestId, st } = await flow({ ioMs: 1, load: 100_000 });
+    expect(st.flight!.limit).toBe('cpu');
+    const ready = st.flight!.sample.filter((x) => x.place === 'ready').map((x) => x.name);
+    expect(ready.length).toBeGreaterThan(0);
+    for (const name of ready) expect(within(getByTestId('flow-ready')).getByText(name)).toBeTruthy();
+  });
+
+  it('says it in English, with English numbers', async () => {
+    const { getByTestId } = await flow({ ioMs: 50, load: 10_000 }, { lang: 'en' });
+    expect(text(getByTestId('flow-total'))).toContain('Pool: 200 of 200');
+    expect(text(getByTestId('flow-excess'))).toMatch(/^Load above the ceiling: 6,\d{3} req\/s with no thread$/);
+  });
+
+  it('defaults: no thread flow, safepoint line, idle carriers or virtual notes', async () => {
+    const { queryByTestId } = await flow({});
+    for (const id of ['thread-flow', 'cpu-safepoint', 'cpu-idle-carriers', 'cpu-virtual-notes', 'cpu-flow-held']) expect(queryByTestId(id), id).toBeNull();
+  });
+
+  it('virtual without a wait: carriers with threads mounted, no thread flow', async () => {
+    const { getAllByTestId, queryByTestId, getByTestId } = await flow({ threads: 'virtual' });
+    expect(queryByTestId('thread-flow')).toBeNull();
+    expect(text(getAllByTestId('core-lane')[0])).toContain('ForkJoinPool-1-worker-1 ◂ vt-');
+    expect(getByTestId('cpu-virtual-notes')).toBeTruthy();
+  });
+
+  it('miniature: the waiting total, only when requests wait', async () => {
+    const mini = await flow({ ioMs: 50, load: 10_000 }, { zoom: null });
+    expect(text(mini.getByTestId('cpu-waiting-mini'))).toContain('199');
+    mini.unmount();
+    const none = await flow({}, { zoom: null });
+    expect(none.queryByTestId('cpu-waiting-mini')).toBeNull();
+  });
+});
+
+describe('safepoint stages in the cpu block', () => {
+  const ms = (n: number) => `${n.toLocaleString('pt-BR', { maximumFractionDigits: n < 10 ? 2 : 0 })} ms`;
+  const seekInto = async (ctx: JvContext, simMs: number, storyMs: number) => {
+    ctx.clock.seek(toStory('run', simMs, ctx.timeline) + storyMs);
+    await tick();
+  };
+
+  it('reaches the safepoint first, then stops, with both durations', async () => {
+    const { getByTestId, queryByTestId, ctx } = mk({ zoom: 'cpu', lang: 'pt' });
+    const young = shownPause(ctx, (e) => e.kind === 'gc.young' && e.t > 3000);
+    const arrival = Number(young.data.safepointMs);
+    const split = `chegada ${ms(arrival)} + trabalho ${ms(Number(young.data.durationMs) - arrival)}`;
+    await seekInto(ctx, young.t, 1);
+    expect(text(getByTestId('cpu-safepoint'))).toContain('Chegando ao safepoint');
+    expect(text(getByTestId('cpu-safepoint'))).toContain(split);
+    expect(text(getByTestId('cpu-safepoint'))).toContain('Cada thread para na próxima checagem de safepoint.');
+    await seekInto(ctx, young.t, 90);
+    expect(text(getByTestId('cpu-stopped'))).toContain('já no safepoint');
+    expect(text(getByTestId('cpu-stopped'))).not.toContain('parados pelo GC');
+    await seekInto(ctx, young.t, 111);
+    expect(text(getByTestId('cpu-safepoint'))).toContain('Parado no safepoint');
+    expect(text(getByTestId('cpu-safepoint'))).toContain(split);
+    expect(text(getByTestId('cpu-stopped'))).toContain('parados pelo GC');
+    expect(queryByTestId('cpu-flow-held')).toBeNull();
+  });
+
+  it('miniature: already at the safepoint while arriving, stopped by the GC after', async () => {
+    const { getByTestId, ctx } = mk({ lane: 'quarkus-jvm' });
+    const young = shownPause(ctx, (e) => e.kind === 'gc.young' && e.t > 3000);
+    await seekInto(ctx, young.t, 90);
+    expect(text(getByTestId('cpu-stopped-mini'))).toMatch(/^already at the safepoint: \d+/);
+    await seekInto(ctx, young.t, 111);
+    expect(text(getByTestId('cpu-stopped-mini'))).toMatch(/^stopped by the GC: \d+/);
+  });
+
+  it('keeps the waiting total during a pause, and says the counts are from its start', async () => {
+    const { getByTestId, ctx } = mk({ zoom: 'cpu', lang: 'pt', params: { ...DEFAULT_PARAMS, ioMs: 50, load: 10_000 } });
+    const young = shownPause(ctx, (e) => e.kind === 'gc.young' && e.t > 10_000);
+    await seekInto(ctx, young.t, 111);
+    expect(text(getByTestId('flow-waiting'))).toContain('199');
+    expect(text(getByTestId('cpu-flow-held'))).toContain('início da pausa');
+  });
+
+  it('an allocation stall is not a safepoint: no stage line, same text as before', async () => {
+    // no setting of the app makes this scenario stall, so a shown GC pause stands in for one, with the state's stall fields
+    const { ctx, context } = jvContext({ mode: 'map', lang: 'pt', zoom: 'cpu' });
+    const young = shownPause(ctx, (e) => e.kind === 'gc.young' && e.t > 3000);
+    const st = stateAt(ctx.timeline, SCENARIOS.orders, toStory('run', young.t, ctx.timeline) + SAFEPOINT_STORY_MS + 1);
+    Object.assign(st.lanes['quarkus-jvm'].gc.pause!, { kind: 'gc.stall', stage: 'stopped', safepointMs: null });
+    Object.defineProperty(ctx, 'state', { value: st });
+    const { getByTestId, queryByTestId } = render(MapView, { context });
+    expect(text(getByTestId('cpu-gc-pause'))).toContain('Parada por alocação');
+    expect(text(getByTestId('cpu-stopped'))).toContain('parados pelo GC');
+    expect(queryByTestId('cpu-safepoint')).toBeNull();
+  });
+});
