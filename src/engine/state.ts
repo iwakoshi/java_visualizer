@@ -2,7 +2,7 @@ import { PAUSE_DISPLAY_FLOOR, PAUSE_MIN_STORY_MS, SAFEPOINT_STORY_MS } from './c
 import { gcSummary, stopsApp } from './gcSummary';
 import { memoryAt } from './memory';
 import { activeProcessorCount, ciCompilerCount } from '../flags/rules';
-import { inFlight, mountedWithoutWait, sampleThreads } from './threads';
+import { inFlight, mountedWithoutWait, runnableThreads, sampleThreads } from './threads';
 import { STORY_TOTAL_MS, toSim, toStory } from './timescale';
 import type { GcState, LaneId, LaneTimeline, Params, Phase, Scenario, SimState, TimelineEvent, Timeline } from './types';
 
@@ -159,8 +159,8 @@ interface AppSide { app: Thread[]; flight: LaneState['flight'] }
 
 /**
  * App threads at story ms `storyMs`, run ms `simMs`. Platform threads without a wait, or a lane still starting: a fixed
- * list of workers. Platform with a wait: only the workers on a core. Virtual: one carrier per active CPU, the busy ones
- * with a virtual thread mounted, the rest idle.
+ * list of workers. Platform with a wait: only the workers with something to run. Virtual: one carrier per active CPU,
+ * the busy ones with a virtual thread mounted, the rest idle. With the CPU as the limit, that is one per active CPU.
  */
 function appSide(lane: LaneTimeline, p: Params, ready: boolean, storyMs: number, simMs: number): AppSide {
   const apc = activeProcessorCount(p);
@@ -168,21 +168,21 @@ function appSide(lane: LaneTimeline, p: Params, ready: boolean, storyMs: number,
   if (!ready || (p.threads === 'platform' && p.ioMs === 0)) {
     return { app: Array.from({ length: Math.min(apc * 2, 8) }, (_, i) => worker(`worker-${i + 1}`)), flight: null };
   }
-  let onCpu: string[];
+  let busy: string[];
   let flight: AppSide['flight'] = null;
-  if (p.ioMs === 0) onCpu = mountedWithoutWait(apc, storyMs);
+  if (p.ioMs === 0) busy = mountedWithoutWait(apc, storyMs);
   else {
     // the lane may get ready inside a step: until the next sample, use the first one with a served rate
     const at = Math.max(countWhile(lane.samples, (x) => x.t <= simMs) - 1, countWhile(lane.samples, (x) => x.t < lane.readyMs));
     const f = inFlight(p, lane.samples[Math.min(at, lane.samples.length - 1)]);
-    const drawn = sampleThreads(f, p.threads, storyMs);
-    onCpu = drawn.onCpu;
+    const drawn = sampleThreads(f, p.threads, storyMs, runnableThreads(p, f));
+    busy = drawn.onCpu;
     flight = { ...f, threads: p.threads, sample: drawn.sample };
   }
-  if (p.threads === 'platform') return { app: onCpu.map(worker), flight };
+  if (p.threads === 'platform') return { app: busy.map(worker), flight };
   const app = Array.from({ length: apc }, (_, i): Thread => {
     const carrier = worker(`ForkJoinPool-1-worker-${i + 1}`);
-    return i < onCpu.length ? { ...carrier, mounted: onCpu[i] } : { ...carrier, idle: true };
+    return i < busy.length ? { ...carrier, mounted: busy[i] } : { ...carrier, idle: true };
   });
   return { app, flight };
 }

@@ -202,6 +202,31 @@ describe('app threads in the state', { timeout: 20000 }, () => {
     expect(splitWaiting(st.threads, x.compilingThreads).waiting).toContain(carrier);
   });
 
+  it.each([
+    ['virtual', { threads: 'virtual', ioMs: 50, load: 100000 }, 4],
+    ['virtual', { threads: 'virtual', ioMs: 5, load: 100000, cores: 2 }, 2],
+    ['platform', { ioMs: 1, load: 100000 }, 4],
+  ] as const)('CPU as the limit (%s, %o): work for every CPU, the coreless threads wait for one', (_, over, cpus) => {
+    const tl = sim(over);
+    const lane = laneOf(tl, 'traditional');
+    let coreless = 0;
+    let fewer = 0;   // instants at which the CPUs left over are fewer than the active ones
+    for (const x of lane.samples.filter((y) => y.t >= lane.readyMs && y.compilingThreads > 0)) {
+      const st = stateOf(tl, toStory('run', x.t, tl) + 0.001);
+      if (st.gc.pause || st.flight!.limit !== 'cpu') continue;
+      const app = appOf(st);
+      expect(app).toHaveLength(cpus);
+      expect(app.some((t) => t.idle)).toBe(false);
+      expect(new Set(app.map((t) => t.mounted ?? t.name)).size).toBe(cpus);
+      const without = app.filter((t) => t.core === null);
+      expect(splitWaiting(st.threads, x.compilingThreads).waiting).toEqual(expect.arrayContaining(without));
+      coreless += without.length;
+      if (st.flight!.onCpu < cpus) fewer++;
+    }
+    expect(coreless).toBeGreaterThan(0);
+    expect(fewer).toBeGreaterThan(0);
+  });
+
   it('flight is null until ready, then counts from the first ready instant', () => {
     const tl = sim({ ioMs: 50, load: 10000 });
     const ready = laneOf(tl, 'traditional').readyMs;
@@ -220,18 +245,23 @@ describe('app threads in the state', { timeout: 20000 }, () => {
     expect(stateOf(tl, toStory('run', full.t, tl)).flight!.waiting).toBeGreaterThan(150);
   });
 
-  it.each([0, 50])('nothing changes hands during a displayed pause (virtual, io=%i)', (ioMs) => {
-    const { tl, from } = firstShownPause('traditional', { gc: 'serial', ramGb: 1, threads: 'virtual', ioMs, load: 100000 });
+  it.each([['virtual', 0], ['virtual', 50], ['platform', 1]] as const)('nothing changes hands during a displayed pause (%s, io=%i)', (threads, ioMs) => {
+    const { tl, from } = firstShownPause('traditional', { gc: 'serial', ramGb: 1, threads, ioMs, load: 100000 });
     const start = stateOf(tl, from);
-    const mounted = (st: LaneState) => appOf(st).map((t) => t.mounted);
-    expect(mounted(start).some(Boolean)).toBe(true);
+    const mounted = (st: LaneState) => appOf(st).map((t) => (threads === 'virtual' ? t.mounted : t.name));
+    expect(mounted(start)).toHaveLength(4);
+    expect(mounted(start).every(Boolean)).toBe(true);
     const stages = new Set<string>();
+    const stopped = new Set<number>();
     for (let ms = from; ms < from + 295; ms += 5) {
       const st = stateOf(tl, ms);
       stages.add(st.gc.pause!.stage);
       expect(mounted(st), `at ${ms}`).toEqual(mounted(start));
       expect(st.flight).toEqual(start.flight);
+      stopped.add(appOf(st).filter((t) => t.paused).length);
+      if (st.gc.pause!.stage === 'stopped') expect(appOf(st).every((t) => t.core === null && t.paused), `at ${ms}`).toBe(true);
     }
+    expect([...stopped]).toEqual([0, 1, 2, 3, 4]);   // one by one
     expect([...stages]).toEqual(['arriving', 'stopped']);
   });
 
@@ -282,6 +312,27 @@ describe('illustrative thread sample', () => {
     const f = inFlight({ ...p, cores: 8, load: 100000 }, { liveRps: 1e6, cpuUs: 60 });
     expect(f.onCpu).toBe(6);
     expect(sampleThreads(f, 'virtual', 0).onCpu).toEqual(['vt-1', 'vt-2', 'vt-3', 'vt-4', 'vt-13', 'vt-14']);
+  });
+
+  it('a sample that holds every request shows all the ones on the CPU', () => {
+    const six = { total: 6, onCpu: 6, waiting: 0, excessRps: 0, limit: 'load' } as const;
+    const all = sampleThreads(six, 'virtual', 0);
+    expect(places(all)).toEqual(Array(6).fill('cpu'));
+    expect(all.onCpu).toEqual(['vt-1', 'vt-2', 'vt-3', 'vt-4', 'vt-5', 'vt-6']);
+    expect(places(sampleThreads({ ...six, total: 12, waiting: 6 }, 'virtual', 0)).filter((x) => x === 'waiting')).toHaveLength(6);
+    expect(places(sampleThreads({ ...six, total: 13, waiting: 7 }, 'virtual', 0)).filter((x) => x === 'cpu')).toHaveLength(4);
+  });
+
+  it('names on the cores are unique, whatever the counts', () => {
+    for (const limit of ['load', 'pool', 'cpu'] as const) for (const total of [1, 3, 6, 11, 12, 13, 200]) {
+      for (const onCpu of [1, 4, 6, 12, 40].filter((x) => x <= total)) for (const busy of [onCpu, 64]) {
+        const got = sampleThreads({ total, onCpu, waiting: total - onCpu, excessRps: 0, limit }, 'virtual', 4400, busy);
+        expect(got.onCpu).toHaveLength(busy);
+        expect(new Set(got.onCpu).size).toBe(busy);
+        // no thread is on a core and elsewhere in the sample at once
+        for (const x of got.sample) expect(got.onCpu.includes(x.name), `${x.name} ${total}/${onCpu}`).toBe(x.place === 'cpu');
+      }
+    }
   });
 
   it('platform threads are workers; few or no requests give a short or empty sample', () => {

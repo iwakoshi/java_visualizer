@@ -37,11 +37,21 @@ export function inFlight(p: Params, x: { liveRps: number; cpuUs: number }): InFl
   return { total, onCpu, waiting: total - onCpu, excessRps, limit };
 }
 
+/**
+ * App threads with something to run. When the CPU is the limit there is work for every active CPU: `onCpu` counts only
+ * the CPUs that compiler and concurrent GC threads leave over, and the threads without a core wait for one.
+ */
+export function runnableThreads(p: Params, f: InFlight): number {
+  if (f.limit !== 'cpu') return f.onCpu;
+  const apc = activeProcessorCount(p);
+  return p.threads === 'platform' ? Math.min(APP_POOL_THREADS, apc) : apc;
+}
+
 /** Threads in the illustrative sample, at most. */
 export const SAMPLE_MAX = 12;
 /** Story ms between moves of the sample. */
 export const SAMPLE_TICK_MS = 400;
-/** Sampled threads shown on a core and ready to run, at most. */
+/** Sampled threads shown on a core (when the sample leaves requests out) and ready to run, at most. */
 const SAMPLE_CPU_MAX = 4;
 const SAMPLE_READY_MAX = 3;
 
@@ -55,16 +65,16 @@ function ringNames(kind: AppThreads, n: number, storyMs: number): string[] {
 
 /**
  * Up to SAMPLE_MAX threads circulating between the places a request goes through; illustrative, the totals are in `f`.
- * `ready` is used only when the CPU is the limit. The first `onCpu` names are the ones on the cores, in core order;
- * cores beyond the sampled ones get the names after the sample.
+ * `ready` is used only when the CPU is the limit. `onCpu` names the `busy` threads with something to run (see
+ * runnableThreads), in core order: the sampled ones first, then the names after the sample.
  */
-export function sampleThreads(f: InFlight, kind: AppThreads, storyMs: number): { sample: SampledThread[]; onCpu: string[] } {
+export function sampleThreads(f: InFlight, kind: AppThreads, storyMs: number, busy = f.onCpu): { sample: SampledThread[]; onCpu: string[] } {
   const n = Math.min(SAMPLE_MAX, f.total);
   const names = ringNames(kind, n, storyMs);
-  const cpu = Math.min(f.onCpu, n, SAMPLE_CPU_MAX);
+  const cpu = f.total > SAMPLE_MAX ? Math.min(f.onCpu, SAMPLE_CPU_MAX) : f.onCpu;
   const ready = f.limit === 'cpu' ? SAMPLE_READY_MAX : 0;
   const sample = names.map((name, i): SampledThread => ({ name, place: i < cpu ? 'cpu' : i < cpu + ready ? 'ready' : 'waiting' }));
-  const extra = Array.from({ length: f.onCpu - cpu }, (_, i) => threadName(kind, n + i + 1));
+  const extra = Array.from({ length: busy - cpu }, (_, i) => threadName(kind, n + i + 1));
   return { sample, onCpu: [...names.slice(0, cpu), ...extra] };
 }
 
