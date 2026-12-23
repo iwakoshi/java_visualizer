@@ -33,7 +33,18 @@ const classes: Scenario['classes'] = [
 const hotMethods: HotMethod[] = [
   {
     id: 'PriceCalculator.total', className: 'PriceCalculator', method: 'total',
-    callsPerRequest: 1, inlines: ['Item.price'], escapeAnalysis: true, polymorphicAfterMs: 40000,
+    callsPerRequest: 1, inlines: ['Item.price'], escapeAnalysis: true,
+    c2: {
+      bytes: 48,
+      calls: ['Order.items', 'ArrayList.iterator', 'Itr.hasNext', 'Itr.next'],
+      virtualCall: 'Item.price',
+      receivers: [
+        { className: 'Item', fromMs: 0 },
+        { className: 'DiscountedItem', fromMs: 40000 },
+        { className: 'GiftItem', fromMs: 80000 },
+      ],
+      object: { name: 'ArrayList$Itr', bytes: 32 },
+    },
     stack: ['OrderService.process'],
   },
   { id: 'Item.price', className: 'Item', method: 'price', callsPerRequest: 5, stack: ['OrderService.process', 'PriceCalculator.total'] },

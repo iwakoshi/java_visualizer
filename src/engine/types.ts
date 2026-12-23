@@ -33,12 +33,20 @@ export interface Params {
 export interface SourceFile { path: string; code: string }
 export interface BytecodeInstr { offset: number; text: string; line: number }
 export interface MethodBytecode { className: string; method: string; instructions: BytecodeInstr[] }
+/** What C2 does with a method, for the engine zoom and the deopt rules. */
+export interface C2Facts {
+  bytes: number;                                      // bytecode size of the method
+  calls: string[];                                    // calls always inlined in tier 4, in source order
+  receivers: { className: string; fromMs: number }[]; // types reaching the virtual call, by arrival (run ms)
+  virtualCall: string;                                // hot method id of that call
+  object: { name: string; bytes: number };            // allocation removed by escape analysis
+}
 export interface HotMethod {
   id: string; className: string; method: string;
   callsPerRequest: number;
   inlines?: string[];               // ids de HotMethod inlinados quando em tier 4
   escapeAnalysis?: boolean;
-  polymorphicAfterMs?: number;      // simMs de run em que o call site vira polimórfico → deopt
+  c2?: C2Facts;
   stack?: string[];                 // frames below this method during a request, outermost first (memory map)
 }
 export interface GeneratedArtifact { name: string; kind: 'di' | 'config' | 'proxy' | 'other'; code: string }

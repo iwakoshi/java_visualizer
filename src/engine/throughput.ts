@@ -64,10 +64,15 @@ export function createGcLoop(lane: LaneId, p: Params): GcLoop {
   };
 }
 
-/** Requests/s the app can serve: appCpus · 1e6 / Σ(callsPerRequest · cost per call in µs). Methods missing from the map count 1 call. */
-export function capacityRps(methods: MethodState[], callsPerRequest: Map<string, number>, appCpus: number): number {
+/**
+ * Requests/s the app can serve: appCpus · 1e6 / Σ(callsPerRequest · cost per call in µs · factor). Methods missing from
+ * the map count 1 call; the factor is 1 when `factorOf` is omitted.
+ */
+export function capacityRps(
+  methods: MethodState[], callsPerRequest: Map<string, number>, appCpus: number, factorOf: (m: MethodState) => number = () => 1,
+): number {
   let usPerRequest = 0;
-  for (const m of methods) usPerRequest += (callsPerRequest.get(m.id) ?? 1) * COST_US[m.tier];
+  for (const m of methods) usPerRequest += (callsPerRequest.get(m.id) ?? 1) * COST_US[m.tier] * factorOf(m);
   return usPerRequest > 0 ? (appCpus * 1e6) / usPerRequest : 0;
 }
 
