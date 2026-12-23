@@ -246,7 +246,7 @@ describe('C2 panel in the engine zoom', () => {
     expect(panel).toContain('Only total() is shown here. The recovery time is illustrative.');
     expect(panel).toMatch(/allocated: 32 bytes per call, ≈ \d+\.\d\d MB\/s/);
     expect(panel).toContain("little next to the model's 20 KB per request");
-    expect(panel).toContain('without inlining, the code did not depend on how many types there are');
+    expect(panel).toContain('without inlining, code that knows 2 types already makes a virtual call, which accepts any type: there was no bet to undo');
   });
 
   it('without inlining, price() counts the types the code knows: one, or three when compiled after the third', async () => {
@@ -304,6 +304,23 @@ describe('C2 panel in the engine zoom', () => {
     expect(panel).toContain('the 2nd type arrived before the C2 code was ready');
     expect(panel).toContain('the 3rd type arrived before the C2 code was ready');
     expect(panel).not.toContain('recompiled');
+  });
+
+  it('speaks of discarded code and recovery only once a listed type caused a deopt', async () => {
+    const NOTE = 'Only total() is shown here';
+    for (const [at, params] of [[110000, { itemTypes: 1 }], [39000, {}], [39000, { cores: 1 }], [110000, { itemTypes: 3, load: 50 }]] as const) {
+      const { panel } = await panelAt(at, params);
+      expect(panel).not.toContain(NOTE);
+      expect(panel).not.toContain('Methods that inlined');
+      expect(panel).toContain('-Xlog:deoptimization=debug');
+      cleanup();
+    }
+    expect((await panelAt(40100)).panel).toContain(`Methods that inlined total() are discarded too. ${NOTE}`);
+  });
+
+  it('without inlining, explains in Portuguese why the third type broke no bet', async () => {
+    expect((await panelAt(110000, { itemTypes: 3, inlining: false }, { lang: 'pt' })).panel)
+      .toContain('sem inlining, o código que conhece 2 tipos já faz uma chamada virtual, que aceita qualquer tipo: não havia aposta para desfazer');
   });
 
   it('is written in Portuguese too', async () => {

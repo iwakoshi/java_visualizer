@@ -305,8 +305,8 @@ export const UI_STRINGS = {
     en: 'the 3rd type arrived before the C2 code was ready: there was no bet to undo',
   },
   'zoom.c2.noBet': {
-    pt: 'sem inlining, o código não dependia de quantos tipos existem',
-    en: 'without inlining, the code did not depend on how many types there are',
+    pt: 'sem inlining, o código que conhece 2 tipos já faz uma chamada virtual, que aceita qualquer tipo: não havia aposta para desfazer',
+    en: 'without inlining, code that knows 2 types already makes a virtual call, which accepts any type: there was no bet to undo',
   },
   'zoom.c2.callers': { pt: 'Quem embutiu total() também é descartado.', en: 'Methods that inlined total() are discarded too.' },
   'zoom.c2.onlyTotal': {

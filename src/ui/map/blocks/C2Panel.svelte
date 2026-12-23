@@ -32,6 +32,9 @@
     return tier === 0 ? 'zoom.c2.deopted' as const : 'zoom.c2.deoptedC1' as const;
   });
 
+  /** Whether a listed type undid a bet: only then is there discarded code and a recovery to speak of. */
+  const deopted = $derived(view.seen.some((s) => s.outcome === 'deopt'));
+
   const allocated = $derived.by(() => {
     const mb = objectMbPerS(hot.c2.object.bytes, Math.min(params.load, st.rps));
     return t('zoom.c2.allocated', lang)
@@ -113,7 +116,7 @@
       {/if}
     </div>
   </div>
-  {#if view.status !== 'noC2'}<p class="note">{#if params.inlining}{t('zoom.c2.callers', lang)}{' '}{/if}{t('zoom.c2.onlyTotal', lang)}</p>{/if}
+  {#if deopted}<p class="note">{#if params.inlining}{t('zoom.c2.callers', lang)}{' '}{/if}{t('zoom.c2.onlyTotal', lang)}</p>{/if}
   <p class="note">
     {t('zoom.c2.tryIt', lang)}
     <code>-Xlog:deoptimization=debug</code> · <code>-XX:+UnlockDiagnosticVMOptions -XX:+PrintInlining</code>

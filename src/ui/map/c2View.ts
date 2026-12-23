@@ -5,7 +5,7 @@ import type { C2Facts, HotMethod, LaneTimeline, Params } from '../../engine/type
 export interface SeenType {
   className: string;
   t: number;            // run ms it reached the app: max(fromMs, readyMs)
-  /** first: the initial type; deopt: broke a bet; beforeC2: no C2 code to break; noBet: C2 code without inlining did not depend on it. */
+  /** first: the initial type; deopt: broke a bet; beforeC2: no C2 code to break; noBet: C2 code without inlining that knew 2 types, already a virtual call that accepts any type. */
   outcome: 'first' | 'deopt' | 'beforeC2' | 'noBet';
   reason: DeoptReason | null;
 }
