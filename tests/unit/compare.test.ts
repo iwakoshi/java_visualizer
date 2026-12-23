@@ -273,3 +273,48 @@ describe('CompareView pool ceiling', () => {
       .toBe('ceiling of 200 platform threads: ≈ 4,000 req/s · the limit here is the number of threads, not the CPU');
   });
 });
+
+describe('CompareView JIT text', () => {
+  const TYPES3 = 'With 3 item types the price loop costs about 2.7× more, but it is only a small part of each request. Illustrative numbers.';
+  const NO_INLINE = 'Without inlining, C2 code loses most of its gain. Illustrative numbers.';
+  const chart = (params: Partial<typeof DEFAULT_PARAMS>, over: Parameters<typeof jvContext>[0] = {}) =>
+    mk({ lang: 'en', params: { ...DEFAULT_PARAMS, ...params }, ...over });
+
+  it('three item types: the price loop costs more', () => {
+    expect(chart({ itemTypes: 3 }).getByTestId('jit-text').textContent!.trim()).toBe(TYPES3);
+  });
+
+  it('without inlining: C2 loses most of its gain, and only that text shows', () => {
+    for (const params of [{ inlining: false }, { inlining: false, itemTypes: 3 as const }]) {
+      const { getAllByTestId, unmount } = chart(params);
+      expect(getAllByTestId('jit-text').map((e) => e.textContent!.trim()), JSON.stringify(params)).toEqual([NO_INLINE]);
+      unmount();
+    }
+  });
+
+  it('says it in Portuguese', () => {
+    expect(chart({ itemTypes: 3 }, { lang: 'pt' }).getByTestId('jit-text').textContent!.trim())
+      .toBe('Com 3 tipos de item, o laço de preços fica cerca de 2,7× mais caro, mas é só uma parte pequena de cada requisição. Valores ilustrativos.');
+  });
+
+  it('no text with the default setup, one type, C1 only or only the native lane', () => {
+    const cases: [Partial<typeof DEFAULT_PARAMS>, Parameters<typeof jvContext>[0]][] = [
+      [{}, {}],
+      [{ itemTypes: 1 }, {}],
+      [{ itemTypes: 3, tieredStopAtLevel: 1 }, {}],
+      [{ inlining: false, tieredStopAtLevel: 1 }, {}],
+      [{ itemTypes: 3 }, { lanes: ['native'] }],
+      [{ inlining: false }, { lanes: ['native'] }],
+    ];
+    for (const [params, over] of cases) {
+      const { queryByTestId, unmount } = chart(params, over);
+      expect(queryByTestId('jit-text'), JSON.stringify([params, over])).toBeNull();
+      unmount();
+    }
+  });
+
+  it('shows below the pool ceiling text when both apply', () => {
+    const { getByTestId } = chart({ ioMs: 50, itemTypes: 3 });
+    expect(getByTestId('pool-ceiling-text').nextElementSibling).toBe(getByTestId('jit-text'));
+  });
+});

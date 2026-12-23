@@ -44,6 +44,7 @@
 </script>
 
 <script lang="ts">
+  import { reachesC2 } from '../../engine/bets';
   import { APP_POOL_THREADS } from '../../engine/constants';
   import { poolCapacityRps, poolCeilingRps } from '../../engine/threads';
   import type { LaneTimeline } from '../../engine/types';
@@ -113,6 +114,13 @@
   const ceilingText = $derived(ceiling === null ? null
     : t('compare.ceiling', lang).replace('{n}', fmtRps(APP_POOL_THREADS)).replace('{x}', fmtRps(ceiling))
       + (poolBound === 0 ? '' : t(poolBound === lanes.length ? 'compare.ceiling.limit' : 'compare.ceiling.limitSome', lang)));
+  /** What the JIT settings change in the curves, said only when they are not the default and a drawn lane runs C2. */
+  const jitText = $derived.by(() => {
+    const p = jv.timeline.params;
+    if (!reachesC2(p) || lanes.every((l) => l.lane === 'native')) return null;
+    if (!p.inlining) return t('compare.jit.noInline', lang);
+    return p.itemTypes === 3 ? t('compare.jit.types3', lang) : null;
+  });
 </script>
 
 <div class="chart" data-testid="throughput-chart">
@@ -148,6 +156,9 @@
   {#if ceilingText}
     <p class="ceiling-text" class:keyed={scale.line !== null} data-testid="pool-ceiling-text">{ceilingText}</p>
   {/if}
+  {#if jitText}
+    <p class="jit-text" data-testid="jit-text">{jitText}</p>
+  {/if}
 </div>
 
 <style>
@@ -165,7 +176,7 @@
   .ticks span:first-child { transform: none; }
   .ticks span:last-child { transform: translateX(-100%); }
   /* below the plot, in its column: never over the curves */
-  .ceiling-text { grid-column: -2 / -1; margin: 0; min-width: 0; color: #d1d5db; font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
+  .ceiling-text, .jit-text { grid-column: -2 / -1; margin: 0; min-width: 0; color: #d1d5db; font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
   .ceiling-text.keyed::before { content: ''; display: inline-block; width: 24px; margin-right: 6px; border-top: 1px dashed #d1d5db; vertical-align: middle; }
   @container compare (max-width: 560px) {
     .chart { grid-template-columns: minmax(0, 1fr); }

@@ -50,6 +50,11 @@ export const UI_STRINGS = {
   'settings.stopAt': { pt: 'Último nível do JIT (TieredStopAtLevel)', en: 'Highest JIT level (TieredStopAtLevel)' },
   'settings.stopAt.4': { pt: '4: C2 completo', en: '4: full C2' },
   'settings.stopAt.1': { pt: '1: só C1', en: '1: C1 only' },
+  'settings.types': { pt: 'Tipos de item no pedido', en: 'Item types in the orders' },
+  'settings.types.1': { pt: '1: só Item', en: '1: Item only' },
+  'settings.types.2': { pt: '2: + DiscountedItem', en: '2: + DiscountedItem' },
+  'settings.types.3': { pt: '3: + GiftItem', en: '3: + GiftItem' },
+  'settings.inlining': { pt: 'Inlining (Inline)', en: 'Inlining (Inline)' },
   'flag.source.default': { pt: 'padrão', en: 'default' },
   'flag.source.derived': { pt: 'derivada', en: 'derived' },
   'flag.source.explicit': { pt: 'explícita', en: 'explicit' },
@@ -138,6 +143,14 @@ export const UI_STRINGS = {
   'compare.ceiling.limitSome': {
     pt: ' · nas pistas que encostam nesse teto, o limite é o número de threads, não a CPU',
     en: ' · in the lanes that reach this ceiling, the limit is the number of threads, not the CPU',
+  },
+  'compare.jit.types3': {
+    pt: 'Com 3 tipos de item, o laço de preços fica cerca de 2,7× mais caro, mas é só uma parte pequena de cada requisição. Valores ilustrativos.',
+    en: 'With 3 item types the price loop costs about 2.7× more, but it is only a small part of each request. Illustrative numbers.',
+  },
+  'compare.jit.noInline': {
+    pt: 'Sem inlining, o código do C2 perde a maior parte do ganho. Valores ilustrativos.',
+    en: 'Without inlining, C2 code loses most of its gain. Illustrative numbers.',
   },
   'compare.startupGroup': { pt: 'scan + reflection + DI', en: 'scan + reflection + DI' },
   'compare.zoomHint': { pt: 'clique para ver no mapa', en: 'click to open in the map' },

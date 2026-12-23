@@ -13,6 +13,7 @@
 
   const LANES = ALL_LANES;
   const MAX_CORES = 64;
+  const TYPES = [1, 2, 3] as const;
   const GCS = ['serial', 'parallel', 'g1', 'zgc'] as const;
   const GC_NAME = { serial: 'Serial', parallel: 'Parallel', g1: 'G1', zgc: 'ZGC' } as const;
   const RAMS = [1, 2, 4, 8, 16] as const;
@@ -134,6 +135,11 @@
       <p class="hint" data-testid="threads-hint">{t('settings.threads.hint', lang)}</p>
     {/if}
 
+    <label for="{uid}-types">{t('settings.types', lang)}</label>
+    <select id="{uid}-types" value={String(p.itemTypes)} onchange={(e) => (p.itemTypes = Number(e.currentTarget.value) as typeof p.itemTypes)}>
+      {#each TYPES as n (n)}<option value={String(n)}>{t(`settings.types.${n}` as const, lang)}</option>{/each}
+    </select>
+
     <label class="check">
       <input type="checkbox" checked={p.tieredCompilation} onchange={(e) => (p.tieredCompilation = e.currentTarget.checked)} />
       {t('settings.tiered', lang)}
@@ -145,6 +151,11 @@
       <option value="4">{t('settings.stopAt.4', lang)}</option>
       <option value="1">{t('settings.stopAt.1', lang)}</option>
     </select>
+
+    <label class="check">
+      <input type="checkbox" checked={p.inlining} onchange={(e) => (p.inlining = e.currentTarget.checked)} />
+      {t('settings.inlining', lang)}
+    </label>
 
     <label for="{uid}-aot">{t('settings.aotCache', lang)}</label>
     <select id="{uid}-aot" value={p.aotCache} onchange={(e) => (p.aotCache = e.currentTarget.value === 'rejected' ? 'rejected' : 'accepted')}>

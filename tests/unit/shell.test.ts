@@ -343,3 +343,31 @@ describe('SettingsPanel app threads and wait', () => {
     expect(queryByTestId('threads-hint')).toBeNull();
   });
 });
+
+describe('SettingsPanel item types and inlining', () => {
+  it('the item types select writes a number to params.itemTypes', async () => {
+    const { ctx, context } = jvContext({ lang: 'en' });
+    const { getByLabelText } = render(SettingsPanel, { context });
+    const sel = getByLabelText('Item types in the orders') as HTMLSelectElement;
+    expect(sel.value).toBe('2');
+    expect(Array.from(sel.options).map((o) => o.text)).toEqual(['1: Item only', '2: + DiscountedItem', '3: + GiftItem']);
+    await fireEvent.change(sel, { target: { value: '3' } });
+    expect(ctx.config.params.itemTypes).toBe(3);
+  });
+
+  it('unchecking inlining writes params.inlining', async () => {
+    const { ctx, context } = jvContext({ lang: 'en' });
+    const { getByLabelText } = render(SettingsPanel, { context });
+    const box = getByLabelText('Inlining (Inline)') as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    await fireEvent.click(box);
+    expect(ctx.config.params.inlining).toBe(false);
+  });
+
+  it('both appear in Portuguese', () => {
+    const { getByLabelText } = render(SettingsPanel, { context: jvContext().context });
+    const sel = getByLabelText('Tipos de item no pedido') as HTMLSelectElement;
+    expect(Array.from(sel.options).map((o) => o.text)).toEqual(['1: só Item', '2: + DiscountedItem', '3: + GiftItem']);
+    expect(getByLabelText('Inlining (Inline)')).toBeTruthy();
+  });
+});
