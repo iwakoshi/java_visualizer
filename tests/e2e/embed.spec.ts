@@ -138,3 +138,52 @@ test('compare with gc=zgc under load shows pause marks and the GC summary', asyn
   await expect(page.getByTestId('gc-summary').first()).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+const CPU_ZOOM = '/embed.html?mode=map&zoom=cpu&lane=traditional&t=30&lang=en';
+const CPU_ZOOM_VIRTUAL = `${CPU_ZOOM}&threads=virtual&io=50&load=10000`;
+
+function consoleErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(e.message));
+  return errors;
+}
+
+/** `scrollWidth` once it has held for half a second: it is briefly larger just after load. */
+async function settledScrollWidth(page: Page): Promise<number> {
+  await page.getByTestId('thread-flow').or(page.getByTestId('block-cpu')).first().waitFor();
+  const handle = await page.waitForFunction(() => {
+    const w = window as unknown as { settle?: { width: number; since: number } };
+    const width = document.documentElement.scrollWidth;
+    if (w.settle?.width !== width) w.settle = { width, since: performance.now() };
+    return performance.now() - w.settle.since >= 500 ? width : null;
+  });
+  return (await handle.jsonValue())!;
+}
+
+test('threads=virtual shows mounted virtual threads in the CPU zoom without console errors', async ({ page }) => {
+  const errors = consoleErrors(page);
+  await page.goto(CPU_ZOOM_VIRTUAL);
+  await expect(page.getByTestId('thread-flow')).toBeVisible();
+  await expect(page.getByTestId('thread-flow')).toContainText('Mounted, running on a carrier');
+  expect(errors).toEqual([]);
+});
+
+test('io=50 shows the platform pool ceiling on the chart without console errors', async ({ page }) => {
+  const errors = consoleErrors(page);
+  await page.goto('/embed.html?io=50&lang=en');
+  await expect(page.getByTestId('pool-ceiling')).toBeAttached();
+  await expect(page.getByTestId('pool-ceiling-text')).toContainText('4,000 req/s');
+  expect(errors).toEqual([]);
+});
+
+test('at 360px the virtual-thread CPU zoom adds no horizontal overflow', async ({ page }) => {
+  const errors = consoleErrors(page);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(CPU_ZOOM);
+  const baseline = await settledScrollWidth(page);
+  await page.goto(CPU_ZOOM_VIRTUAL);
+  await expect(page.getByTestId('thread-flow')).toBeVisible();
+  expect(await settledScrollWidth(page)).toBeLessThanOrEqual(baseline);
+  expect(errors).toEqual([]);
+});

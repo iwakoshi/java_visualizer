@@ -77,6 +77,8 @@ próprios; vários na mesma página não interferem entre si. Mudar um atributo 
 | `ram` | `1`, `2`, `4`, `8`, `16` | `2` | Memória (GB) da máquina ou do contêiner |
 | `beans` | 1–2000 | `50` | Quantidade de beans |
 | `load` | 1–100000 | `1000` | Requisições por segundo |
+| `threads` | `platform`, `virtual` | `platform` | Threads da aplicação: pool de 200 threads de plataforma ou threads virtuais |
+| `io` | 0–1000 | `0` | Espera por requisição (E/S), em ms |
 | `tiered` | `0` | ligado | `0` = `-XX:-TieredCompilation` |
 | `stopAt` | `1` | `4` | `1` = `-XX:TieredStopAtLevel=1` |
 | `aotCache` | `accepted`, `rejected` | `accepted` | `rejected` = o cache AOT do treino não vale na execução (pista `traditional-aot`) |
