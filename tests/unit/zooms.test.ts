@@ -500,6 +500,26 @@ describe('thread flow in the cpu block', () => {
     expect(text(queue).trim()).toBe('Fila de espera (threads sem núcleo): 0 ninguém esperando');
   });
 
+  it('platform at the CPU limit with no ready thread in the sample: the queue shows its real count and points nowhere', async () => {
+    const { getByTestId, queryByTestId, ctx } = mk({ zoom: 'cpu', lang: 'pt', lane: 'traditional', params: { ...DEFAULT_PARAMS, cores: 1, ioMs: 1, load: 1000 } });
+    const samples = ctx.timeline.lanes.find((l) => l.lane === 'traditional')!.samples;
+    const at = samples.map((x) => toStory('run', x.t, ctx.timeline) + 1).find((ms) => {
+      const { flight } = stateAt(ctx.timeline, SCENARIOS.orders, ms).lanes.traditional;
+      return flight?.limit === 'cpu' && !flight.sample.some((x) => x.place === 'ready');
+    });
+    if (at === undefined) throw new Error('no such moment');
+    ctx.clock.seek(at);
+    await tick();
+    const flight = ctx.state.lanes.traditional.flight!;
+    expect(flight.limit).toBe('cpu');
+    expect(flight.sample.filter((x) => x.place === 'ready')).toEqual([]);
+    expect(queryByTestId('flow-ready')).toBeNull();
+    const queue = getByTestId('cpu-waiting');
+    expect(text(queue)).toContain('Fila de espera (threads sem núcleo): 1 ');
+    expect([...queue.querySelectorAll('.chip')].map((c) => c.textContent)).toEqual(['worker-1']);
+    expect(text(queue)).not.toContain('as threads prontas para rodar, abaixo');
+  });
+
   it('virtual: the core queue is about carriers and JVM threads, with its count', async () => {
     const { getByTestId, ctx } = await flow({ ioMs: 50, load: 100_000, threads: 'virtual' });
     await seekQueue(ctx, true);
