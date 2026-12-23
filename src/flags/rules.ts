@@ -231,6 +231,20 @@ export function computeFlags(p: Params): FlagValue[] {
       },
     },
     {
+      flag: 'Inline', value: String(p.inlining), source: p.inlining ? 'default' : 'explicit', area: 'jit',
+      rule: {
+        pt: 'Padrão ligado: o JIT copia o corpo dos métodos pequenos ou quentes para dentro de quem os chama. Desligar custa caro, porque outras otimizações dependem disso.',
+        en: 'On by default: the JIT copies the body of small or hot methods into their caller. Turning it off is expensive, because other optimizations depend on it.',
+      },
+    },
+    {
+      flag: 'TypeProfileWidth', value: '2', source: 'default', area: 'jit',
+      rule: {
+        pt: 'Padrão 2: o perfil guarda até 2 tipos por chamada. Com 3 ou mais tipos frequentes, o C2 deixa de embutir e faz uma chamada virtual.',
+        en: 'Default 2: the profile keeps up to 2 types per call. With 3 or more frequent types, C2 stops inlining and makes a virtual call.',
+      },
+    },
+    {
       flag: 'CICompilerCount', value: String(ci.total), source: 'derived', area: 'jit',
       rule: ciRule(n, ci, p),
     },

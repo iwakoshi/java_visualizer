@@ -12,6 +12,7 @@ export type Collector = 'serial' | 'parallel' | 'g1' | 'zgc';
 export type GcChoice = 'default' | Collector;
 export type RamGb = 1 | 2 | 4 | 8 | 16;
 export type AppThreads = 'platform' | 'virtual';
+export type ItemTypes = 1 | 2 | 3;
 
 export interface Params {
   cores: number;                    // núcleos da máquina, 1..256
@@ -20,6 +21,8 @@ export interface Params {
   load: number;                     // req/s oferecidas, 1..100000
   tieredCompilation: boolean;
   tieredStopAtLevel: 1 | 4;
+  itemTypes: ItemTypes;             // item types the orders carry
+  inlining: boolean;                // false = -XX:-Inline
   gc: GcChoice;                     // coletor pedido; 'default' = ergonomia da JVM
   ramGb: RamGb;                     // memória da máquina/container; heap máx = 25%
   aotCache: 'accepted' | 'rejected';   // JDK 25 AOT cache of the traditional-aot lane: usable or rejected at run time

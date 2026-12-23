@@ -121,3 +121,19 @@ describe('threads and io', () => {
     expect(toQuery(parse(''))).toBe('');
   });
 });
+
+describe('types and inline', () => {
+  it('parses types and inline, with fallback', () => {
+    const p = (q: string) => parseConfig(new URLSearchParams(q), ['orders']).params;
+    expect(p('')).toMatchObject({ itemTypes: 2, inlining: true });
+    expect(p('types=1').itemTypes).toBe(1);
+    expect(p('types=3&inline=0')).toMatchObject({ itemTypes: 3, inlining: false });
+    for (const bad of ['0', '4', '2.5', 'x', '']) expect(p(`types=${bad}`).itemTypes).toBe(2);
+    expect(p('inline=no').inlining).toBe(true);
+  });
+  it('round-trips types and inline, and leaves the defaults out', () => {
+    const c = parseConfig(new URLSearchParams('types=3&inline=0'), ['orders']);
+    expect(toQuery(c)).toBe('types=3&inline=0');
+    expect(toQuery(parseConfig(new URLSearchParams('types=2&inline=1'), ['orders']))).toBe('');
+  });
+});
