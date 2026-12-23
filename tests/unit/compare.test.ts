@@ -2,6 +2,7 @@ import { fireEvent, render } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import App from '../../src/ui/App.svelte';
 import CompareView from '../../src/ui/compare/CompareView.svelte';
+import { chartScale } from '../../src/ui/compare/ThroughputChart.svelte';
 import { DEFAULT_PARAMS } from '../../src/embed/params';
 import { ALL_LANES } from '../../src/engine/lanes';
 import { jvContext } from './helpers/jv.svelte';
@@ -154,5 +155,59 @@ describe('CompareView GC', () => {
       expect(s.textContent).not.toMatch(/NaN|Infinity/);
     }
     expect(getAllByTestId('gc-summary').map((s) => s.textContent).some((x) => x!.includes('maior pausa: —'))).toBe(true);
+  });
+});
+
+describe('CompareView pool ceiling', () => {
+  const chart = (params: Partial<typeof DEFAULT_PARAMS>, over: Parameters<typeof jvContext>[0] = {}) =>
+    mk({ params: { ...DEFAULT_PARAMS, ...params }, ...over });
+  const topOfCurves = (root: HTMLElement) =>
+    Math.min(...[...root.querySelectorAll('svg polyline')].flatMap((l) => l.getAttribute('points')!.split(' ').map((p) => Number(p.split(',')[1]))));
+
+  it('the ceiling joins the scale only when it is near or below the curves', () => {
+    expect(chartScale(3995, 4000)).toEqual({ max: 4000, line: 4000 });
+    expect(chartScale(59000, 4000)).toEqual({ max: 59000, line: 4000 });
+    expect(chartScale(59000, 200000)).toEqual({ max: 59000, line: null });
+    expect(chartScale(59000, null)).toEqual({ max: 59000, line: null });
+  });
+
+  it('platform threads with a wait: the curves stay just under the line, and the text says what limits them', () => {
+    const { container, getByTestId } = chart({ ioMs: 50 });
+    const line = getByTestId('pool-ceiling');
+    const y = Number(line.getAttribute('y1'));
+    expect(line.getAttribute('y2')).toBe(line.getAttribute('y1'));
+    expect(topOfCurves(container)).toBeGreaterThanOrEqual(y);
+    expect(topOfCurves(container) - y).toBeLessThan(5);
+    expect(container.querySelector('.max')!.textContent).toBe('4.000');
+    expect(getByTestId('pool-ceiling-text').textContent!.trim())
+      .toBe('teto de 200 threads de plataforma: ≈ 4.000 req/s · o limite aqui é o número de threads, não a CPU');
+  });
+
+  it('virtual threads: the curves pass over the line, which stays as a reference', () => {
+    const { container, getByTestId } = chart({ ioMs: 50, threads: 'virtual' });
+    expect(topOfCurves(container)).toBeLessThan(Number(getByTestId('pool-ceiling').getAttribute('y1')));
+    expect(getByTestId('pool-ceiling-text').textContent!.trim()).toBe('teto de 200 threads de plataforma: ≈ 4.000 req/s');
+  });
+
+  it('a ceiling far above the curves: no line, same scale, only the text', () => {
+    const { container, getByTestId, queryByTestId, ctx } = chart({ ioMs: 1 });
+    expect(queryByTestId('pool-ceiling')).toBeNull();
+    const highest = Math.max(...ctx.timeline.lanes.filter((l) => ctx.config.lanes.includes(l.lane)).flatMap((l) => l.throughput.map((p) => p.rps)));
+    expect(container.querySelector('.max')!.textContent).toBe(Math.round(highest).toLocaleString('pt-BR'));
+    expect(getByTestId('pool-ceiling-text').textContent!.trim()).toBe('teto de 200 threads de plataforma: ≈ 200.000 req/s');
+  });
+
+  it('no wait: neither the line nor the text', () => {
+    for (const threads of ['platform', 'virtual'] as const) {
+      const { queryByTestId, unmount } = chart({ threads });
+      expect(queryByTestId('pool-ceiling')).toBeNull();
+      expect(queryByTestId('pool-ceiling-text')).toBeNull();
+      unmount();
+    }
+  });
+
+  it('says it in English, with English numbers', () => {
+    expect(chart({ ioMs: 50 }, { lang: 'en' }).getByTestId('pool-ceiling-text').textContent!.trim())
+      .toBe('ceiling of 200 platform threads: ≈ 4,000 req/s · the limit here is the number of threads, not the CPU');
   });
 });

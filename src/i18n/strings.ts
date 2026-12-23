@@ -38,6 +38,14 @@ export const UI_STRINGS = {
   'settings.cpuLimit': { pt: 'Limite de CPU do container', en: 'Container CPU limit' },
   'settings.beans': { pt: 'Classes/beans da app', en: 'App classes/beans' },
   'settings.load': { pt: 'Carga (req/s)', en: 'Load (req/s)' },
+  'settings.threads': { pt: 'Threads da app', en: 'App threads' },
+  'settings.threads.platform': { pt: 'Plataforma', en: 'Platform' },
+  'settings.threads.virtual': { pt: 'Virtuais', en: 'Virtual' },
+  'settings.threads.hint': {
+    pt: 'Sem espera, threads virtuais não aumentam a vazão. Aumente a espera para ver a diferença.',
+    en: 'With no wait, virtual threads do not raise throughput. Increase the wait to see the difference.',
+  },
+  'settings.io': { pt: 'Espera por requisição (banco, rede)', en: 'Wait per request (database, network)' },
   'settings.tiered': { pt: 'Compilação em camadas (TieredCompilation)', en: 'Tiered compilation (TieredCompilation)' },
   'settings.stopAt': { pt: 'Último nível do JIT (TieredStopAtLevel)', en: 'Highest JIT level (TieredStopAtLevel)' },
   'settings.stopAt.4': { pt: '4: C2 completo', en: '4: full C2' },
@@ -118,6 +126,11 @@ export const UI_STRINGS = {
   'compare.readyIn': { pt: 'pronto em', en: 'ready in' },
   'compare.lanes': { pt: 'Pistas', en: 'Lanes' },
   'compare.rps': { pt: 'req/s (capacidade)', en: 'req/s (capacity)' },
+  'compare.ceiling': { pt: 'teto de {n} threads de plataforma: ≈ {x} req/s', en: 'ceiling of {n} platform threads: ≈ {x} req/s' },
+  'compare.ceiling.limit': {
+    pt: ' · o limite aqui é o número de threads, não a CPU',
+    en: ' · the limit here is the number of threads, not the CPU',
+  },
   'compare.startupGroup': { pt: 'scan + reflection + DI', en: 'scan + reflection + DI' },
   'compare.zoomHint': { pt: 'clique para ver no mapa', en: 'click to open in the map' },
   'seg.javac.parse': { pt: 'javac', en: 'javac' },
@@ -455,6 +468,11 @@ export const UI_STRINGS = {
   },
   'mem.stacks.each': { pt: '1 MB reservado por thread', en: '1 MB reserved per thread' },
   'mem.stacks.idle': { pt: 'ociosa', en: 'idle' },
+  'mem.stacks.pool': {
+    pt: 'pool: até {n} threads, 1 MB reservado cada (reservado não é usado)',
+    en: 'pool: up to {n} threads, 1 MB reserved each (reserved is not used)',
+  },
+  'mem.stacks.virtual': { pt: '≈ {n} pilhas de threads virtuais guardadas no heap', en: '≈ {n} virtual thread stacks kept in the heap' },
   'mem.stacks.simplified': { pt: 'todos os workers mostram a mesma requisição (simplificação)', en: 'every worker shows the same request (a simplification)' },
   'mem.heap.caption': {
     pt: 'Os objetos nascem no eden. Quando ele enche, uma coleta jovem copia os que ainda estão vivos para um survivor e esvazia o eden; quem sobrevive a várias coletas vai para o old.',

@@ -27,6 +27,15 @@
   /** Opacity of a mark: the square root of its paused share lifts rare pauses a little, with a faint floor. */
   export const markOpacity = (share: number) => Math.max(0.08, Math.min(1, Math.sqrt(share)));
 
+  /**
+   * Top of the chart and height of the thread pool ceiling, in req/s. A ceiling up to 5% above the highest curve joins
+   * the scale; further up it would flatten the curves, so it gets no line.
+   */
+  export function chartScale(highest: number, ceiling: number | null): { max: number; line: number | null } {
+    const line = ceiling !== null && ceiling <= 1.05 * highest ? ceiling : null;
+    return { max: Math.max(highest, line ?? 0), line };
+  }
+
   /** Lane colors of the chart and the lane toggles; native (long dashes), traditional (dots) and traditional + AOT cache (dash-dot) are drawn dashed. */
   export const LANE_COLORS: Record<LaneId, string> = {
     traditional: '#fbbf24', 'traditional-aot': '#38bdf8', 'quarkus-jvm': '#f472b6', native: '#fb7185',
@@ -34,6 +43,8 @@
 </script>
 
 <script lang="ts">
+  import { APP_POOL_THREADS } from '../../engine/constants';
+  import { poolCeilingRps } from '../../engine/threads';
   import type { LaneTimeline } from '../../engine/types';
   import { STARTUP_SIM_MS, STORY_BUILD_MS, STORY_TOTAL_MS, toStory } from '../../engine/timescale';
   import { t } from '../../i18n/i18n';
@@ -49,8 +60,11 @@
   const H = 120;
 
   const xOf = (runMs: number) => ((toStory('run', runMs, jv.timeline) - STORY_BUILD_MS) / (STORY_TOTAL_MS - STORY_BUILD_MS)) * W;
-  const max = $derived(Math.max(1, ...lanes.flatMap((l) => l.throughput.map((p) => p.rps))));
-  const yOf = (rps: number) => H - (rps / max) * (H - 8);
+  const highest = $derived(Math.max(1, ...lanes.flatMap((l) => l.throughput.map((p) => p.rps))));
+  /** What the pool of platform threads can serve; with virtual threads it stays as a reference. */
+  const ceiling = $derived(poolCeilingRps(jv.timeline.params.ioMs));
+  const scale = $derived(chartScale(highest, ceiling));
+  const yOf = (rps: number) => H - (rps / scale.max) * (H - 8);
 
   /** One point per ~half viewBox unit is plenty: thousands of samples would only bloat the DOM. */
   function points(l: LaneTimeline): string {
@@ -87,16 +101,22 @@
   );
   const ticks = $derived([0, STARTUP_SIM_MS, jv.timeline.runEndMs].map((ms) => ({ ms, left: (xOf(ms) / W) * 100 })));
   const fmtRps = (n: number) => Math.round(n).toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US');
+  const ceilingText = $derived(ceiling === null ? null
+    : t('compare.ceiling', lang).replace('{n}', fmtRps(APP_POOL_THREADS)).replace('{x}', fmtRps(ceiling))
+      + (scale.line !== null && jv.timeline.params.threads === 'platform' ? t('compare.ceiling.limit', lang) : ''));
 </script>
 
 <div class="chart" data-testid="throughput-chart">
   <div class="axis-y">
     <span class="name">{t('compare.rps', lang)}</span>
-    <span class="max">{fmtRps(max)}</span>
+    <span class="max">{fmtRps(scale.max)}</span>
   </div>
   <div class="plot">
     <svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" role="img" aria-label={t('compare.rps', lang)}>
       <line class="grid" x1={xOf(STARTUP_SIM_MS)} x2={xOf(STARTUP_SIM_MS)} y1="0" y2={H} />
+      {#if scale.line !== null}
+        <line class="ceiling" data-testid="pool-ceiling" x1="0" x2={W} y1={yOf(scale.line)} y2={yOf(scale.line)} />
+      {/if}
       {#each lines as l (l.lane)}
         <polyline
           fill="none" stroke={LANE_COLORS[l.lane]} stroke-width={l.lane === 'quarkus-jvm' ? 3 : 2}
@@ -116,6 +136,9 @@
       {#each ticks as tk (tk.ms)}<span style:left="{tk.left}%">{tk.ms === 0 ? '0 s' : fmtMs(tk.ms, lang)}</span>{/each}
     </div>
   </div>
+  {#if ceilingText}
+    <p class="ceiling-text" class:keyed={scale.line !== null} data-testid="pool-ceiling-text">{ceilingText}</p>
+  {/if}
 </div>
 
 <style>
@@ -125,12 +148,16 @@
   .plot { min-width: 0; }
   svg { display: block; width: 100%; height: 120px; background: #111827; border-radius: 4px; }
   .grid { stroke: #374151; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+  .ceiling { stroke: #d1d5db; stroke-width: 1; stroke-dasharray: 10 4; vector-effect: non-scaling-stroke; }
   .future { fill: #0b1120; opacity: .6; }
   .cursor { stroke: #f9fafb; stroke-width: 2; }
   .ticks { position: relative; height: 14px; font-size: 10px; color: #6b7280; }
   .ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
   .ticks span:first-child { transform: none; }
   .ticks span:last-child { transform: translateX(-100%); }
+  /* below the plot, in its column: never over the curves */
+  .ceiling-text { grid-column: -2 / -1; margin: 0; min-width: 0; color: #d1d5db; font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
+  .ceiling-text.keyed::before { content: ''; display: inline-block; width: 24px; margin-right: 6px; border-top: 1px dashed #d1d5db; vertical-align: middle; }
   @container compare (max-width: 560px) {
     .chart { grid-template-columns: minmax(0, 1fr); }
     .axis-y { flex-direction: row; gap: 8px; }

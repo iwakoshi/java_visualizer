@@ -352,3 +352,43 @@ describe('memory miniature: heap size', () => {
     expect(text(getAllByTestId('mini-bar').at(-1)!)).toContain('1,024 MB');
   });
 });
+
+describe('memory zoom: stacks of the app threads', () => {
+  const stacksOf = async (params: Partial<typeof DEFAULT_PARAMS>, lang: 'pt' | 'en' = 'pt') => {
+    const r = mk({ lang, params: { ...DEFAULT_PARAMS, ...params } });
+    await seek(r.ctx, 'run', 100_000);
+    return r;
+  };
+
+  it('platform threads with a wait: the pool and its reserved stacks', async () => {
+    const { getByTestId, queryByTestId } = await stacksOf({ ioMs: 50 });
+    expect(text(within(getByTestId('mem-stacks')).getByTestId('stacks-pool')).trim())
+      .toBe('pool: até 200 threads, 1 MB reservado cada (reservado não é usado)');
+    expect(queryByTestId('stacks-virtual')).toBeNull();
+  });
+
+  it('virtual threads: the stacks of the unmounted ones are in the heap, next to the carrier stacks', async () => {
+    const { getByTestId, getAllByTestId, queryByTestId, ctx } = await stacksOf({ ioMs: 50, load: 10_000, threads: 'virtual' });
+    expect(ctx.state.lanes.traditional.flight!.waiting).toBe(500);
+    expect(text(getByTestId('stacks-virtual')).trim()).toBe('≈ 500 pilhas de threads virtuais guardadas no heap');
+    expect(getAllByTestId('stack').some((x) => x.dataset.thread!.startsWith('ForkJoinPool-1-worker-'))).toBe(true);
+    expect(queryByTestId('stacks-pool')).toBeNull();
+  });
+
+  it('writes the count in the reader language', async () => {
+    const { getByTestId, ctx } = await stacksOf({ ioMs: 1000, load: 10_000, threads: 'virtual' }, 'en');
+    const n = ctx.state.lanes.traditional.flight!.waiting.toLocaleString('en-US');
+    expect(n).toContain(',');
+    expect(text(getByTestId('stacks-virtual')).trim()).toBe(`≈ ${n} virtual thread stacks kept in the heap`);
+  });
+
+  it('defaults, and a lane that is not ready yet: neither line', async () => {
+    const d = await stacksOf({});
+    for (const id of ['stacks-pool', 'stacks-virtual']) expect(d.queryByTestId(id), id).toBeNull();
+    d.unmount();
+    const r = mk({ params: { ...DEFAULT_PARAMS, ioMs: 50 } });
+    await seek(r.ctx, 'run', lane(r.ctx, 'traditional').readyMs / 2);
+    expect(r.getByTestId('mem-stacks')).toBeTruthy();
+    expect(r.queryByTestId('stacks-pool')).toBeNull();
+  });
+});

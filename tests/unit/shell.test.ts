@@ -286,3 +286,60 @@ describe('SettingsPanel collector and memory', () => {
     expect(getByTestId('gc-native-note').textContent).toContain('Serial (native image)');
   });
 });
+
+describe('SettingsPanel app threads and wait', () => {
+  const WAIT = 'Espera por requisição (banco, rede)';
+  const panel = (params: Partial<typeof DEFAULT_PARAMS> = {}) => {
+    const { ctx, context } = jvContext({ params: { ...DEFAULT_PARAMS, ...params } });
+    const r = render(SettingsPanel, { context });
+    const slider = r.getByLabelText(WAIT) as HTMLInputElement;
+    return { ...r, ctx, slider, shown: () => slider.parentElement!.querySelector('output')!.textContent };
+  };
+
+  it('choosing virtual threads writes params.threads', async () => {
+    const { getByLabelText, ctx } = panel();
+    const sel = getByLabelText('Threads da app') as HTMLSelectElement;
+    expect(sel.value).toBe('platform');
+    expect(Array.from(sel.options).map((o) => o.text)).toEqual(['Plataforma', 'Virtuais']);
+    await fireEvent.change(sel, { target: { value: 'virtual' } });
+    expect(ctx.config.params.threads).toBe('virtual');
+  });
+
+  it('the wait slider updates its number while dragging and applies on release', async () => {
+    const { slider, shown, ctx } = panel();
+    expect(shown()).toBe('0 ms');
+    await fireEvent.input(slider, { target: { value: '50' } });
+    expect(shown()).toBe('50 ms');
+    expect(ctx.config.params.ioMs).toBe(0);
+    await fireEvent.change(slider);
+    expect(ctx.config.params.ioMs).toBe(50);
+    expect(shown()).toBe('50 ms');
+  });
+
+  it('the wait slider goes to 200 in steps of 5, and follows a value from the URL that does not fit', () => {
+    for (const [ioMs, max, step] of [[0, '200', '5'], [50, '200', '5'], [7, '200', '1'], [437, '437', '1'], [1000, '1000', '1']] as const) {
+      const { slider, shown, unmount } = panel({ ioMs });
+      expect([slider.max, slider.step, slider.value, shown()], String(ioMs)).toEqual([max, step, String(ioMs), `${ioMs} ms`]);
+      unmount();
+    }
+  });
+
+  it('a wait set elsewhere above the current range moves the slider with it', async () => {
+    const { slider, ctx } = panel({ ioMs: 50 });
+    ctx.config.params.ioMs = 437;
+    await tick();
+    expect([slider.max, slider.value]).toEqual(['437', '437']);
+  });
+
+  it('hints that virtual threads need a wait, only for virtual threads with none', async () => {
+    const { queryByTestId, ctx } = panel();
+    expect(queryByTestId('threads-hint')).toBeNull();
+    ctx.config.params.threads = 'virtual';
+    await tick();
+    expect(queryByTestId('threads-hint')!.textContent)
+      .toBe('Sem espera, threads virtuais não aumentam a vazão. Aumente a espera para ver a diferença.');
+    ctx.config.params.ioMs = 50;
+    await tick();
+    expect(queryByTestId('threads-hint')).toBeNull();
+  });
+});

@@ -44,7 +44,7 @@
     const n = Number(v);
     if (Number.isFinite(n) && n > 0) p.containerCpuLimit = Math.min(n, p.cores);
   }
-  function setInt(key: 'beans' | 'load', v: string, min: number, max: number) {
+  function setInt(key: 'beans' | 'load' | 'ioMs', v: string, min: number, max: number) {
     const n = clampInt(v, min, max);
     if (n !== null) p[key] = n;
   }
@@ -57,6 +57,11 @@
   let cores = $derived(String(p.cores));
   let limit = $derived(String(p.containerCpuLimit ?? ''));
   let beans = $derived(String(p.beans));
+  let io = $derived(String(p.ioMs));
+  /** The wait slider goes to 200 ms in steps of 5; a value from the URL that does not fit widens the range or the steps. */
+  const IO_MAX = 200;
+  const ioMax = $derived(Math.max(IO_MAX, p.ioMs));
+  const ioStep = $derived(p.ioMs > IO_MAX || p.ioMs % 5 !== 0 ? 1 : 5);
 </script>
 
 <Panel title={t('panel.settings', lang)} color="#93c5fd" icon="sliders" testid="settings-panel">
@@ -113,6 +118,22 @@
     <input id="{uid}-load" class="num-input" type="number" min="1" max="100000" step="100" value={p.load}
       onchange={(e) => setInt('load', e.currentTarget.value, 1, 100000)} />
 
+    <label for="{uid}-threads">{t('settings.threads', lang)}</label>
+    <select id="{uid}-threads" value={p.threads} onchange={(e) => (p.threads = e.currentTarget.value === 'virtual' ? 'virtual' : 'platform')}>
+      <option value="platform">{t('settings.threads.platform', lang)}</option>
+      <option value="virtual">{t('settings.threads.virtual', lang)}</option>
+    </select>
+
+    <label for="{uid}-io">{t('settings.io', lang)}</label>
+    <div class="row">
+      <input id="{uid}-io" type="range" min="0" max={ioMax} step={ioStep} value={io}
+        oninput={(e) => (io = e.currentTarget.value)} onchange={(e) => setInt('ioMs', e.currentTarget.value, 0, 1000)} />
+      <output class="num ms">{io} ms</output>
+    </div>
+    {#if p.threads === 'virtual' && p.ioMs === 0}
+      <p class="hint" data-testid="threads-hint">{t('settings.threads.hint', lang)}</p>
+    {/if}
+
     <label class="check">
       <input type="checkbox" checked={p.tieredCompilation} onchange={(e) => (p.tieredCompilation = e.currentTarget.checked)} />
       {t('settings.tiered', lang)}
@@ -141,6 +162,8 @@
   .row { display: flex; align-items: center; gap: 8px; }
   .row input { flex: 1; min-width: 0; accent-color: #93c5fd; }
   .num { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; min-width: 4ch; text-align: right; color: #e5e7eb; }
+  /* room for "1000 ms", so the slider keeps its width during a drag */
+  .num.ms { min-width: 7ch; white-space: nowrap; }
   select, .num-input {
     font: inherit; font-size: 12px; color: #e5e7eb; background: #111827;
     border: 1px solid #374151; border-radius: 4px; padding: 3px 4px; max-width: 100%;
