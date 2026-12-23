@@ -1,6 +1,6 @@
 # Detalhes do JIT — Design
 
-Data: 2026-12-23 · Status: aguardando aprovação
+Data: 2026-12-23 · Status: aprovado em 2026-12-23
 
 Complementa os designs anteriores, em especial o da v1 (`2026-12-08`) e o de threads (`2026-12-23-threads-safepoints`). Tudo que este documento não muda continua valendo de lá: números ilustrativos, PT/EN, embed, motor determinístico.
 
