@@ -3,7 +3,7 @@ import { DEFAULT_PARAMS } from '../../src/embed/params';
 import { brokenBet, costFactor, reachesC2, typesSeen } from '../../src/engine/bets';
 import { COST_US, NO_INLINE_C2_FACTOR, THIRD_TYPE_FACTOR } from '../../src/engine/constants';
 import { simulate } from '../../src/engine/simulate';
-import type { LaneId, LaneSample, LaneTimeline, Params, Timeline } from '../../src/engine/types';
+import type { LaneId, LaneSample, LaneTimeline, Params, Tier, Timeline } from '../../src/engine/types';
 import { SCENARIOS } from '../../src/scenarios';
 
 const TOTAL = 'PriceCalculator.total';
@@ -141,6 +141,27 @@ describe('the engine with the bets', () => {
       expect(recompiled[0].data.escapeAnalysis).toBe(true);
       expect(on.filter((e) => e.kind === 'jit.inline' && e.t === recompiled[0].t)).toEqual([]);
     }
+  }, 15000);
+  it('without inlining the warm-up segments name the tier with the largest cost share, factors included', () => {
+    const p = { inlining: false };
+    const params: Params = { ...DEFAULT_PARAMS, ...p };
+    const calls = new Map(SCENARIOS.orders.hotMethods.map((m) => [m.id, m.callsPerRequest]));
+    const wrong: string[] = [];
+    for (const id of JVM) {
+      const { samples, segments, readyMs } = lane(id, p);
+      for (const seg of segments.filter((x) => x.label && x.label !== 'warm')) {
+        for (const x of samples.filter(({ t }) => t >= readyMs && t >= seg.start && t < seg.end)) {
+          const share = { interp: 0, c1: 0, c2: 0 };
+          for (const m of x.methods) {
+            const tier = m.tier as Tier;
+            share[tier === 0 ? 'interp' : tier === 4 ? 'c2' : 'c1'] += (calls.get(m.id) ?? 1) * COST_US[tier]
+              * costFactor(m.id, tier, { id: TOTAL, c2 }, typesSeen(c2, params, x.t), params);
+          }
+          if (share[seg.label as keyof typeof share] < Math.max(...Object.values(share)) - 1e-9) wrong.push(`${id} ${seg.label} at ${x.t}`);
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
   }, 15000);
   it('is deterministic (rule 12)', () => {
     expect(run({ itemTypes: 3 })).toEqual(run({ itemTypes: 3 }));

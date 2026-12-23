@@ -1,5 +1,5 @@
 import { NO_INLINE_C2_FACTOR, THIRD_TYPE_FACTOR } from './constants';
-import type { C2Facts, Params, Tier } from './types';
+import type { C2Facts, MethodState, Params, Scenario, Tier } from './types';
 
 /** HotSpot's names for the reasons, as the JDK logs them (never translated). */
 export type DeoptReason = 'class_check' | 'bimorphic_or_optimized_type_check';
@@ -35,4 +35,13 @@ export function costFactor(id: string, tier: Tier, facts: { id: string; c2: C2Fa
   if (!p.inlining) return tier === 4 ? NO_INLINE_C2_FACTOR : 1;
   if (!facts || seen < 3) return 1;
   return id === facts.c2.virtualCall || (id === facts.id && tier === 4) ? THIRD_TYPE_FACTOR : 1;
+}
+
+/** costFactor of the scenario's methods on a JVM lane, as a function of the run ms: the factor of each method at t. */
+export function costFactorsAt(s: Scenario, p: Params): (t: number) => (m: MethodState) => number {
+  const facts = s.hotMethods.flatMap(({ id, c2 }) => (c2 ? [{ id, c2 }] : []))[0] ?? null;
+  return (t) => {
+    const seen = facts ? typesSeen(facts.c2, p, t) : 0;
+    return (m) => costFactor(m.id, m.tier as Tier, facts, seen, p);   // no 'aot' tier on a JVM lane
+  };
 }

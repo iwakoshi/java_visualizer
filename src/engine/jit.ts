@@ -1,6 +1,6 @@
 import { activeProcessorCount, ciCompilerCount } from '../flags/rules';
 import type { Collector, EventKind, HotMethod, MethodState, Params, Scenario, Tier, TimelineEvent } from './types';
-import { brokenBet, costFactor, typesSeen } from './bets';
+import { brokenBet, costFactorsAt, typesSeen } from './bets';
 import * as C from './constants';
 import { cacheAccepted, type JitLane } from './lanes';
 import { callsPerRequestMap, capacityRps, createGcLoop, methodIds, type ThroughputSample } from './throughput';
@@ -37,8 +37,7 @@ export function runJit(
   const methods: SimMethod[] = methodIds(s).map((id) => ({
     id, tier: 0, invocations: 0, compiling: false, calls: calls.get(id) ?? 1, hot: hotById.get(id), tierBase: 0, known: 0, profiled,
   }));
-  const withFacts = s.hotMethods.find((h) => h.c2);
-  const facts = withFacts?.c2 ? { id: withFacts.id, c2: withFacts.c2 } : null;
+  const factorsAt = costFactorsAt(s, p);
   const queues: Record<Compiler, Job[]> = { c1: [], c2: [] };
   const threads: CompilerThread[] = [
     ...Array.from({ length: c1 }, (): CompilerThread => ({ compiler: 'c1', job: null })),
@@ -126,8 +125,7 @@ export function runJit(
     // 4. compiler and concurrent GC threads compete with app threads for the CPUs; GC pauses and barriers cut capacity
     const busy = threads.filter((th) => th.job).length;
     const appCpus = Math.max(C.MIN_APP_CPUS, apc - busy * C.COMPILER_THREAD_CPU_SHARE);
-    const seen = facts ? typesSeen(facts.c2, p, t) : 0;
-    const factorOf = (m: MethodState) => costFactor(m.id, m.tier as Tier, facts, seen, p);   // no 'aot' tier on a JVM lane
+    const factorOf = factorsAt(t);
     const { served, ...step } = gc.step(t, appCpus, (cpus) => capacityRps(methods, calls, cpus, factorOf));
     samples.push({ t, methods: snapshot(), compilingThreads: busy, ...step });
 
