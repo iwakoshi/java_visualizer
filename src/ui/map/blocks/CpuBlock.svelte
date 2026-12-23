@@ -38,8 +38,11 @@
   const pauseSplit = $derived(pause === null || pause.safepointMs === null ? null
     : t('zoom.cpu.pauseSplit', lang).replace('{a}', fmtMs(pause.safepointMs)).replace('{b}', fmtMs(pause.durationMs - pause.safepointMs)));
   const virtual = $derived(params.threads === 'virtual');
-  /** Pool threads ready to run beyond the listed ones: the state gives no total, so the queue points to the flow's ready area. */
-  const moreReady = $derived(!virtual && st.flight?.limit === 'cpu');
+  /**
+   * Pool threads ready to run beyond the listed ones: the state gives no total, so the queue points to the flow's
+   * ready area, which exists only when the sample has a ready thread.
+   */
+  const moreReady = $derived(!virtual && (st.flight?.sample.some((x) => x.place === 'ready') ?? false));
   const idleCarriers = $derived(st.threads.filter((th) => th.idle).length);
   /** The thread's name, with the virtual thread it carries, if any. */
   const fullName = (th: { name: string; mounted?: string }) => (th.mounted ? `${th.name} ◂ ${th.mounted}` : th.name);

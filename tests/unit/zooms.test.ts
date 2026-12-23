@@ -490,6 +490,24 @@ describe('thread flow in the cpu block', () => {
     expect(text(queue)).not.toMatch(/ninguém esperando|sem núcleo\):/);
   });
 
+  it('platform at the CPU limit with no ready thread in the sample: the queue keeps its count and points nowhere', async () => {
+    const { getByTestId, queryByTestId, ctx } = mk({ zoom: 'cpu', lang: 'pt', lane: 'traditional', params: { ...DEFAULT_PARAMS, cores: 1, ioMs: 1, load: 1000 } });
+    const samples = ctx.timeline.lanes.find((l) => l.lane === 'traditional')!.samples;
+    const at = samples.map((x) => toStory('run', x.t, ctx.timeline) + 1).find((ms) => {
+      const flight = stateAt(ctx.timeline, SCENARIOS.orders, ms).lanes.traditional.flight;
+      return flight?.limit === 'cpu' && !flight.sample.some((x) => x.place === 'ready');
+    });
+    if (at === undefined) throw new Error('no such moment');
+    ctx.clock.seek(at);
+    await tick();
+    expect(queryByTestId('flow-ready')).toBeNull();
+    const queue = getByTestId('cpu-waiting');
+    const chips = queue.querySelectorAll('.chip').length;
+    expect(text(queue)).toContain(`Fila de espera (threads sem núcleo): ${chips} `);
+    expect(text(queue)).not.toContain('prontas para rodar');
+    if (chips === 0) expect(text(queue)).toContain('ninguém esperando');
+  });
+
   it('virtual: the core queue is about carriers and JVM threads, with its count', async () => {
     const { getByTestId, ctx } = await flow({ ioMs: 50, load: 100_000, threads: 'virtual' });
     await seekQueue(ctx, true);
