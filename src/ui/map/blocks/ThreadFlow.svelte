@@ -4,7 +4,7 @@
   import type { Lang } from '../../../i18n/types';
   import type { UiKey } from '../../../i18n/strings';
   import { t } from '../../../i18n/i18n';
-  import { THREAD_COLORS } from '../threads';
+  import { THREAD_COLORS, readyPoolThreads } from '../threads';
 
   let { flight, lang }: { flight: NonNullable<SimState['lanes'][LaneId]['flight']>; lang: Lang } = $props();
 
@@ -12,18 +12,19 @@
 
   const virtual = $derived(flight.threads === 'virtual');
   const fmt = (n: number) => n.toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US', { maximumFractionDigits: 0 });
-  /** Counts come from the model (`flight`), never from the sample. The ready area has none: the model gives no total for it. */
+  const poolReady = $derived(readyPoolThreads(flight));
+  /** Counts come from the model (`flight`), never from the sample. The virtual ready area has none: the model gives no total for it. */
   const areas = $derived.by((): Area[] => {
     const names = (place: SampledThread['place']) => flight.sample.filter((x) => x.place === place).map((x) => x.name);
-    const ready: Area = { place: 'ready', label: 'zoom.flow.ready', count: null, names: names('ready') };
+    const ready: Area = { place: 'ready', label: 'zoom.flow.ready', count: virtual ? null : poolReady, names: names('ready') };
     return [
       // a pool thread is ready but off the CPU only when the CPU is the limit
-      ...(virtual || ready.names.length ? [ready] : []),
+      ...(virtual || poolReady > 0 ? [ready] : []),
       { place: 'cpu', label: virtual ? 'zoom.flow.mounted' : 'zoom.flow.onCpu', count: flight.onCpu, names: names('cpu') },
       { place: 'waiting', label: virtual ? 'zoom.flow.unmounted' : 'zoom.flow.holding', count: flight.waiting, names: names('waiting') },
     ];
   });
-  const total = $derived(t(virtual ? 'zoom.flow.inFlight' : 'zoom.flow.pool', lang).replace('{n}', fmt(flight.total)).replace('{max}', fmt(APP_POOL_THREADS)));
+  const total = $derived(t(virtual ? 'zoom.flow.inFlight' : 'zoom.flow.pool', lang).replace('{n}', fmt(flight.total + poolReady)).replace('{max}', fmt(APP_POOL_THREADS)));
   const excess = $derived(flight.limit === 'load' || Math.round(flight.excessRps) === 0 ? null
     : t(flight.limit === 'pool' ? 'zoom.flow.excessPool' : 'zoom.flow.excessCpu', lang).replace('{x}', fmt(flight.excessRps)));
 </script>

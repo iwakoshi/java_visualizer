@@ -151,7 +151,7 @@ function consoleErrors(page: Page): string[] {
 
 /** `scrollWidth` once it has held for half a second: it is briefly larger just after load. */
 async function settledScrollWidth(page: Page): Promise<number> {
-  await page.getByTestId('thread-flow').or(page.getByTestId('block-cpu')).first().waitFor();
+  await page.getByTestId('block-cpu').waitFor();
   const handle = await page.waitForFunction(() => {
     const w = window as unknown as { settle?: { width: number; since: number } };
     const width = document.documentElement.scrollWidth;

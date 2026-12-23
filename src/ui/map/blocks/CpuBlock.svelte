@@ -3,7 +3,7 @@
   import { activeProcessorCount, computeFlags } from '../../../flags/rules';
   import { t } from '../../../i18n/i18n';
   import { getJv } from '../../context';
-  import { THREAD_COLORS, busyCompilerThreads, shortThread, splitWaiting } from '../threads';
+  import { THREAD_COLORS, busyCompilerThreads, readyPoolThreads, shortThread, splitWaiting } from '../threads';
   import ThreadFlow from './ThreadFlow.svelte';
 
   let { lane, zoomed = false }: { lane: LaneId; zoomed?: boolean } = $props();
@@ -34,15 +34,24 @@
   const fmtMs = (ms: number) => ms.toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US', { maximumFractionDigits: ms < 10 ? 2 : 0 });
   /** While the workers arrive, the GC has not stopped anyone yet: those off the cores are just at the safepoint. */
   const stoppedLabel = $derived(t(pause?.stage === 'arriving' ? 'zoom.cpu.atSafepoint' : 'zoom.cpu.stopped', lang));
-  /** Arrival and work parts of the pause; null outside one and in an allocation stall, which is not a safepoint. */
-  const pauseSplit = $derived(pause === null || pause.safepointMs === null ? null
-    : t('zoom.cpu.pauseSplit', lang).replace('{a}', fmtMs(pause.safepointMs)).replace('{b}', fmtMs(pause.durationMs - pause.safepointMs)));
-  const virtual = $derived(params.threads === 'virtual');
+  const toTenth = (ms: number) => Math.round(ms * 10) / 10;
+  const fmtTenth = (ms: number) => ms.toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US', { maximumFractionDigits: 1 });
   /**
-   * Pool threads ready to run beyond the listed ones: the state gives no total, so the queue points to the flow's
-   * ready area, which exists only when the sample has a ready thread.
+   * Arrival and work parts of the pause, with a total that is the sum of the parts as shown; null outside a pause and
+   * in an allocation stall, which is not a safepoint.
    */
-  const moreReady = $derived(!virtual && (st.flight?.sample.some((x) => x.place === 'ready') ?? false));
+  const pauseSplit = $derived.by(() => {
+    if (pause === null || pause.safepointMs === null) return null;
+    const arrival = toTenth(pause.safepointMs);
+    const work = toTenth(pause.durationMs - pause.safepointMs);
+    return {
+      total: fmtTenth(arrival + work),
+      parts: t('zoom.cpu.pauseSplit', lang).replace('{a}', fmtTenth(arrival)).replace('{b}', fmtTenth(work)),
+    };
+  });
+  const virtual = $derived(params.threads === 'virtual');
+  /** Pool threads ready to run beyond the listed ones: the queue points to the flow's ready area, which has their count. */
+  const moreReady = $derived(readyPoolThreads(st.flight) > 0);
   const idleCarriers = $derived(st.threads.filter((th) => th.idle).length);
   /** The thread's name, with the virtual thread it carries, if any. */
   const fullName = (th: { name: string; mounted?: string }) => (th.mounted ? `${th.name} ◂ ${th.mounted}` : th.name);
@@ -90,11 +99,11 @@
     </div>
     {#if pause}
       <p class="pause" data-testid="cpu-gc-pause">
-        <b>{t(pause.kind === 'gc.stall' ? 'zoom.cpu.stall' : 'zoom.cpu.pause', lang)}</b> · <code>{pause.kind}</code> · {fmtMs(pause.durationMs)} ms{#if pause.stretched} · <em>{t('zoom.cpu.stretched', lang)}</em>{/if}{#if pause.skipped > 0} · <span data-testid="cpu-gc-skipped">+{pause.skipped} {t('zoom.cpu.skipped', lang)}</span>{/if}
+        <b>{t(pause.kind === 'gc.stall' ? 'zoom.cpu.stall' : 'zoom.cpu.pause', lang)}</b> · <code>{pause.kind}</code> · {pauseSplit?.total ?? fmtMs(pause.durationMs)} ms{#if pause.stretched} · <em>{t('zoom.cpu.stretched', lang)}</em>{/if}{#if pause.skipped > 0} · <span data-testid="cpu-gc-skipped">+{pause.skipped} {t('zoom.cpu.skipped', lang)}</span>{/if}
       </p>
       {#if pauseSplit}
         <div class="safepoint" data-testid="cpu-safepoint">
-          <p><b>{t(pause.stage === 'arriving' ? 'zoom.cpu.arriving' : 'zoom.cpu.atStop', lang)}</b> · {pauseSplit}</p>
+          <p><b>{t(pause.stage === 'arriving' ? 'zoom.cpu.arriving' : 'zoom.cpu.atStop', lang)}</b> · {pauseSplit.parts}</p>
           <p class="note">{t('zoom.cpu.safepointNote', lang)}</p>
         </div>
       {/if}

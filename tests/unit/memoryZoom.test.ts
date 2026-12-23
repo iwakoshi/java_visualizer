@@ -375,6 +375,21 @@ describe('memory zoom: stacks of the app threads', () => {
     expect(queryByTestId('stacks-pool')).toBeNull();
   });
 
+  it('the caption limits the reserved stack to platform threads when requests run on virtual ones', async () => {
+    const { getByTestId, ctx } = await stacksOf({ threads: 'virtual' });
+    const caption = () => text(getByTestId('mem-stacks'));
+    expect(caption()).toContain('Cada thread de plataforma tem a sua pilha, reservada');
+    ctx.config.lang = 'en';
+    await tick();
+    expect(caption()).toContain('Every platform thread has its own stack, reserved');
+    ctx.config.params.threads = 'platform';
+    await tick();
+    expect(caption()).toContain('Every thread has its own stack, reserved');
+    ctx.config.lang = 'pt';
+    await tick();
+    expect(caption()).toContain('Cada thread tem a sua pilha, reservada');
+  });
+
   it('writes a single unmounted thread in the singular', async () => {
     const { getByTestId, ctx } = await stacksOf({ ioMs: 50, load: 40, threads: 'virtual' });
     expect(ctx.state.lanes.traditional.flight!.waiting).toBe(1);

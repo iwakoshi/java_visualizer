@@ -2,7 +2,7 @@ import { fireEvent, render, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PARAMS, type ViewConfig } from '../../src/embed/params';
-import { AOT_REJECTED_WARNING, SAFEPOINT_STORY_MS } from '../../src/engine/constants';
+import { AOT_REJECTED_WARNING, APP_POOL_THREADS, SAFEPOINT_STORY_MS } from '../../src/engine/constants';
 import { methodIds } from '../../src/engine/throughput';
 import { stateAt } from '../../src/engine/state';
 import { toStory } from '../../src/engine/timescale';
@@ -426,7 +426,7 @@ describe('thread flow in the cpu block', () => {
     expect(text(getByTestId('flow-cpu'))).toContain('Na CPU: 1');
     expect(text(getByTestId('flow-waiting'))).toContain('Esperando, ainda ocupando uma thread do pool: 199');
     expect(text(getByTestId('flow-excess'))).toMatch(/^Carga acima do teto: 6\.\d{3} req\/s sem thread$/);
-    expect(text(getByTestId('thread-flow'))).toContain('Amostra ilustrativa de até 12 threads; os totais vêm do modelo.');
+    expect(text(getByTestId('thread-flow'))).toContain('Amostra ilustrativa de até 12 threads; os totais são médias do modelo, com as threads em execução arredondadas para cima.');
     expect(queryByTestId('flow-ready')).toBeNull();
     expect(queryByTestId('cpu-virtual-notes')).toBeNull();
   });
@@ -466,6 +466,24 @@ describe('thread flow in the cpu block', () => {
     for (const name of ready) expect(within(getByTestId('flow-ready')).getByText(name)).toBeTruthy();
   });
 
+  it('platform above the CPU capacity: the excess fills the pool, and the free threads are ready to run', async () => {
+    const { getByTestId, st } = await flow({ cores: 1, ioMs: 1, load: 100_000 });
+    const { limit, total, onCpu, waiting } = st.flight!;
+    expect(limit).toBe('cpu');
+    expect(total).toBeLessThan(APP_POOL_THREADS);
+    expect(text(getByTestId('flow-total'))).toBe('Pool: 200 de 200');
+    expect(text(getByTestId('flow-ready'))).toContain(`Prontas para rodar: ${APP_POOL_THREADS - onCpu - waiting} `);
+    expect(text(getByTestId('flow-cpu'))).toContain(`Na CPU: ${onCpu} `);
+    expect(text(getByTestId('flow-waiting'))).toContain(`: ${waiting} `);
+  });
+
+  it('platform below the CPU capacity: the pool shows only the threads in use, with no ready area', async () => {
+    const { getByTestId, queryByTestId, st } = await flow({ ioMs: 50, load: 1000 });
+    expect(st.flight!.limit).toBe('load');
+    expect(text(getByTestId('flow-total'))).toBe(`Pool: ${st.flight!.total} de 200`);
+    expect(queryByTestId('flow-ready')).toBeNull();
+  });
+
   /** Seeks to a CPU-limited moment outside a pause where some worker has no core (`coreless`), or where every thread with work has one. */
   async function seekQueue(ctx: JvContext, coreless: boolean) {
     const lane = ctx.timeline.lanes.find((l) => l.lane === 'quarkus-jvm')!;
@@ -490,8 +508,8 @@ describe('thread flow in the cpu block', () => {
     expect(text(queue)).not.toMatch(/ninguém esperando|sem núcleo\):/);
   });
 
-  it('platform with no ready thread in the sample: the queue keeps its count and points nowhere', async () => {
-    // pool-limited: with the CPU as the limit and no ready thread, a worker is always left without a core
+  it('platform at the pool limit: no ready area, the queue keeps its count and points nowhere', async () => {
+    // pool-limited; the next test covers the CPU as the limit
     const { getByTestId, queryByTestId, st } = await flow({ ioMs: 50, load: 10_000 });
     expect(st.flight!.limit).toBe('pool');
     expect(queryByTestId('flow-ready')).toBeNull();
@@ -500,8 +518,8 @@ describe('thread flow in the cpu block', () => {
     expect(text(queue).trim()).toBe('Fila de espera (threads sem núcleo): 0 ninguém esperando');
   });
 
-  it('platform at the CPU limit with no ready thread in the sample: the queue shows its real count and points nowhere', async () => {
-    const { getByTestId, queryByTestId, ctx } = mk({ zoom: 'cpu', lang: 'pt', lane: 'traditional', params: { ...DEFAULT_PARAMS, cores: 1, ioMs: 1, load: 1000 } });
+  it('platform at the CPU limit with no ready thread in the sample: the ready area stays, with its count, and the queue points to it', async () => {
+    const { getByTestId, ctx } = mk({ zoom: 'cpu', lang: 'pt', lane: 'traditional', params: { ...DEFAULT_PARAMS, cores: 1, ioMs: 1, load: 1000 } });
     const samples = ctx.timeline.lanes.find((l) => l.lane === 'traditional')!.samples;
     const at = samples.map((x) => toStory('run', x.t, ctx.timeline) + 1).find((ms) => {
       const { flight } = stateAt(ctx.timeline, SCENARIOS.orders, ms).lanes.traditional;
@@ -513,11 +531,11 @@ describe('thread flow in the cpu block', () => {
     const flight = ctx.state.lanes.traditional.flight!;
     expect(flight.limit).toBe('cpu');
     expect(flight.sample.filter((x) => x.place === 'ready')).toEqual([]);
-    expect(queryByTestId('flow-ready')).toBeNull();
+    expect(text(getByTestId('flow-ready')).trim())
+      .toBe(`Prontas para rodar: ${APP_POOL_THREADS - flight.onCpu - flight.waiting} nenhuma nesta amostra`);
     const queue = getByTestId('cpu-waiting');
-    expect(text(queue)).toContain('Fila de espera (threads sem núcleo): 1 ');
     expect([...queue.querySelectorAll('.chip')].map((c) => c.textContent)).toEqual(['worker-1']);
-    expect(text(queue)).not.toContain('as threads prontas para rodar, abaixo');
+    expect(text(queue)).toContain('e as threads prontas para rodar, abaixo');
   });
 
   it('virtual: the core queue is about carriers and JVM threads, with its count', async () => {
@@ -557,7 +575,7 @@ describe('thread flow in the cpu block', () => {
 });
 
 describe('safepoint stages in the cpu block', () => {
-  const ms = (n: number) => `${n.toLocaleString('pt-BR', { maximumFractionDigits: n < 10 ? 2 : 0 })} ms`;
+  const ms = (n: number) => `${n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} ms`;
   const seekInto = async (ctx: JvContext, simMs: number, storyMs: number) => {
     ctx.clock.seek(toStory('run', simMs, ctx.timeline) + storyMs);
     await tick();
@@ -580,6 +598,27 @@ describe('safepoint stages in the cpu block', () => {
     expect(text(getByTestId('cpu-safepoint'))).toContain(split);
     expect(text(getByTestId('cpu-stopped'))).toContain('parados pelo GC');
     expect(queryByTestId('cpu-flow-held')).toBeNull();
+  });
+
+  it('the total shown is the sum of the two parts shown', async () => {
+    const number = (x: string) => Number(x.replace('.', '').replace(',', '.'));
+    for (const gc of ['g1', 'zgc'] as const) {
+      const { getByTestId, ctx, unmount } = mk({ zoom: 'cpu', lang: 'pt', params: { ...DEFAULT_PARAMS, gc, load: 100_000 } });
+      const pauses = ctx.timeline.lanes.find((l) => l.lane === 'quarkus-jvm')!.events.filter((e) => e.data.pause === true && e.t > 3000);
+      let seen = 0;
+      for (const e of pauses.filter((_, i) => i % Math.ceil(pauses.length / 12) === 0)) {
+        await seekInto(ctx, e.t, 1);
+        if (!ctx.state.lanes['quarkus-jvm'].gc.pause) continue;
+        const total = /· ([\d.,]+) ms/.exec(text(getByTestId('cpu-gc-pause')))![1];
+        const [, a, b] = /chegada ([\d.,]+) ms \+ trabalho do GC ([\d.,]+) ms/.exec(text(getByTestId('cpu-safepoint')))!;
+        expect(number(a) + number(b), `${gc}: ${a} + ${b}`).toBeCloseTo(number(total), 6);
+        expect(number(a)).toBeGreaterThan(0);
+        expect(number(b)).toBeGreaterThan(0);
+        seen++;
+      }
+      expect(seen, gc).toBeGreaterThan(0);
+      unmount();
+    }
   });
 
   it('miniature: already at the safepoint while arriving, stopped by the GC after', async () => {
@@ -608,6 +647,8 @@ describe('safepoint stages in the cpu block', () => {
     Object.defineProperty(ctx, 'state', { value: st });
     const { getByTestId, queryByTestId } = render(MapView, { context });
     expect(text(getByTestId('cpu-gc-pause'))).toContain('Parada por alocação');
+    const stallMs = Number(young.data.durationMs);
+    expect(text(getByTestId('cpu-gc-pause'))).toContain(`· ${stallMs.toLocaleString('pt-BR', { maximumFractionDigits: stallMs < 10 ? 2 : 0 })} ms`);
     expect(text(getByTestId('cpu-stopped'))).toContain('parados pelo GC');
     expect(queryByTestId('cpu-safepoint')).toBeNull();
     expect(getByTestId('thread-flow')).toBeTruthy();

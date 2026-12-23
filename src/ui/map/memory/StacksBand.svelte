@@ -18,7 +18,7 @@
 </script>
 
 <Band testid="mem-stacks" title={t('map.stacks', lang)} value={`${stacks.length} × ${t('mem.stacks.each', lang)}`}
-  caption={t('mem.stacks.caption', lang)} href="https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html">
+  caption={t(jv.timeline.params.threads === 'virtual' ? 'mem.stacks.captionVirtual' : 'mem.stacks.caption', lang)} href="https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html">
   <div class="cols">
     {#each stacks as st (st.thread)}
       <div class="col" data-testid="stack" data-thread={st.thread} style:--c={stackColor(st.kind)}>

@@ -29,10 +29,11 @@
 
   /**
    * Top of the chart and height of the thread pool ceiling, in req/s. A ceiling up to 5% above the highest curve joins
-   * the scale; further up it would flatten the curves, so it gets no line.
+   * the scale; further up it would flatten the curves, so it gets no line, unless the pool is what limits a curve
+   * (`poolBound`): the gap is then the CPU time per request, which the ceiling leaves out.
    */
-  export function chartScale(highest: number, ceiling: number | null): { max: number; line: number | null } {
-    const line = ceiling !== null && ceiling <= 1.05 * highest ? ceiling : null;
+  export function chartScale(highest: number, ceiling: number | null, poolBound = false): { max: number; line: number | null } {
+    const line = ceiling !== null && (poolBound || ceiling <= 1.05 * highest) ? ceiling : null;
     return { max: Math.max(highest, line ?? 0), line };
   }
 
@@ -44,7 +45,7 @@
 
 <script lang="ts">
   import { APP_POOL_THREADS } from '../../engine/constants';
-  import { inFlight, poolCeilingRps } from '../../engine/threads';
+  import { poolCapacityRps, poolCeilingRps } from '../../engine/threads';
   import type { LaneTimeline } from '../../engine/types';
   import { STARTUP_SIM_MS, STORY_BUILD_MS, STORY_TOTAL_MS, toStory } from '../../engine/timescale';
   import { t } from '../../i18n/i18n';
@@ -63,7 +64,15 @@
   const highest = $derived(Math.max(1, ...lanes.flatMap((l) => l.throughput.map((p) => p.rps))));
   /** What the pool of platform threads can serve; with virtual threads it stays as a reference. */
   const ceiling = $derived(poolCeilingRps(jv.timeline.params.ioMs));
-  const scale = $derived(chartScale(highest, ceiling));
+  /**
+   * Drawn lanes whose capacity ends the run at the pool limit rather than the CPU's. Like the curves, this is about
+   * capacity, so the load does not matter. The limit is infinite, never reached, with virtual threads or no wait.
+   */
+  const poolBound = $derived(lanes.filter((l) => {
+    const last = l.samples.at(-1);
+    return last !== undefined && last.liveRps >= poolCapacityRps(jv.timeline.params, last.cpuUs);
+  }).length);
+  const scale = $derived(chartScale(highest, ceiling, poolBound > 0));
   const yOf = (rps: number) => H - (rps / scale.max) * (H - 8);
 
   /** One point per ~half viewBox unit is plenty: thousands of samples would only bloat the DOM. */
@@ -101,14 +110,9 @@
   );
   const ticks = $derived([0, STARTUP_SIM_MS, jv.timeline.runEndMs].map((ms) => ({ ms, left: (xOf(ms) / W) * 100 })));
   const fmtRps = (n: number) => Math.round(n).toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US');
-  /** Some drawn lane ends the run with every pool thread taken and load left over; near the ceiling the CPU or the load may be the limit instead. */
-  const poolBound = $derived(lanes.some((l) => {
-    const last = l.samples.at(-1);
-    return last !== undefined && inFlight(jv.timeline.params, last).limit === 'pool';
-  }));
   const ceilingText = $derived(ceiling === null ? null
     : t('compare.ceiling', lang).replace('{n}', fmtRps(APP_POOL_THREADS)).replace('{x}', fmtRps(ceiling))
-      + (scale.line !== null && poolBound ? t('compare.ceiling.limit', lang) : ''));
+      + (poolBound === 0 ? '' : t(poolBound === lanes.length ? 'compare.ceiling.limit' : 'compare.ceiling.limitSome', lang)));
 </script>
 
 <div class="chart" data-testid="throughput-chart">

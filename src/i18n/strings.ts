@@ -131,6 +131,10 @@ export const UI_STRINGS = {
     pt: ' · o limite aqui é o número de threads, não a CPU',
     en: ' · the limit here is the number of threads, not the CPU',
   },
+  'compare.ceiling.limitSome': {
+    pt: ' · nas pistas que encostam nesse teto, o limite é o número de threads, não a CPU',
+    en: ' · in the lanes that reach this ceiling, the limit is the number of threads, not the CPU',
+  },
   'compare.startupGroup': { pt: 'scan + reflection + DI', en: 'scan + reflection + DI' },
   'compare.zoomHint': { pt: 'clique para ver no mapa', en: 'click to open in the map' },
   'seg.javac.parse': { pt: 'javac', en: 'javac' },
@@ -301,8 +305,8 @@ export const UI_STRINGS = {
   'zoom.flow.excessPool': { pt: 'Carga acima do teto: {x} req/s sem thread', en: 'Load above the ceiling: {x} req/s with no thread' },
   'zoom.flow.excessCpu': { pt: 'Carga acima da capacidade da CPU: {x} req/s', en: 'Load above the CPU capacity: {x} req/s' },
   'zoom.flow.sample': {
-    pt: 'Amostra ilustrativa de até 12 threads; os totais vêm do modelo.',
-    en: 'Illustrative sample of up to 12 threads; the totals come from the model.',
+    pt: 'Amostra ilustrativa de até 12 threads; os totais são médias do modelo, com as threads em execução arredondadas para cima.',
+    en: 'Illustrative sample of up to 12 threads; the totals are model averages, with running threads rounded up.',
   },
   'zoom.cpu.pause': { pt: 'Pausa do GC (stop-the-world)', en: 'GC pause (stop-the-world)' },
   'zoom.cpu.stall': { pt: 'Parada por alocação: a app espera o ZGC alcançar, não é uma pausa de GC', en: 'Allocation stall: the app waits for ZGC to catch up, it is not a GC pause' },
@@ -465,6 +469,10 @@ export const UI_STRINGS = {
   'mem.stacks.caption': {
     pt: 'Cada thread tem a sua pilha, reservada quando a thread nasce (1 MB por padrão, -Xss). Cada chamada de método empilha um frame com as variáveis locais; quando o método retorna, o frame sai.',
     en: 'Every thread has its own stack, reserved when the thread starts (1 MB by default, -Xss). Each method call pushes a frame with its local variables; when the method returns, the frame is popped.',
+  },
+  'mem.stacks.captionVirtual': {
+    pt: 'Cada thread de plataforma tem a sua pilha, reservada quando a thread nasce (1 MB por padrão, -Xss). Cada chamada de método empilha um frame com as variáveis locais; quando o método retorna, o frame sai.',
+    en: 'Every platform thread has its own stack, reserved when the thread starts (1 MB by default, -Xss). Each method call pushes a frame with its local variables; when the method returns, the frame is popped.',
   },
   'mem.stacks.each': { pt: '1 MB reservado por thread', en: '1 MB reserved per thread' },
   'mem.stacks.idle': { pt: 'ociosa', en: 'idle' },

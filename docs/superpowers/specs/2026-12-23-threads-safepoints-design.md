@@ -152,6 +152,7 @@ Carga acima do teto: 6.000 req/s sem thread        Pilhas das que esperam: no he
 8. **O rótulo "aquecido" segue o limite da CPU,** e não a vazão cortada pelo pool. Senão, com o teto do pool, uma pista apareceria aquecida ainda com código interpretado.
 9. **"Prontas para rodar" não tem número.** O excesso de carga não tem limite no modelo, e um total seria inventado.
 10. **Sempre há pelo menos um núcleo ocupado quando há requisições,** mesmo que o uso real seja uma fração dele.
+11. **O texto do limite segue a capacidade, como as curvas** (decisão de Claude na revisão final). Ele aparece quando a capacidade de uma pista termina no limite do pool, com qualquer carga, e diz se isso vale para todas as pistas ou só para algumas. Nesse caso a linha do teto também fica, mesmo mais de 5% acima das curvas. No bloco de CPU, quando a CPU é o limite, o pool de plataforma aparece cheio (200 de 200), porque o excesso ocupa as threads livres e espera a CPU. "Prontas para rodar" ganha então um número, uma exceção ao item 9, que continua valendo para as virtuais.
 
 Os itens 8 a 10 e os detalhes de escala, arredondamento e barreiras vieram da revisão independente do documento, que testou o texto contra o motor atual.
 

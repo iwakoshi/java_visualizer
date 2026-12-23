@@ -1,3 +1,4 @@
+import { APP_POOL_THREADS } from '../../engine/constants';
 import type { LaneTimeline, Phase, SimState } from '../../engine/types';
 
 export type ThreadKind = SimState['lanes'][keyof SimState['lanes']]['threads'][number]['kind'];
@@ -19,6 +20,15 @@ export function shortThread(name: string): string {
   if (gc) return `${{ 'GC Thread': 'GC', 'G1 Conc': 'Conc', ZWorker: 'ZW' }[gc[1]]}#${gc[2]}`;
   if (name === 'VM Thread') return 'VM';
   return name;
+}
+
+/**
+ * Pool threads ready to run but off the CPU, a display figure: when the CPU is the limit, the load it cannot serve
+ * takes every free pool thread. 0 with another limit, and with virtual threads, which have no such total.
+ */
+export function readyPoolThreads(flight: SimState['lanes'][keyof SimState['lanes']]['flight']): number {
+  if (flight?.threads !== 'platform' || flight.limit !== 'cpu') return 0;
+  return APP_POOL_THREADS - flight.onCpu - flight.waiting;
 }
 
 type Thread = SimState['lanes'][keyof SimState['lanes']]['threads'][number];

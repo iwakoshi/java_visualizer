@@ -1,4 +1,5 @@
 import { fireEvent, render } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import App from '../../src/ui/App.svelte';
 import CompareView from '../../src/ui/compare/CompareView.svelte';
@@ -171,6 +172,12 @@ describe('CompareView pool ceiling', () => {
     expect(chartScale(59000, null)).toEqual({ max: 59000, line: null });
   });
 
+  it('a ceiling above the curves still shows when the pool is what limits them', () => {
+    expect(chartScale(187441, 200000, true)).toEqual({ max: 200000, line: 200000 });
+    expect(chartScale(59000, 4000, true)).toEqual({ max: 59000, line: 4000 });
+    expect(chartScale(59000, null, true)).toEqual({ max: 59000, line: null });
+  });
+
   it('platform threads with a wait: the curves stay just under the line, and the text says what limits them', () => {
     const { container, getByTestId } = chart({ ioMs: 50, load: 10_000 });
     const line = getByTestId('pool-ceiling');
@@ -183,9 +190,45 @@ describe('CompareView pool ceiling', () => {
       .toBe('teto de 200 threads de plataforma: ≈ 4.000 req/s · o limite aqui é o número de threads, não a CPU');
   });
 
-  it('does not blame the threads when the CPU or the load is the limit, even with the line showing', () => {
-    // one CPU serves about 14,900 req/s, just under the ceiling of 15,385; at 3,990 req/s the pool still has a free thread
-    for (const params of [{ cores: 1, ioMs: 13 }, { cores: 1, ioMs: 13, load: 15_000 }, { ioMs: 50, load: 3990 }]) {
+  it('blames the threads by capacity: the load does not matter', () => {
+    for (const params of [{ ioMs: 50 }, { ioMs: 50, load: 3990 }]) {
+      const { getByTestId, unmount } = chart(params);
+      expect(getByTestId('pool-ceiling-text').textContent!.trim(), JSON.stringify(params))
+        .toBe('teto de 200 threads de plataforma: ≈ 4.000 req/s · o limite aqui é o número de threads, não a CPU');
+      unmount();
+    }
+  });
+
+  it('names only the lanes that reach the ceiling when another one is held by the CPU', async () => {
+    // one CPU: the JVM lanes reach the pool limit of about 13,270 req/s, native stops at about 11,900
+    const partial = {
+      pt: ' · nas pistas que encostam nesse teto, o limite é o número de threads, não a CPU',
+      en: ' · in the lanes that reach this ceiling, the limit is the number of threads, not the CPU',
+    };
+    const { getByTestId, ctx } = chart({ cores: 1, ioMs: 15 });
+    const shown = () => getByTestId('pool-ceiling-text').textContent!;
+    expect(ctx.config.lanes).toContain('native');
+    expect(shown()).toContain(partial.pt);
+    ctx.config.lang = 'en';
+    await tick();
+    expect(shown()).toContain(partial.en);
+    ctx.config.lang = 'pt';
+    ctx.config.lanes = ctx.config.lanes.filter((l) => l !== 'native');
+    await tick();
+    expect(shown()).toContain(' · o limite aqui é o número de threads, não a CPU');
+    expect(shown()).not.toContain('nas pistas');
+  });
+
+  it('many CPUs and a short wait: the line shows above the flat curves, which the pool limits', () => {
+    const { container, getByTestId } = chart({ cores: 32, ioMs: 1 });
+    expect(getByTestId('pool-ceiling')).toBeTruthy();
+    expect(container.querySelector('.max')!.textContent).toBe('200.000');
+    expect(getByTestId('pool-ceiling-text').textContent).toContain('o limite aqui é o número de threads');
+  });
+
+  it('does not blame the threads when the CPU is the limit, even with the line showing', () => {
+    // one CPU serves about 14,900 req/s, just under the ceiling of 15,385
+    for (const params of [{ cores: 1, ioMs: 13 }, { cores: 1, ioMs: 13, load: 15_000 }]) {
       const { getByTestId, unmount } = chart(params);
       expect(getByTestId('pool-ceiling'), JSON.stringify(params)).toBeTruthy();
       expect(getByTestId('pool-ceiling-text').textContent, JSON.stringify(params)).toMatch(/^teto de 200 threads de plataforma: ≈ [\d.]+ req\/s$/);
