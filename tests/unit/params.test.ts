@@ -137,3 +137,21 @@ describe('types and inline', () => {
     expect(toQuery(parseConfig(new URLSearchParams('types=2&inline=1'), ['orders']))).toBe('');
   });
 });
+
+describe('timeline mode', () => {
+  it('parses the timeline mode, its window and recording, with fallback', () => {
+    const c = (q: string) => parseConfig(new URLSearchParams(q), ['orders']);
+    expect(c('')).toMatchObject({ mode: 'compare', win: 10, rec: 'all' });
+    expect(c('mode=timeline&win=2&rec=profile')).toMatchObject({ mode: 'timeline', win: 2, rec: 'profile' });
+    for (const bad of ['0', '5', 'x', '']) expect(c(`win=${bad}`).win).toBe(10);
+    expect(c('rec=nope').rec).toBe('all');
+    expect(toQuery(c('mode=timeline&win=30&rec=default'))).toBe('mode=timeline&win=30&rec=default');
+    expect(toQuery(c('win=10&rec=all'))).toBe('');
+  });
+  it('writes win and rec after zoom, and takes them as element attributes', () => {
+    expect(toQuery(parse('rec=profile&t=3&win=2&zoom=memory'))).toBe('zoom=memory&win=2&rec=profile&t=3');
+    expect(CONFIG_KEYS.slice(CONFIG_KEYS.indexOf('zoom'), CONFIG_KEYS.indexOf('zoom') + 3)).toEqual(['zoom', 'win', 'rec']);
+    const q = queryFromAttributes([{ name: 'win', value: '30' }, { name: 'rec', value: 'default' }]);
+    expect(q.toString()).toBe('win=30&rec=default');
+  });
+});

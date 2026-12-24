@@ -2,7 +2,9 @@ import { fireEvent, render, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tick } from 'svelte';
 import { DEFAULT_PARAMS } from '../../src/embed/params';
-import { toStory } from '../../src/engine/timescale';
+import { STORY_BUILD_MS, toStory, withBuildScale } from '../../src/engine/timescale';
+import { simulate } from '../../src/engine/simulate';
+import { scenarioFor } from '../../src/scenarios';
 import App from '../../src/ui/App.svelte';
 import ExplanationPanel from '../../src/ui/panels/ExplanationPanel.svelte';
 import SettingsPanel from '../../src/ui/panels/SettingsPanel.svelte';
@@ -100,6 +102,38 @@ describe('UI shell', () => {
     const { getByText, getAllByText } = mk();
     expect(getAllByText(/valores ilustrativos, não benchmark/).length).toBeGreaterThan(0);
     expect(getByText(/modelo: JDK 25/)).toBeTruthy();
+  });
+
+  it('the third mode button opens the timeline', async () => {
+    const { getByTestId } = mk();
+    const buttons = within(getByTestId('mode-toggle')).getAllByRole('button');
+    expect(buttons.map((b) => b.textContent!.trim())).toEqual(['Mapa', 'Comparar', 'Linha do tempo']);
+    await fireEvent.click(buttons[2]);
+    expect(buttons[2].getAttribute('aria-pressed')).toBe('true');
+    expect(getByTestId('main-view').getAttribute('data-mode')).toBe('timeline');
+    expect(getByTestId('timeline-view')).toBeTruthy();
+  });
+
+  it('the main tab label follows the mode', async () => {
+    width = 400;
+    const { getByTestId, getAllByRole } = mk();
+    for (const label of ['Mapa', 'Comparar', 'Linha do tempo']) {
+      await fireEvent.click(within(getByTestId('mode-toggle')).getByRole('button', { name: label }));
+      expect(getAllByRole('tab')[0].textContent!.trim()).toBe(label);
+    }
+  });
+
+  it('in the timeline, Step goes to the next event of the lane in focus only', async () => {
+    const lanes = ['traditional', 'quarkus-jvm', 'native'] as const;
+    const timeline = withBuildScale(simulate(scenarioFor('orders', 2), DEFAULT_PARAMS), [...lanes]);
+    const next = (only: readonly string[]) => Math.round(Math.min(...timeline.lanes
+      .filter((l) => only.includes(l.lane))
+      .flatMap((l) => l.events.map((e) => toStory(e.phase, e.t, timeline)))
+      .filter((at) => at > STORY_BUILD_MS)));
+    expect(next(['native'])).not.toBe(next(lanes));
+    const { getByRole, getByTestId } = render(App, { embed: false, config: { lang: 'pt', mode: 'timeline', lane: 'native', t: STORY_BUILD_MS } });
+    await fireEvent.click(getByRole('button', { name: 'Passo' }));
+    expect(getByTestId('clock-time').getAttribute('data-story-ms')).toBe(String(next(['native'])));
   });
 
   it('View menu hides and restores the Flags panel', async () => {

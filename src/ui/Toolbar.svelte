@@ -1,9 +1,20 @@
 <script lang="ts" module>
+  import type { Mode } from '../embed/params';
+  import type { UiKey } from '../i18n/strings';
+  import type { IconName } from './Icon.svelte';
+
   export type PanelId = 'settings' | 'flags' | 'explanation';
+
+  /** Icon and label of each mode, in toolbar order. */
+  export const MODE_UI = {
+    map: { icon: 'map', label: 'mode.map' },
+    compare: { icon: 'compare', label: 'mode.compare' },
+    timeline: { icon: 'timeline', label: 'mode.timeline' },
+  } as const satisfies Record<Mode, { icon: IconName; label: UiKey }>;
 </script>
 
 <script lang="ts">
-  import type { Mode, Speed } from '../embed/params';
+  import type { Speed } from '../embed/params';
   import { t } from '../i18n/i18n';
   import type { Lang } from '../i18n/types';
   import { getJv } from './context';
@@ -24,7 +35,7 @@
     { id: 'flags', key: 'panel.flags' },
     { id: 'explanation', key: 'panel.explanation' },
   ];
-  const MODES: Mode[] = ['map', 'compare'];
+  const MODES = Object.keys(MODE_UI) as Mode[];
   const LANGS: Lang[] = ['pt', 'en'];
 
   let viewOpen = $state(false);
@@ -82,10 +93,10 @@
     <output>{SPEEDS[speedIndex]}x</output>
   </label>
 
-  <div class="group seg" data-testid="mode-toggle" role="group" aria-label="{t('mode.map', lang)} / {t('mode.compare', lang)}">
+  <div class="group seg" data-testid="mode-toggle" role="group" aria-label={MODES.map((m) => t(MODE_UI[m].label, lang)).join(' / ')}>
     {#each MODES as m (m)}
       <button type="button" class="btn" aria-pressed={jv.config.mode === m} onclick={() => (jv.config.mode = m)}>
-        <Icon name={m === 'map' ? 'map' : 'compare'} />{t(m === 'map' ? 'mode.map' : 'mode.compare', lang)}
+        <Icon name={MODE_UI[m].icon} />{t(MODE_UI[m].label, lang)}
       </button>
     {/each}
   </div>

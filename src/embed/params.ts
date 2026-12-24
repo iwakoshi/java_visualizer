@@ -1,13 +1,17 @@
 import type { BlockId, GcChoice, ItemTypes, LaneId, Params, RamGb } from '../engine/types';
 import type { Lang } from '../i18n/types';
+import type { Recording } from '../engine/jfr';
 import { STORY_TOTAL_MS } from '../engine/timescale';
 import { ALL_LANES, DEFAULT_LANES } from '../engine/lanes';
 export { startHeightReporter } from './resize';
 
-export type Mode = 'map' | 'compare';
+export type Mode = 'map' | 'compare' | 'timeline';
+/** Seconds of run the timeline's window shows. */
+export type WindowSec = 2 | 10 | 30;
 export type Speed = 0.25 | 0.5 | 1 | 2 | 4;
 export interface ViewConfig {
   scenario: string; mode: Mode; lanes: LaneId[]; lane: LaneId; zoom: BlockId | null;
+  win: WindowSec; rec: Recording;
   t: number; autoplay: boolean; speed: Speed; lang: Lang | null; params: Params;
 }
 
@@ -22,6 +26,9 @@ const GCS: GcChoice[] = ['default', 'serial', 'parallel', 'g1', 'zgc'];
 const RAMS: RamGb[] = [1, 2, 4, 8, 16];
 const ITEM_TYPES: ItemTypes[] = [1, 2, 3];
 const SPEEDS: Speed[] = [0.25, 0.5, 1, 2, 4];
+const MODES: Mode[] = ['map', 'compare', 'timeline'];
+const WINDOWS: WindowSec[] = [2, 10, 30];
+const RECORDINGS: Recording[] = ['all', 'default', 'profile'];
 const DEFAULT_SCENARIO = 'orders';
 
 function num(v: string | null): number | null {
@@ -37,7 +44,7 @@ function int(v: string | null, def: number, min: number, max: number): number {
 export function parseConfig(q: URLSearchParams, knownScenarios: string[]): ViewConfig {
   const sc = q.get('scenario');
   const scenario = sc !== null && knownScenarios.includes(sc) ? sc : DEFAULT_SCENARIO;
-  const mode: Mode = q.get('mode') === 'map' ? 'map' : 'compare';
+  const mode = MODES.find(m => m === q.get('mode')) ?? 'compare';
   const requested = (q.get('lanes') ?? '').split(',').map(s => s.trim());
   const picked = ALL_LANES.filter(l => requested.includes(l));
   const lanes = picked.length ? picked : [...DEFAULT_LANES];
@@ -45,6 +52,8 @@ export function parseConfig(q: URLSearchParams, knownScenarios: string[]): ViewC
   const lane = ALL_LANES.find(l => l === ln) ?? 'quarkus-jvm';
   const z = q.get('zoom');
   const zoom = BLOCKS.find(b => b === (ZOOM_ALIASES.get(z ?? '') ?? z)) ?? null;
+  const win = WINDOWS.find(w => w === num(q.get('win'))) ?? 10;
+  const rec = RECORDINGS.find(r => r === q.get('rec')) ?? 'all';
   const tSec = num(q.get('t'));
   const t = tSec === null ? 0 : Math.min(STORY_TOTAL_MS, Math.max(0, tSec * 1000));
   const sp = num(q.get('speed'));
@@ -67,12 +76,12 @@ export function parseConfig(q: URLSearchParams, knownScenarios: string[]): ViewC
     threads: q.get('threads') === 'virtual' ? 'virtual' : 'platform',
     ioMs: int(q.get('io'), DEFAULT_PARAMS.ioMs, 0, 1000),
   };
-  return { scenario, mode, lanes, lane, zoom, t, autoplay: q.get('autoplay') === '1', speed, lang, params };
+  return { scenario, mode, lanes, lane, zoom, win, rec, t, autoplay: q.get('autoplay') === '1', speed, lang, params };
 }
 
 /** Every URL query key, in its canonical case. */
 export const CONFIG_KEYS = [
-  'scenario', 'mode', 'lanes', 'lane', 'zoom', 't', 'autoplay', 'speed', 'lang',
+  'scenario', 'mode', 'lanes', 'lane', 'zoom', 'win', 'rec', 't', 'autoplay', 'speed', 'lang',
   'cores', 'cpuLimit', 'beans', 'load', 'tiered', 'stopAt', 'types', 'inline', 'gc', 'ram', 'threads', 'io', 'aotCache',
 ] as const;
 
@@ -101,6 +110,8 @@ export function toQuery(c: ViewConfig): string {
   if (lanes.length && !isDefault) q.set('lanes', lanes.join(','));
   if (c.lane !== 'quarkus-jvm') q.set('lane', c.lane);
   if (c.zoom) q.set('zoom', c.zoom);
+  if (c.win !== 10) q.set('win', String(c.win));
+  if (c.rec !== 'all') q.set('rec', c.rec);
   if (c.t !== 0) q.set('t', String(Math.round(c.t) / 1000));
   if (c.autoplay) q.set('autoplay', '1');
   if (c.speed !== 1) q.set('speed', String(c.speed));

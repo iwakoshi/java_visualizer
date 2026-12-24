@@ -12,7 +12,8 @@
   import CompareView from './compare/CompareView.svelte';
   import MapView from './map/MapView.svelte';
   import ResponsiveShell from './ResponsiveShell.svelte';
-  import Toolbar, { type PanelId } from './Toolbar.svelte';
+  import TimelineView from './timeline/TimelineView.svelte';
+  import Toolbar, { MODE_UI, type PanelId } from './Toolbar.svelte';
   import ExplanationPanel from './panels/ExplanationPanel.svelte';
   import FlagsPanel from './panels/FlagsPanel.svelte';
   import SettingsPanel from './panels/SettingsPanel.svelte';
@@ -53,10 +54,12 @@
   /** Lanes on screen set the build scale; the map also counts its lane in focus, which Compare may have hidden. */
   const scaleLanes = $derived<LaneId[]>(config.mode === 'compare' ? [...config.lanes] : [...config.lanes, config.lane]);
   const timeline = $derived(withBuildScale(simulated, scaleLanes));
+  /** Step follows the events on screen: the timeline shows only the lane in focus. */
+  const stepLanes = $derived<LaneId[]>(config.mode === 'timeline' ? [config.lane] : scaleLanes);
 
   const clock = createClock({
     totalMs: STORY_TOTAL_MS,
-    eventStoryTimes: () => timeline.lanes.filter((l) => scaleLanes.includes(l.lane)).flatMap((l) => l.events.map((e) => toStory(e.phase, e.t, timeline))),
+    eventStoryTimes: () => timeline.lanes.filter((l) => stepLanes.includes(l.lane)).flatMap((l) => l.events.map((e) => toStory(e.phase, e.t, timeline))),
     initialMs: start.t,
     autoplay: wantsAutoplay && !gate,
   });
@@ -113,7 +116,7 @@
 </script>
 
 <div class="jv-root" data-testid="app-root" data-embed={embed} bind:this={root} lang={lang}>
-  <ResponsiveShell mainLabel={t(config.mode === 'map' ? 'mode.map' : 'mode.compare', lang)} sideLabel={t('tab.panels', lang)}>
+  <ResponsiveShell mainLabel={t(MODE_UI[config.mode].label, lang)} sideLabel={t('tab.panels', lang)}>
     {#snippet controls()}
       <Toolbar
         {visible}
@@ -131,8 +134,10 @@
       <div class="main-view" data-testid="main-view" data-mode={config.mode}>
         {#if config.mode === 'map'}
           <MapView />
-        {:else}
+        {:else if config.mode === 'compare'}
           <CompareView onZoom={({ lane, block }) => jv.zoomTo(lane, block)} />
+        {:else}
+          <TimelineView />
         {/if}
       </div>
     {/snippet}
