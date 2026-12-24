@@ -5,6 +5,8 @@
   import { getJv } from '../context';
   import Icon from '../Icon.svelte';
   import LaneSelector from '../map/LaneSelector.svelte';
+  import EventWindow from './EventWindow.svelte';
+  import { pageAt } from './window';
 
   const RECORDINGS: Recording[] = ['all', 'default', 'profile'];
   const WINDOWS: WindowSec[] = [2, 10, 30];
@@ -24,6 +26,13 @@
 
   const native = $derived(jv.config.lane === 'native');
   const events = $derived(jfrEvents(jv.timeline.lanes.find((l) => l.lane === jv.config.lane)!));
+
+  // the clock moves on every frame, the page only when it turns: `from` is a number, so nothing below re-runs until then
+  const winMs = $derived(jv.config.win * 1000);
+  const from = $derived(pageAt(jv.state.phase === 'run' ? jv.state.simMs : 0, winMs, jv.timeline.runEndMs).from);
+  const page = $derived({ from, to: from + winMs });
+  /** Id in `events`, so it does not outlive them. */
+  let selected = $derived.by((): number | null => (void events, null));
 
   const num = (n: number) => n.toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US');
   const count = $derived.by(() => {
@@ -55,6 +64,8 @@
       {/each}
     </div>
   </div>
+
+  <EventWindow {events} {page} {selected} onSelect={(id) => (selected = id)} />
 
   <p class="count" data-testid="timeline-count">{count}</p>
   <pre class="command" data-testid="timeline-command"><code>{native ? NATIVE_COMMAND : COMMANDS[jv.config.rec]}</code></pre>
