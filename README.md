@@ -63,10 +63,13 @@ próprios; vários na mesma página não interferem entre si. Mudar um atributo 
 | Parâmetro | Valores | Padrão | Efeito |
 | --- | --- | --- | --- |
 | `scenario` | `orders` | `orders` | Cenário (programa Java de exemplo) |
-| `mode` | `compare`, `map` | `compare` | Comparar pistas ou mapa de uma pista |
+| `mode` | `compare`, `map`, `timeline` | `compare` | Comparar pistas, mapa de uma pista ou [linha do tempo](#linha-do-tempo) de uma pista |
 | `lanes` | lista de `traditional`, `traditional-aot`, `quarkus-jvm`, `native` | `traditional`, `quarkus-jvm`, `native` | Pistas exibidas no modo comparar |
-| `lane` | `traditional`, `traditional-aot`, `quarkus-jvm`, `native` | `quarkus-jvm` | Pista do mapa |
+| `lane` | `traditional`, `traditional-aot`, `quarkus-jvm`, `native` | `quarkus-jvm` | Pista do mapa e da linha do tempo |
 | `zoom` | `source`, `javac`, `classloading`, `memory`, `engine`, `cpu`, `augmentation`, `native-image`, `aot-cache` | nenhum | Bloco do mapa aberto em detalhe |
+| `win` | `2`, `10`, `30` | `10` | Janela da linha do tempo, em segundos de execução |
+| `rec` | `all`, `default`, `profile` | `all` | Linha do tempo: o que o JFR gravaria. O que ficaria de fora vira um contorno |
+| `ev` | número do evento na lista da pista (a partir de 0) | nenhum | Linha do tempo: o evento clicado. Só vale se esse evento começa no instante `t`; o **Compartilhar** escreve sozinho |
 | `t` | segundos (≥ 0) | `0` | Instante inicial da animação |
 | `autoplay` | `1` | desligado | Toca sozinho ao ficar visível |
 | `speed` | `0.25`, `0.5`, `1`, `2`, `4` | `1` | Velocidade |
@@ -87,6 +90,34 @@ próprios; vários na mesma página não interferem entre si. Mudar um atributo 
 
 Valores inválidos são ignorados (cai no padrão).
 
+### Linha do tempo
+
+`mode=timeline` põe no mesmo eixo, para uma pista por vez, os safepoints, o GC, as compilações do
+C1 e do C2, os deopts e as cargas de classe (na native, só safepoints e GC). Cada evento tem o nome
+que o JDK Flight Recorder (JFR) usa, e clicar nele abre o detalhe e o atalho para o mapa. Exemplo,
+no deopt dos 40 s de execução:
+<https://iwakoshi.github.io/java_visualizer/embed.html?mode=timeline&lane=traditional&t=21.6&lang=pt>.
+O link do **Compartilhar** leva também `ev`, o evento clicado: vários podem começar no mesmo
+instante, e só o `t` não diz qual era.
+
+Uma gravação não mostra tudo. Com `rec=default` ou `rec=profile` valem os limites do JDK 25:
+
+| Evento | `default` | `profile` |
+| --- | --- | --- |
+| `jdk.GCPhasePause` | grava, 0 ms | grava, 0 ms |
+| `jdk.GCPhaseConcurrent` | grava, 0 ms | grava, 0 ms |
+| `jdk.ZAllocationStall` | grava, 0 ms | grava, 0 ms |
+| `jdk.Deoptimization` | grava, sem duração | grava, sem duração |
+| `jdk.Compilation` | só ≥ 1000 ms | só ≥ 100 ms |
+| `jdk.SafepointBegin` | só ≥ 10 ms | grava, 0 ms |
+| `jdk.ClassLoad` | desligado | desligado |
+| `jdk.CompilerInlining` | desligado | desligado |
+
+Fonte: [`default.jfc`](https://github.com/openjdk/jdk/blob/jdk-25-ga/src/jdk.jfr/share/conf/jfr/default.jfc)
+e [`profile.jfc`](https://github.com/openjdk/jdk/blob/jdk-25-ga/src/jdk.jfr/share/conf/jfr/profile.jfc)
+(tag `jdk-25-ga`). Os valores da linha do tempo são **ilustrativos**: ela não é uma gravação real
+nem lê ou gera arquivos `.jfr`.
+
 ## Regenerar o conteúdo
 
 O código Java, o bytecode e os artefatos exibidos vêm de um projeto Quarkus real em
@@ -105,7 +136,9 @@ A didactic, embeddable visualizer of what a Java application goes through: `java
 processing, class loading, memory, interpreter, JIT (C1/C2) and CPU, comparing three lanes —
 traditional framework (runtime reflection), Quarkus in JVM mode and a native executable.
 Numbers are **illustrative values, not a benchmark** (model: JDK 25). The UI is available in
-Portuguese and English (`lang=pt|en`).
+Portuguese and English (`lang=pt|en`). A third mode, `mode=timeline`, puts one lane's safepoints,
+GC, compilations, deopts and class loads on one axis, named as JDK Flight Recorder names them; it is
+not a real recording.
 
 **Run:** `npm ci`, then `npm run dev`; `npm test` (unit), `npm run build` (writes `dist/` and
 `dist/wc/jvm-visualizer.js`), `npx playwright install chromium` once and `npx playwright test`

@@ -122,6 +122,7 @@ No default: 18 eventos gravados, 156 de fora
 - `mode=timeline`, com `lane` e `t` como hoje.
 - `win=2|10|30` (padrão 10) e `rec=all|default|profile` (padrão `all`). Valor inválido cai no padrão.
 - Os três entram no compartilhar, no embed e no web component.
+- Acréscimo da implementação: `ev` (índice do evento clicado) também vai no link, porque várias compilações podem começar no mesmo instante e `t` sozinho não diz qual era. Só vale se esse evento começa em `t`.
 
 ## 6. Regras do modelo (viram testes)
 

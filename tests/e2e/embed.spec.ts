@@ -218,3 +218,40 @@ test('at 360px the C2 panel adds no horizontal overflow', async ({ page }) => {
   expect(await settledScrollWidth(page, 'block-engine')).toBeLessThanOrEqual(baseline);
   expect(errors).toEqual([]);
 });
+
+const TIMELINE = '/embed.html?mode=timeline&lane=traditional&t=21.6&lang=pt';
+
+test('at 360px the timeline adds no horizontal overflow and puts each row label above its row', async ({ page }) => {
+  const errors = consoleErrors(page);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(TIMELINE);
+  await expect(page.getByTestId('timeline-detail')).toContainText('jdk.Deoptimization');
+  expect(await settledScrollWidth(page, 'timeline-view')).toBeLessThanOrEqual(360);
+  const rows = page.getByTestId('timeline-row');
+  await expect(rows).toHaveCount(7);
+  for (const row of await rows.all()) {
+    const label = (await row.locator('.label').boundingBox())!;
+    const plot = (await row.getByRole('img').boundingBox())!;
+    expect(label.y + label.height).toBeLessThanOrEqual(plot.y);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('timeline with rec=default counts what it leaves out, and the map button opens the engine', async ({ page }) => {
+  const errors = consoleErrors(page);
+  await page.goto(`${TIMELINE}&rec=default`);
+  await expect(page.getByTestId('timeline-count')).toHaveText('Com default: 18 eventos gravados, 156 de fora');
+  await page.getByRole('button', { name: 'Ver no mapa' }).click();
+  await expect(page.getByTestId('main-view')).toHaveAttribute('data-mode', 'map');
+  await expect(page.locator('[data-testid="block-engine"][data-zoomed="true"]')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+for (const query of ['lane=native&t=30', 'cores=32&load=100000&win=30&t=36', 'gc=zgc&load=100000&ram=1&t=36']) {
+  test(`timeline with ${query} has no console errors`, async ({ page }) => {
+    const errors = consoleErrors(page);
+    await page.goto(`/embed.html?mode=timeline&${query}`);
+    await expect(page.getByTestId('timeline-mark').first()).toBeAttached();
+    expect(errors).toEqual([]);
+  });
+}

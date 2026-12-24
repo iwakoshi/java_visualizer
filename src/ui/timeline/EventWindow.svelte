@@ -192,7 +192,7 @@
 </div>
 
 <style>
-  .window { --label: 92px; --gap: 6px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .window { --label: 92px; --gap: 6px; container: timeline / inline-size; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .rows { position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .row { display: grid; grid-template-columns: var(--label) minmax(0, 1fr); gap: var(--gap); align-items: center; }
   .label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; min-width: 0; line-height: 1.2; }
@@ -251,4 +251,13 @@
   .key { display: inline-flex; align-items: flex-end; width: 14px; height: 10px; box-sizing: border-box; }
   .key .arrival { width: 100%; }
   .key.left { border: 1px solid #d1d5db; border-radius: 1px; }
+  /* narrow: each label goes above its row, and the plots take the whole width */
+  @container timeline (max-width: 560px) {
+    .rows { gap: 5px; }
+    .row { grid-template-columns: minmax(0, 1fr); gap: 1px; }
+    /* over the cursor, which would otherwise cross out the label */
+    .label { position: relative; z-index: 1; justify-self: start; padding-right: 4px; background: #1f2937; }
+    .overlay { inset: 0; }
+    .ticks { margin-left: 0; }
+  }
 </style>

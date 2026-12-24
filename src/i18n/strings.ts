@@ -532,8 +532,8 @@ export const UI_STRINGS = {
   'tour.done': { pt: 'Concluir', en: 'Done' },
   'tour.label': { pt: 'Tour de boas-vindas', en: 'Welcome tour' },
   'tour.toolbar': {
-    pt: 'Boas-vindas! Aqui você executa, pausa, avança passo a passo, muda a velocidade e o idioma.',
-    en: 'Welcome! Here you run, pause, step, and change the speed and language.',
+    pt: 'Boas-vindas! Aqui você executa, pausa, avança passo a passo, muda a velocidade e o idioma. Mapa, Comparar e Linha do tempo são três formas de ver a mesma execução.',
+    en: 'Welcome! Here you run, pause, step, and change the speed and language. Map, Compare and Timeline are three ways to see the same run.',
   },
   'tour.settings': {
     pt: 'Ajustes: núcleos, limite de CPU, beans, carga e flags do JIT. A simulação refaz tudo na hora.',

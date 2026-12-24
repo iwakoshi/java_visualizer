@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseConfig, toQuery } from '../../src/embed/params';
 import { jfrEvents, type JfrEvent } from '../../src/engine/jfr';
 import { STORY_BUILD_MS, STORY_TOTAL_MS, toSim, toStory } from '../../src/engine/timescale';
+import { t } from '../../src/i18n/i18n';
 import type { LaneId, Params, Timeline, TimelineEvent } from '../../src/engine/types';
 import { SCENARIOS } from '../../src/scenarios';
 import ShareDialog from '../../src/ui/share/ShareDialog.svelte';
@@ -28,6 +29,11 @@ const COMMANDS = {
 const NATIVE = 'native-image --enable-monitoring=jfr …\n./app -XX:StartFlightRecording=filename=app.jfr';
 
 describe('TimelineView frame', () => {
+  it('the tour names the three modes on its toolbar step', () => {
+    expect(t('tour.toolbar', 'pt')).toContain('Mapa, Comparar e Linha do tempo são três formas de ver a mesma execução.');
+    expect(t('tour.toolbar', 'en')).toContain('Map, Compare and Timeline are three ways to see the same run.');
+  });
+
   it('counts what the chosen recording keeps', async () => {
     const { getByTestId, getByRole } = mk({ mode: 'timeline', lane: 'traditional' });
     expect(getByTestId('timeline-count').textContent).toBe('174 eventos na execução');
@@ -208,6 +214,15 @@ describe('EventWindow', () => {
     const gc = marks(row(container, 'gc'));
     expect(gc.length).toBeLessThanOrEqual(201);     // 3 px of the 600 px assumed where nothing is measured
     expect(gc.reduce((n, m) => n + Number(m.dataset.count), 0)).toBeGreaterThan(gc.length);
+  });
+
+  it('keeps the whole view under 2,500 elements with 32 CPUs, 100,000 req/s and the 30 s window', () => {
+    for (const ms of [0, 45_000, 75_000, 120_000]) {
+      const { container, unmount } = at(ms, { win: 30 }, { cores: 32, load: 100000 });
+      expect(marks(container).length, `marks at ${ms}`).toBeGreaterThan(0);
+      expect(container.querySelectorAll('*').length, `elements at ${ms}`).toBeLessThan(2500);
+      unmount();
+    }
   });
 
   it('ZGC old cycles have their own track in the concurrent row', () => {
