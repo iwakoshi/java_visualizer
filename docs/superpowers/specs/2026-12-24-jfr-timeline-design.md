@@ -1,6 +1,6 @@
 # Linha do tempo no estilo JFR — Design
 
-Data: 2026-12-24 · Status: aguardando aprovação
+Data: 2026-12-24 · Status: aprovado em 2026-12-24
 
 Complementa os designs anteriores. O que este documento não muda continua valendo de lá: números ilustrativos, PT/EN, embed, motor determinístico.
 
