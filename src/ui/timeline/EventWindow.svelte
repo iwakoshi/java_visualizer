@@ -1,12 +1,15 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { jfrRows, notRecorded, type JfrEvent, type JfrRow } from '../../engine/jfr';
   import { activeProcessorCount, ciCompilerCount } from '../../flags/rules';
   import { t } from '../../i18n/i18n';
   import { getJv } from '../context';
-  import { marksOf, nearestMark, pageX, type Mark, type Page } from './window';
+  import { asDrawn, marksOf, nearestMark, pageX, type Mark, type Page, type Place } from './window';
 
-  let { events, page, selected, onSelect }: {
+  let { events, page, selected, onSelect, detail }: {
     events: JfrEvent[]; page: Page; selected: number | null; onSelect: (id: number) => void;
+    /** Drawn below the rows, with the place of the selected event in its mark when that holds several. */
+    detail?: Snippet<[Place | null]>;
   } = $props();
 
   /** Narrowest mark drawn, and the distance under which two events share one. */
@@ -18,6 +21,7 @@
 
   const jv = getJv();
   const lang = $derived(jv.lang);
+  const num = (n: number) => n.toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US');
   const params = $derived(jv.timeline.params);
   const rec = $derived(jv.config.rec);
 
@@ -78,7 +82,7 @@
       const inOrder = marks.filter((m) => m.track === track).sort((a, b) => a.x0 - b.x0);
       inOrder.forEach((m, i) => {
         const free = ((inOrder[i + 1]?.x0 ?? 1) - m.x1) * widthPx - MIN_PX;
-        m.labelled = m.events.length > 1 && free > 10 + 6 * String(m.events.length).length;
+        m.labelled = m.events.length > 1 && free > 10 + 6 * num(m.events.length).length;
       });
     }
     return marks;
@@ -92,7 +96,15 @@
     return { ...r, marks, byTrack: Array.from({ length: r.tracks }, (_, track) => marks.filter((m) => m.track === track)) };
   }));
 
-  const num = (n: number) => n.toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US');
+  const place = $derived.by((): Place | null => {
+    if (selected === null) return null;
+    for (const r of shown) for (const m of r.marks) {
+      const i = m.events.findIndex((e) => e.id === selected);
+      if (i >= 0) return m.events.length > 1 ? { index: i + 1, count: m.events.length } : null;
+    }
+    return null;
+  });
+
   const count = (marks: Drawn[]) => marks.reduce((n, m) => n + m.events.length, 0);
   /** Why a compiler's row stays empty, when no thread runs that compiler. */
   const offText = (r: Row) => (r.threads === 0 ? t(r.id === 'c1' ? 'timeline.off.c1' : 'timeline.off.c2', lang) : null);
@@ -109,11 +121,12 @@
   }
   const ticks = $derived([page.from, (page.from + page.to) / 2, page.to].map((ms) => `${num(ms / 1000)} s`));
 
-  function pick(e: MouseEvent & { currentTarget: HTMLElement }, r: Row, marks: Drawn[]) {
+  function pick(e: MouseEvent & { currentTarget: HTMLElement }, r: Row, onPage: Drawn[]) {
     const box = e.currentTarget.getBoundingClientRect();
     if (box.width === 0) return;
     const x = (e.clientX - box.left) / box.width;
     const reach = REACH_PX / box.width;
+    const marks = onPage.map((m) => asDrawn(m, MIN_PX / box.width));
     const track = Math.floor(((e.clientY - box.top) / box.height) * r.tracks);
     const hit = nearestMark(marks.filter((m) => m.track === track), x, reach) ?? nearestMark(marks, x, reach);
     if (hit) onSelect(hit.events[0].id);
@@ -137,7 +150,7 @@
             <div class="track">
               {#each marks as m (m.events[0].id)}
                 {@const stall = m.events[0].name === 'jdk.ZAllocationStall'}
-                <span class="mark {r.id}" class:stall class:left={!m.recorded} class:selected={m.events.some((e) => e.id === selected)}
+                <span class="mark {r.id}" class:stall class:left={!m.recorded} class:packed={m.events.length > 1 && !m.labelled} class:selected={m.events.some((e) => e.id === selected)}
                   data-testid="timeline-mark" data-count={m.events.length} data-recorded={m.recorded}
                   data-selected={m.events.some((e) => e.id === selected)}
                   title={stall ? t('timeline.key.stall', lang) : undefined}
@@ -146,7 +159,7 @@
                   {#if r.id === 'stopped' && !stall}
                     <span class="arrival" style:width="{m.arrival}%"></span><span class="stop"></span>
                   {/if}
-                  {#if m.labelled}<span class="n">×{m.events.length}</span>{/if}
+                  {#if m.labelled}<span class="n">×{num(m.events.length)}</span>{/if}
                 </span>
               {/each}
             </div>
@@ -172,8 +185,10 @@
     {#if hasStalls}<li><span class="key stall"></span>{t('timeline.key.stall', lang)}</li>{/if}
     {#if zgcTracks}<li>{t('timeline.key.zgc', lang)}</li>{/if}
     <li><b>×3</b> {t('timeline.key.group', lang)}</li>
+    <li><span class="key packed"></span>{t('timeline.key.packed', lang)}</li>
     {#if rec !== 'all'}<li><span class="key left"></span>{t('timeline.key.left', lang)}</li>{/if}
   </ul>
+  {@render detail?.(place)}
 </div>
 
 <style>
@@ -215,6 +230,9 @@
   .mark.left { background: none; border: 1px solid var(--c); box-shadow: none; }
   .mark.left .stop { background: none; }
   .mark.left .arrival { min-width: 0; }
+  /* a light cap: several events, and no room to write how many */
+  .mark.packed::after { content: ''; position: absolute; top: 0; left: 0; width: min(100%, 6px); height: 3px; background: #f9fafb; border-bottom: 1px solid #111827; }
+  .key.packed { width: 4px; background: #9ca3af; border-top: 3px solid #f9fafb; }
   .mark.selected { outline: 2px solid #f9fafb; outline-offset: 1px; z-index: 1; }
   .n { position: absolute; left: calc(100% + 2px); top: 50%; transform: translateY(-50%); color: #d1d5db; font-size: 9px; line-height: 1; white-space: nowrap; }
 

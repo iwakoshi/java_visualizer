@@ -1,13 +1,16 @@
 import { fireEvent, render } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { jfrEvents } from '../../src/engine/jfr';
-import { STORY_TOTAL_MS, toStory } from '../../src/engine/timescale';
-import type { Params } from '../../src/engine/types';
+import { parseConfig, toQuery } from '../../src/embed/params';
+import { jfrEvents, type JfrEvent } from '../../src/engine/jfr';
+import { STORY_BUILD_MS, STORY_TOTAL_MS, toSim, toStory } from '../../src/engine/timescale';
+import type { LaneId, Params, Timeline, TimelineEvent } from '../../src/engine/types';
+import { SCENARIOS } from '../../src/scenarios';
 import EventWindow from '../../src/ui/timeline/EventWindow.svelte';
+import { blockOf, latestAt, seekTarget } from '../../src/ui/timeline/selection';
 import TimelineView from '../../src/ui/timeline/TimelineView.svelte';
 import { jvContext } from './helpers/jv.svelte';
-import { sim, timelineWithStall } from './helpers/pauses';
+import { sim, timelineWithStall, withEvents } from './helpers/pauses';
 
 function mk(over: Parameters<typeof jvContext>[0] = {}) {
   const { ctx, context } = jvContext(over);
@@ -243,10 +246,10 @@ describe('EventWindow', () => {
     const { container } = at(42_000);
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 0, 1000, 16));
     const plot = row(container, 'deopt').querySelector('[role="img"]')!;
-    const mark = marks(row(container, 'deopt'))[0];       // the deopt of 40 s: x = 100 px
-    await fireEvent.click(plot, { clientX: 109, clientY: 8 });
+    const mark = marks(row(container, 'deopt'))[0];       // the deopt of 40 s: drawn from 100 to 103 px
+    await fireEvent.click(plot, { clientX: 112, clientY: 8 });
     expect(mark.dataset.selected).toBe('false');
-    await fireEvent.click(plot, { clientX: 107, clientY: 8 });
+    await fireEvent.click(plot, { clientX: 110, clientY: 8 });
     expect(mark.dataset.selected).toBe('true');
     expect(container.querySelectorAll('[data-selected="true"]')).toHaveLength(1);
   });
@@ -264,5 +267,433 @@ describe('EventWindow', () => {
     await fireEvent.click(row(container, 'gc').querySelector('[role="img"]')!, { clientX: x * 1000, clientY: 8 });
     const first = events.find((e) => e.row === 'gc' && Math.abs((e.start - page.from) / 30_000 - x) < 1e-6)!;
     expect(onSelect.mock.calls).toEqual([[first.id]]);
+  });
+});
+
+const lane = (tl: Timeline, id: LaneId) => tl.lanes.find((l) => l.lane === id)!;
+const text = (el: HTMLElement) => el.textContent!.replace(/\s+/g, ' ').trim();
+const box = (width: number, height = 16) => vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, width, height));
+const plot = (root: HTMLElement, id: string) => row(root, id).querySelector('[role="img"]')!;
+const selectedMarks = (root: HTMLElement) => root.querySelectorAll('[data-selected="true"]');
+/** The view with `tl` in place of the simulated timeline, at run ms `ms`. */
+function withTimeline(tl: Timeline, ms: number, view: Parameters<typeof jvContext>[0] = {}) {
+  const { ctx, context } = jvContext({ lane: 'traditional', params: tl.params, t: Math.ceil(toStory('run', ms, tl)), ...view });
+  Object.defineProperty(ctx, 'timeline', { value: tl });
+  return { ...render(TimelineView, { context }), ctx };
+}
+
+describe('selection rules', () => {
+  it('a clicked event is still the shown one when its link is opened (Review Focus 1)', () => {
+    const tl = sim({});
+    const ev = jfrEvents(lane(tl, 'traditional'));
+    let covered = 0;
+    for (const e of ev.filter((x) => x.name !== 'jdk.SafepointBegin')) {
+      const t = toSim(seekTarget(e, tl), tl).simMs;
+      expect(Number.isInteger(seekTarget(e, tl))).toBe(true);
+      expect(t).toBeGreaterThanOrEqual(e.start - 1e-6);
+      expect(t - e.start).toBeLessThan(6);
+      // only an event that starts within the rounding can take its place
+      if (ev[e.id + 1]?.start <= t) covered++;
+      else expect(latestAt(ev, t), String(e.id)).toBe(e);
+    }
+    expect(covered).toBe(2);        // the link holds only the instant, and these share it with another event
+  });
+
+  it('latestAt: the last one started, ties to the later, and none before the first', () => {
+    const ev = [10, 20, 20, 30].map((start, id): JfrEvent => ({ id, row: 'gc', name: 'jdk.GCPhasePause', start, end: start, track: 0 }));
+    expect([0, 9.9, 10, 19, 20, 29.9999999999, 1e9].map((t) => latestAt(ev, t)?.id ?? null)).toEqual([null, null, 0, 0, 2, 3, 3]);
+    expect(latestAt([], 5)).toBeNull();
+  });
+
+  it('seekTarget stays inside the story for an event past the end of the run', () => {
+    const tl = sim({ gc: 'g1', load: 100000, ramGb: 4 });
+    const past = jfrEvents(lane(tl, 'traditional')).filter((e) => e.start > tl.runEndMs);
+    expect(past.length).toBeGreaterThan(0);
+    for (const e of past) expect(seekTarget(e, tl)).toBe(STORY_TOTAL_MS);
+  });
+
+  it('blockOf sends each kind of event to the block that explains it', () => {
+    const of = (r: JfrEvent['row']) => blockOf({ id: 0, row: r, name: 'jdk.ClassLoad', start: 0, end: 0, track: 0 });
+    expect((['stopped', 'gc', 'concurrent', 'c1', 'c2', 'deopt', 'classes'] as const).map(of))
+      .toEqual(['cpu', 'memory', 'memory', 'engine', 'engine', 'engine', 'classloading']);
+  });
+});
+
+describe('selection and detail', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('clicking a mark pauses, seeks and shows the event', async () => {
+    const { container, getByTestId, ctx } = at(47_000);
+    ctx.clock.play();
+    await tick();
+    expect(text(getByTestId('timeline-detail'))).toContain('jdk.Compilation');
+    box(1000);
+    await fireEvent.click(plot(container, 'deopt'), { clientX: 1, clientY: 8 });
+    const deopt = jfrEvents(lane(ctx.timeline, 'traditional')).find((e) => e.row === 'deopt')!;
+    expect(ctx.clock.playing).toBe(false);
+    expect(ctx.clock.storyMs).toBe(seekTarget(deopt, ctx.timeline));
+    expect(text(getByTestId('timeline-detail'))).toContain('jdk.Deoptimization');
+    expect(selectedMarks(container)).toHaveLength(1);
+  });
+
+  it('the link of a clicked event opens on that event', async () => {
+    const first = at(47_000);
+    box(1000);
+    await fireEvent.click(plot(first.container, 'c2'), { clientX: 540, clientY: 4 });
+    const shown = text(first.getByTestId('timeline-detail'));
+    expect(shown).toContain('PriceCalculator.total');
+    const query = toQuery({ ...first.ctx.config, t: first.ctx.clock.storyMs });
+    first.unmount();
+    const { getByTestId } = mk({ ...parseConfig(new URLSearchParams(query), Object.keys(SCENARIOS)) });
+    expect(text(getByTestId('timeline-detail'))).toBe(shown);
+  });
+
+  it('the deopt detail names the JFR event, the method, the reason and its caption', async () => {
+    // t=21.6 is run ms ~40,050: the class_check deopt
+    const { getByTestId, ctx } = mk({ mode: 'timeline', lane: 'traditional', t: 21600 });
+    const detail = () => text(getByTestId('timeline-detail'));
+    for (const s of ['jdk.Deoptimization', 'PriceCalculator.total', 'class_check', 'Chegou um DiscountedItem', '40,000 s', 'Descarte de código (deopt)']) {
+      expect(detail()).toContain(s);
+    }
+    ctx.config.lang = 'en';
+    await tick();
+    for (const s of ['Code discarded (deopt)', '40.000 s', 'A DiscountedItem arrived']) expect(detail()).toContain(s);
+  });
+
+  it('a pause splits into arrival and GC; a compilation splits into queue and compile time', async () => {
+    const { getByTestId, getByRole, ctx } = at(42_300);
+    const detail = () => text(getByTestId('timeline-detail'));
+    expect(detail()).toContain('jdk.GCPhasePause');
+    expect(detail()).toContain('Parada de 9,7 ms = 0,2 ms chegando + 9,5 ms de GC');
+    expect(detail()).toContain('129,7 MB liberados');
+    expect(detail()).toContain('Threads de GC: 4');
+    expect(detail()).not.toContain('mede só a chegada');
+    await fireEvent.click(getByRole('button', { name: /anterior/ }));
+    expect(detail()).toContain('jdk.SafepointBegin');
+    expect(detail()).toContain('Parada de 9,7 ms = 0,2 ms chegando + 9,5 ms de GC');
+    expect(detail()).toContain('No JFR, este evento mede só a chegada das threads.');
+    expect(detail()).toContain('O mapa mostra só uma amostra das pausas.');
+    ctx.config.lang = 'en';
+    await tick();
+    expect(detail()).toContain('Stopped for 9.7 ms = 0.2 ms arriving + 9.5 ms of GC');
+    expect(detail()).toContain('In JFR, this event measures only the arrival of the threads.');
+    expect(detail()).toContain('The map shows only a sample of the pauses.');
+
+    ctx.clock.seek(toStory('run', 2_110, ctx.timeline));       // the first anonymous method: queued at 2,000, compiled from 2,100
+    await tick();
+    expect(detail()).toContain('100 ms queued + 50 ms compiling');
+    expect(detail()).toContain('tier 3');
+    expect(detail()).not.toContain('jdk.CompilerInlining');
+    expect(detail()).not.toContain('The map shows only');
+    ctx.clock.seek(toStory('run', 45_300, ctx.timeline));      // C2, which did not wait
+    ctx.config.lang = 'pt';
+    await tick();
+    expect(detail()).toContain('0 ms na fila + 400 ms compilando');
+    expect(detail()).toContain('tier 4');
+    expect(detail()).toContain('Métodos embutidos: Item.price');
+    expect(detail()).toContain('o JFR só grava o inlining se você ligar jdk.CompilerInlining');
+  });
+
+  it('a stall, a concurrent cycle and a class load have their own data', async () => {
+    const { tl, t } = timelineWithStall();
+    const { getByTestId, ctx } = withTimeline(tl, t);
+    const detail = () => text(getByTestId('timeline-detail'));
+    expect(detail()).toContain('jdk.ZAllocationStall');
+    expect(detail()).toContain('Duração: 300 ms');
+    expect(detail()).toContain('No JFR há um evento por thread que esperou; aqui é um por parada.');
+    const cycle = jfrEvents(lane(tl, 'traditional')).find((e) => e.row === 'concurrent')!;
+    // its safepoint starts at the same instant: walk back to it
+    ctx.clock.seek(seekTarget(cycle, tl));
+    await tick();
+    for (let i = 0; i < 3 && !detail().includes('jdk.GCPhaseConcurrent'); i++) {
+      await fireEvent.click(getByTestId('timeline-detail').querySelector('button')!);
+    }
+    expect(detail()).toContain('jdk.GCPhaseConcurrent');
+    expect(detail()).toContain('Ciclo: young');
+    const load = mk({ lane: 'traditional', t: Math.ceil(toStory('run', 41, tl)) });
+    expect(text(load.container.querySelector<HTMLElement>('[data-testid="timeline-detail"]')!)).toMatch(/jdk\.ClassLoad.*java\.lang\.Object.*bootstrap/);
+  });
+
+  it('says why an event is left out', async () => {
+    const { getByTestId, ctx } = at(45_300, { rec: 'default' });
+    const detail = () => text(getByTestId('timeline-detail'));
+    expect(detail()).toContain('não gravado: levou 400 ms, e o limite é 1.000 ms');
+    ctx.config.lang = 'en';
+    await tick();
+    expect(detail()).toContain('not recorded: it took 400 ms, and the limit is 1,000 ms');
+    ctx.config.rec = 'profile';
+    await tick();
+    expect(detail()).not.toContain('not recorded');
+    ctx.clock.seek(toStory('run', 500, ctx.timeline));
+    await tick();
+    expect(detail()).toContain('not recorded: the event is off in this configuration');
+    ctx.config.lang = 'pt';
+    await tick();
+    expect(detail()).toContain('não gravado: evento desligado nesta configuração');
+  });
+
+  it('previous and next walk every event and stop at the ends', async () => {
+    const { container, getByTestId, getByRole, ctx } = mk({ lane: 'traditional', t: STORY_TOTAL_MS });
+    const events = jfrEvents(lane(ctx.timeline, 'traditional'));
+    const prev = getByRole('button', { name: /anterior/ }) as HTMLButtonElement;
+    const next = getByRole('button', { name: /próximo/ }) as HTMLButtonElement;
+    const id = () => Number(getByTestId('timeline-detail').dataset.event);
+    expect([id(), prev.disabled, next.disabled]).toEqual([173, false, true]);
+    const seen = [id()];
+    while (!prev.disabled && seen.length <= events.length) {
+      await fireEvent.click(prev);
+      seen.push(id());
+      expect(ctx.clock.storyMs).toBe(seekTarget(events[id()], ctx.timeline));
+      expect(selectedMarks(container), String(id())).toHaveLength(1);
+    }
+    expect(seen).toEqual(events.map((e) => e.id).reverse());
+    await fireEvent.click(next);
+    expect([id(), prev.disabled]).toEqual([1, false]);
+  });
+
+  it('before the first event there is none yet, and next goes to the first', async () => {
+    const { getByTestId, getByRole, ctx } = mk({ lane: 'traditional', t: 0 });
+    const detail = () => text(getByTestId('timeline-detail'));
+    expect(detail()).toContain('Nenhum evento ainda.');
+    expect((getByRole('button', { name: /anterior/ }) as HTMLButtonElement).disabled).toBe(true);
+    ctx.clock.seek(STORY_BUILD_MS);
+    await tick();
+    expect(detail()).toContain('Nenhum evento ainda.');
+    await fireEvent.click(getByRole('button', { name: /próximo/ }));
+    expect(detail()).toContain('java.lang.Object');
+    expect(ctx.state.phase).toBe('run');
+  });
+
+  it('changing the lane or a setting drops the selection (Review Focus 4)', async () => {
+    const changes: ((ctx: ReturnType<typeof jvContext>['ctx']) => void)[] = [
+      (ctx) => { ctx.config.lane = 'native'; },
+      (ctx) => { ctx.config.params.tieredStopAtLevel = 1; },
+    ];
+    for (const change of changes) {
+      const { container, getByTestId, ctx, unmount } = at(47_000);
+      box(1000);
+      await fireEvent.click(plot(container, 'c2'), { clientX: 540, clientY: 4 });
+      expect(selectedMarks(container)).toHaveLength(1);
+      change(ctx);
+      await tick();
+      expect(selectedMarks(container)).toHaveLength(0);
+      const latest = latestAt(jfrEvents(lane(ctx.timeline, ctx.config.lane)), ctx.state.simMs)!;
+      expect(getByTestId('timeline-detail').dataset.event).toBe(String(latest.id));
+      expect(text(getByTestId('timeline-detail'))).toContain(latest.name);
+      vi.restoreAllMocks();
+      unmount();
+    }
+  });
+
+  it('a dropped selection does not come back with the lane or the instant', async () => {
+    const { container, ctx } = at(47_000);
+    box(1000);
+    const click = () => fireEvent.click(plot(container, 'c2'), { clientX: 540, clientY: 4 });
+    await click();
+    ctx.config.lane = 'native';
+    await tick();
+    ctx.config.lane = 'traditional';
+    await tick();
+    expect(selectedMarks(container)).toHaveLength(0);
+    await click();
+    const target = ctx.clock.storyMs;
+    ctx.clock.seek(target + 100);
+    await tick();
+    expect(selectedMarks(container)).toHaveLength(0);
+    ctx.clock.seek(target);
+    await tick();
+    expect(selectedMarks(container)).toHaveLength(0);
+  });
+
+  it('playing on leaves the selection; the recording and the window keep it', async () => {
+    const { container, getByTestId, ctx } = at(47_000);
+    box(1000);
+    await fireEvent.click(plot(container, 'c2'), { clientX: 540, clientY: 4 });
+    const id = getByTestId('timeline-detail').dataset.event;
+    ctx.config.rec = 'default';
+    ctx.config.win = 2;
+    await tick();
+    expect(selectedMarks(container)).toHaveLength(1);
+    expect(getByTestId('timeline-detail').dataset.event).toBe(id);
+    ctx.clock.play();
+    ctx.clock.tick(16);
+    await tick();
+    expect(selectedMarks(container)).toHaveLength(0);
+    ctx.clock.pause();
+  });
+
+  it('a selected event at the edge of a page keeps its page, with the cursor clamped to it', async () => {
+    const tl = sim();
+    const edge: TimelineEvent = { lane: 'traditional', phase: 'run', t: 49_999.95, kind: 'jit.deopt', block: 'engine', data: { method: 'Item.price', tier: 0, reason: 'class_check' } };
+    const { container, getByTestId, ctx } = withTimeline(withEvents(tl, 'traditional', [edge]), 47_000);
+    box(1000);
+    await fireEvent.click(plot(container, 'deopt'), { clientX: 999, clientY: 8 });
+    expect(ctx.state.simMs).toBeGreaterThan(50_000);
+    expect(getByTestId('timeline-ticks').textContent).toMatch(/40 s.*45 s.*50 s/);
+    expect(getByTestId('timeline-cursor').style.left).toBe('100%');
+    expect(selectedMarks(row(container, 'deopt'))).toHaveLength(1);
+  });
+
+  it('the map button opens the event\'s block at the same instant', async () => {
+    const { getByRole, ctx } = at(42_300);
+    const before = ctx.clock.storyMs;
+    await fireEvent.click(getByRole('button', { name: 'Ver no mapa' }));
+    expect([ctx.config.mode, ctx.config.lane, ctx.config.zoom]).toEqual(['map', 'traditional', 'memory']);
+    expect(ctx.clock.storyMs).toBe(before);
+  });
+
+  it('says that the selected mark holds several events, and next walks them', async () => {
+    const { container, getByTestId, getByRole, ctx } = at(75_000, { win: 30 }, { cores: 32, load: 100000 });
+    expect(text(getByTestId('timeline-detail'))).not.toMatch(/ de \d+ aqui/);
+    const group = marks(row(container, 'stopped')).find((m) => Number(m.dataset.count) > 1)!;
+    const n = group.dataset.count;
+    box(1000);
+    await fireEvent.click(plot(container, 'stopped'), { clientX: parseFloat(group.style.getPropertyValue('--x')) * 10, clientY: 8 });
+    expect(text(getByTestId('timeline-detail'))).toContain(`1 de ${n} aqui`);
+    ctx.config.lang = 'en';
+    await tick();
+    expect(text(getByTestId('timeline-detail'))).toContain(`1 of ${n} here`);
+    for (let i = 0; i < 10 && !text(getByTestId('timeline-detail')).includes(`2 of ${n} here`); i++) {
+      await fireEvent.click(getByRole('button', { name: /next/ }));
+    }
+    expect(text(getByTestId('timeline-detail'))).toContain(`2 of ${n} here`);
+  });
+});
+
+describe('marks that hold or cover others', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  function events(list: Partial<JfrEvent>[], over: Parameters<typeof jvContext>[0] = {}) {
+    const { context } = jvContext({ lane: 'traditional', t: 20_000, ...over });
+    const onSelect = vi.fn();
+    const all = list.map((e, id): JfrEvent => ({ id, row: 'gc', name: 'jdk.GCPhasePause', start: 0, end: e.start ?? 0, track: 0, ...e }));
+    const { container } = render(EventWindow, { props: { events: all, page: { from: 0, to: 10_000 }, selected: null, onSelect }, context });
+    return { container, onSelect };
+  }
+
+  it('a group whose count does not fit has a sign of its own', () => {
+    const { container } = events([{ start: 1000 }, { start: 1001 }, { start: 1060 }, { start: 5000 }, { start: 5001 }]);
+    const at = (m: HTMLElement) => parseFloat(m.style.getPropertyValue('--x'));
+    const [tight, single, free] = marks(container).sort((a, b) => at(a) - at(b));
+    expect([tight, single, free].map((m) => m.classList.contains('packed'))).toEqual([true, false, false]);
+    expect([tight, single, free].map((m) => text(m))).toEqual(['', '', '×2']);
+  });
+
+  it('the count of a group follows the language', () => {
+    const many = Array.from({ length: 1200 }, (_, i) => ({ start: 5000 + i / 100 }));
+    expect(text(marks(events(many).container)[0])).toBe('×1.200');
+    expect(text(marks(events(many, { lang: 'en' }).container)[0])).toBe('×1,200');
+  });
+
+  /** A recorded stall around a safepoint that `default` leaves out. */
+  const COVERED: Partial<JfrEvent>[] = [
+    { row: 'stopped', name: 'jdk.ZAllocationStall', start: 4000, end: 8000 },
+    { row: 'stopped', name: 'jdk.SafepointBegin', start: 5000, end: 5000.1, stopEnd: 7000 },
+  ];
+
+  it('a recorded mark is painted after an overlapping left-out one, and takes the click', async () => {
+    const { container, onSelect } = events(COVERED, { rec: 'default' });
+    expect(marks(container).map((m) => m.dataset.recorded)).toEqual(['false', 'true']);
+    box(1000);
+    await fireEvent.click(plot(container, 'stopped'), { clientX: 600, clientY: 8 });
+    expect(onSelect.mock.calls).toEqual([[0]]);
+  });
+
+  it('a click on the drawn width of a tiny mark picks it, not a neighbour', async () => {
+    // both without a length: the first is drawn over 100..103 px, the second from 104.5 px
+    const { container, onSelect } = events([{ start: 1000 }, { start: 1045 }]);
+    box(1000);
+    await fireEvent.click(plot(container, 'gc'), { clientX: 102.9, clientY: 8 });
+    expect(onSelect.mock.calls).toEqual([[0]]);
+  });
+});
+
+describe('Overview', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const X = (ms: number, tl: Timeline) => ((toStory('run', ms, tl) - STORY_BUILD_MS) / (STORY_TOTAL_MS - STORY_BUILD_MS)) * 1000;
+
+  it('the overview marks the page and seeks on click and with the arrow keys', async () => {
+    const { getByTestId, ctx } = at(42_000);
+    const overview = getByTestId('timeline-overview');
+    const page = () => getByTestId('timeline-overview-page').style;
+    expect(overview.getAttribute('role')).toBe('slider');
+    expect(overview.getAttribute('aria-valuenow')).toBe('42');
+    expect(overview.getAttribute('aria-valuemax')).toBe('120');
+    expect(overview.getAttribute('aria-valuetext')).toBe('42,0 s');
+    expect(parseFloat(page().left)).toBeCloseTo(X(40_000, ctx.timeline) / 10, 3);
+    expect(parseFloat(page().width)).toBeCloseTo((X(50_000, ctx.timeline) - X(40_000, ctx.timeline)) / 10, 3);
+
+    box(1000, 60);
+    vi.spyOn(Element.prototype, 'setPointerCapture').mockImplementation(() => {});     // jsdom knows no active pointer
+    await fireEvent.pointerDown(overview, { clientX: X(75_000, ctx.timeline), button: 0 });
+    expect(ctx.state.simMs).toBeCloseTo(75_000, 0);
+    expect(parseFloat(page().left)).toBeCloseTo(X(70_000, ctx.timeline) / 10, 3);
+    // the startup is stretched: the middle of its stretch is 1.5 s of run
+    await fireEvent.pointerMove(overview, { clientX: X(1_500, ctx.timeline) });
+    expect(ctx.state.simMs).toBeCloseTo(1_500, 0);
+    await fireEvent.pointerUp(overview);
+    await fireEvent.pointerMove(overview, { clientX: 900 });
+    expect(ctx.state.simMs).toBeCloseTo(1_500, 0);
+
+    const press = async (key: string) => {
+      const notPrevented = await fireEvent.keyDown(overview, { key });
+      return [Math.round(ctx.state.simMs), notPrevented];
+    };
+    ctx.clock.seek(toStory('run', 42_000, ctx.timeline));
+    expect(await press('ArrowRight')).toEqual([43_000, false]);
+    expect(await press('ArrowUp')).toEqual([44_000, false]);
+    expect(await press('ArrowLeft')).toEqual([43_000, false]);
+    expect(await press('ArrowDown')).toEqual([42_000, false]);
+    expect(await press('PageUp')).toEqual([52_000, false]);
+    expect(await press('PageDown')).toEqual([42_000, false]);
+    expect(await press('End')).toEqual([120_000, false]);
+    expect(await press('ArrowRight')).toEqual([120_000, false]);
+    expect(await press('Home')).toEqual([0, false]);
+    expect(await press('ArrowLeft')).toEqual([0, false]);
+    expect(ctx.state.phase).toBe('run');
+    expect(await press('a')).toEqual([0, true]);
+  });
+
+  it('seeking there drops the selection', async () => {
+    const { container, getByTestId } = at(42_000);
+    box(1000);
+    await fireEvent.click(plot(container, 'deopt'), { clientX: 1, clientY: 8 });
+    expect(selectedMarks(container)).toHaveLength(1);
+    await fireEvent.keyDown(getByTestId('timeline-overview'), { key: 'ArrowRight' });
+    expect(selectedMarks(container)).toHaveLength(0);
+  });
+
+  it('a whole second shows the page it starts', async () => {
+    // 50 s of run, taken to the story and back, is a hair under 50 s
+    const { getByTestId } = at(50_000);
+    expect(getByTestId('timeline-ticks').textContent).toMatch(/50 s.*55 s.*60 s/);
+  });
+
+  it('draws the lane: curve, pauses, deopt, startup phases and ready; only the cursor and the page follow the clock', async () => {
+    const { getByTestId, ctx } = at(42_000);
+    const overview = getByTestId('timeline-overview');
+    const all = (sel: string) => Array.from(overview.querySelectorAll<HTMLElement>(sel));
+    expect(all('polyline')).toHaveLength(1);
+    expect(all('[data-testid="overview-gc"]')).toHaveLength(17);
+    expect(all('[data-testid="overview-deopt"]').map((d) => parseFloat(d.style.left))).toEqual([expect.closeTo(X(40_000, ctx.timeline) / 10, 3)]);
+    expect(all('[data-testid="overview-phase"]').map((p) => p.dataset.kind)).toEqual(['jvm.boot', 'cl.scan', 'reflection', 'di.wire']);
+    expect(all('[data-testid="overview-ready"]').map((r) => parseFloat(r.style.left))).toEqual([expect.closeTo(X(1_800, ctx.timeline) / 10, 3)]);
+    const fixed = all('polyline, [data-testid="overview-gc"], [data-testid="overview-deopt"]');
+    const curve = fixed[0].getAttribute('points');
+    ctx.clock.seek(toStory('run', 95_000, ctx.timeline));
+    await tick();
+    expect(all('polyline, [data-testid="overview-gc"], [data-testid="overview-deopt"]')).toEqual(fixed);
+    expect(fixed[0].getAttribute('points')).toBe(curve);
+    expect(parseFloat(getByTestId('timeline-overview-cursor').style.left)).toBeCloseTo(X(95_000, ctx.timeline) / 10, 3);
+  });
+
+  it('during the build it stands at the start of the run', async () => {
+    const { getByTestId, queryByTestId, ctx } = mk({ lane: 'traditional', t: 0 });
+    const overview = getByTestId('timeline-overview');
+    expect(overview.getAttribute('aria-valuenow')).toBe('0');
+    expect(queryByTestId('timeline-overview-cursor')).toBeNull();
+    await fireEvent.keyDown(overview, { key: 'ArrowRight' });
+    expect(ctx.state).toMatchObject({ phase: 'run' });
+    expect(ctx.state.simMs).toBeCloseTo(1000, 6);
   });
 });

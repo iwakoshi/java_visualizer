@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { jfrEvents, type JfrEvent } from '../../src/engine/jfr';
 import type { LaneId, Timeline } from '../../src/engine/types';
-import { marksOf, nearestMark, pageAt, type Mark } from '../../src/ui/timeline/window';
+import { asDrawn, marksOf, nearestMark, pageAt, type Mark } from '../../src/ui/timeline/window';
 import { sim } from './helpers/pauses';
 
 const lane = (tl: Timeline, id: LaneId) => tl.lanes.find((l) => l.lane === id)!;
@@ -16,6 +16,10 @@ describe('pageAt', () => {
     expect(pageAt(9_999.9, 10_000, 120_000)).toEqual({ from: 0, to: 10_000 });
     expect(pageAt(40_000, 10_000, 120_000)).toEqual({ from: 40_000, to: 50_000 });
     expect(pageAt(120_000, 10_000, 120_000)).toEqual({ from: 110_000, to: 120_000 });
+  });
+
+  it('an instant a float error short of a page is on that page', () => {
+    expect(pageAt(50_000 - 1e-8, 10_000, 120_000)).toEqual({ from: 50_000, to: 60_000 });
   });
 
   it('the last page is full even when the pages do not divide the run', () => {
@@ -89,5 +93,16 @@ describe('nearestMark', () => {
     const marks = [mark(0, 0.1, 0.5), mark(1, 0.3, 0.31)];
     expect(nearestMark(marks, 0.305, 0.01)).toBe(marks[1]);
     expect(nearestMark(marks, 0.4, 0.01)).toBe(marks[0]);
+  });
+
+  it('on a tie the mark drawn on top wins: marks come in paint order', () => {
+    const marks = [mark(0, 0.3, 0.31), mark(1, 0.1, 0.5)];
+    expect(nearestMark(marks, 0.305, 0.01)).toBe(marks[1]);
+  });
+
+  it('asDrawn gives a mark its smallest width, inside the page', () => {
+    expect(asDrawn(mark(0, 0.5), 0.01)).toMatchObject({ x0: 0.5, x1: 0.51 });
+    expect(asDrawn(mark(0, 0.2, 0.4), 0.01)).toMatchObject({ x0: 0.2, x1: 0.4 });
+    expect(asDrawn(mark(0, 1), 0.01)).toMatchObject({ x0: 0.99, x1: 1 });
   });
 });

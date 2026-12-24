@@ -5,13 +5,19 @@ import type { JfrEvent } from '../../engine/jfr';
 
 export interface Page { from: number; to: number }              // run ms
 
+/** Run ms lost in a trip to story time and back: 50 s comes back as 49,999.99999999999 ms. */
+export const TIME_EPS_MS = 1e-6;
+
 /** The page of `winMs` that holds run ms t; at runEndMs, the last page. */
 export function pageAt(t: number, winMs: number, runEndMs: number): Page {
-  const from = Math.max(0, Math.min(Math.floor(t / winMs) * winMs, runEndMs - winMs));
+  const from = Math.max(0, Math.min(Math.floor((t + TIME_EPS_MS) / winMs) * winMs, runEndMs - winMs));
   return { from, to: from + winMs };
 }
 
 export interface Mark { events: JfrEvent[]; x0: number; x1: number }   // x in 0..1 of the page
+
+/** Position of an event (from 1) among the ones its mark holds. */
+export interface Place { index: number; count: number }
 
 /** When the drawing of an event ends: a safepoint lasts until the app runs again, not just until the threads arrive. */
 const drawnEnd = (e: JfrEvent) => e.stopEnd ?? e.end;
@@ -43,14 +49,19 @@ export function marksOf(events: JfrEvent[], page: Page, minGap: number): Mark[] 
   return marks;
 }
 
-/** The mark nearest to x within `reach` (0..1), or null. Where marks overlap, the narrowest one: a wide one can be clicked elsewhere. */
+/** The mark as drawn: at least `minWidth` (0..1) wide, inside the page. */
+export function asDrawn<M extends Mark>(m: M, minWidth: number): M {
+  const x0 = Math.min(m.x0, 1 - minWidth);
+  return { ...m, x0, x1: Math.max(m.x1, x0 + minWidth) };
+}
+
+/** The mark nearest to x within `reach` (0..1), or null. `marks` comes in paint order: on a tie, the one on top wins. */
 export function nearestMark(marks: Mark[], x: number, reach: number): Mark | null {
   let best: Mark | null = null;
   let bestDistance = reach;
   for (const m of marks) {
     const distance = Math.max(m.x0 - x, x - m.x1, 0);
-    const wins = best && distance === bestDistance ? m.x1 - m.x0 < best.x1 - best.x0 : distance <= bestDistance;
-    if (!wins) continue;
+    if (distance > bestDistance) continue;
     best = m;
     bestDistance = distance;
   }

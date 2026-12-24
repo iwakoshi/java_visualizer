@@ -5,7 +5,10 @@
   import { getJv } from '../context';
   import Icon from '../Icon.svelte';
   import LaneSelector from '../map/LaneSelector.svelte';
+  import EventDetail from './EventDetail.svelte';
   import EventWindow from './EventWindow.svelte';
+  import Overview from './Overview.svelte';
+  import { latestAt, seekTarget } from './selection';
   import { pageAt } from './window';
 
   const RECORDINGS: Recording[] = ['all', 'default', 'profile'];
@@ -25,14 +28,29 @@
   const uid = $props.id();
 
   const native = $derived(jv.config.lane === 'native');
-  const events = $derived(jfrEvents(jv.timeline.lanes.find((l) => l.lane === jv.config.lane)!));
+  const lane = $derived(jv.timeline.lanes.find((l) => l.lane === jv.config.lane)!);
+  const events = $derived(jfrEvents(lane));
+
+  /**
+   * Id in `events` of the event the reader chose. It holds only while the lane's run and the instant are the ones it was
+   * chosen at: a change of either computes it again, back to null. So `select` moves the clock before it sets the id.
+   */
+  let selected = $derived.by((): number | null => (void lane, void jv.clock.storyMs, null));
+  function select(id: number) {
+    jv.clock.pause();
+    jv.clock.seek(seekTarget(events[id], jv.timeline));
+    selected = id;
+  }
+  const running = $derived(jv.state.phase === 'run');
+  const event = $derived(selected !== null ? events[selected] : running ? latestAt(events, jv.state.simMs) : null);
+  const prev = $derived(event && event.id > 0 ? event.id - 1 : null);
+  const next = $derived((event?.id ?? -1) + 1 < events.length ? (event?.id ?? -1) + 1 : null);
 
   // the clock moves on every frame, the page only when it turns: `from` is a number, so nothing below re-runs until then
   const winMs = $derived(jv.config.win * 1000);
-  const from = $derived(pageAt(jv.state.phase === 'run' ? jv.state.simMs : 0, winMs, jv.timeline.runEndMs).from);
+  // a chosen event keeps the page it starts in: whole story ms may put the clock a little past the turn
+  const from = $derived(pageAt(selected !== null ? events[selected].start : running ? jv.state.simMs : 0, winMs, jv.timeline.runEndMs).from);
   const page = $derived({ from, to: from + winMs });
-  /** Id in `events`, so it does not outlive them. */
-  let selected = $derived.by((): number | null => (void events, null));
 
   const num = (n: number) => n.toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US');
   const count = $derived.by(() => {
@@ -65,7 +83,14 @@
     </div>
   </div>
 
-  <EventWindow {events} {page} {selected} onSelect={(id) => (selected = id)} />
+  <Overview {lane} {page} />
+
+  <EventWindow {events} {page} {selected} onSelect={select}>
+    {#snippet detail(place)}
+      <EventDetail {event} recording={jv.config.rec} {place}
+        onPrev={prev === null ? null : () => select(prev)} onNext={next === null ? null : () => select(next)} />
+    {/snippet}
+  </EventWindow>
 
   <p class="count" data-testid="timeline-count">{count}</p>
   <pre class="command" data-testid="timeline-command"><code>{native ? NATIVE_COMMAND : COMMANDS[jv.config.rec]}</code></pre>
