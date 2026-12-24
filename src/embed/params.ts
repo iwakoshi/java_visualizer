@@ -12,6 +12,8 @@ export type Speed = 0.25 | 0.5 | 1 | 2 | 4;
 export interface ViewConfig {
   scenario: string; mode: Mode; lanes: LaneId[]; lane: LaneId; zoom: BlockId | null;
   win: WindowSec; rec: Recording;
+  /** Timeline event the reader chose: its index in the lane's JFR events. It counts only at the instant it starts (see `chosenEvent`). */
+  ev: number | null;
   t: number; autoplay: boolean; speed: Speed; lang: Lang | null; params: Params;
 }
 
@@ -54,6 +56,8 @@ export function parseConfig(q: URLSearchParams, knownScenarios: string[]): ViewC
   const zoom = BLOCKS.find(b => b === (ZOOM_ALIASES.get(z ?? '') ?? z)) ?? null;
   const win = WINDOWS.find(w => w === num(q.get('win'))) ?? 10;
   const rec = RECORDINGS.find(r => r === q.get('rec')) ?? 'all';
+  const evText = q.get('ev') ?? '';
+  const ev = /^\d+$/.test(evText) && Number.isSafeInteger(Number(evText)) ? Number(evText) : null;
   const tSec = num(q.get('t'));
   const t = tSec === null ? 0 : Math.min(STORY_TOTAL_MS, Math.max(0, tSec * 1000));
   const sp = num(q.get('speed'));
@@ -76,12 +80,12 @@ export function parseConfig(q: URLSearchParams, knownScenarios: string[]): ViewC
     threads: q.get('threads') === 'virtual' ? 'virtual' : 'platform',
     ioMs: int(q.get('io'), DEFAULT_PARAMS.ioMs, 0, 1000),
   };
-  return { scenario, mode, lanes, lane, zoom, win, rec, t, autoplay: q.get('autoplay') === '1', speed, lang, params };
+  return { scenario, mode, lanes, lane, zoom, win, rec, ev, t, autoplay: q.get('autoplay') === '1', speed, lang, params };
 }
 
 /** Every URL query key, in its canonical case. */
 export const CONFIG_KEYS = [
-  'scenario', 'mode', 'lanes', 'lane', 'zoom', 'win', 'rec', 't', 'autoplay', 'speed', 'lang',
+  'scenario', 'mode', 'lanes', 'lane', 'zoom', 'win', 'rec', 'ev', 't', 'autoplay', 'speed', 'lang',
   'cores', 'cpuLimit', 'beans', 'load', 'tiered', 'stopAt', 'types', 'inline', 'gc', 'ram', 'threads', 'io', 'aotCache',
 ] as const;
 
@@ -112,6 +116,7 @@ export function toQuery(c: ViewConfig): string {
   if (c.zoom) q.set('zoom', c.zoom);
   if (c.win !== 10) q.set('win', String(c.win));
   if (c.rec !== 'all') q.set('rec', c.rec);
+  if (c.ev !== null && c.mode === 'timeline') q.set('ev', String(c.ev));
   if (c.t !== 0) q.set('t', String(Math.round(c.t) / 1000));
   if (c.autoplay) q.set('autoplay', '1');
   if (c.speed !== 1) q.set('speed', String(c.speed));

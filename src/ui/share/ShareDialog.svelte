@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { toQuery } from '../../embed/params';
+  import { jfrEvents } from '../../engine/jfr';
   import { t } from '../../i18n/i18n';
   import { getJv } from '../context';
+  import { chosenEvent } from '../timeline/selection';
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -12,7 +14,10 @@
   const CLOSE_SCRIPT = '<' + '/script>';
 
   // The clock owns "now": config.t does not follow playback.
-  const query = $derived(toQuery({ ...$state.snapshot(jv.config), t: jv.clock.storyMs }));
+  const lane = $derived(jv.timeline.lanes.find((l) => l.lane === jv.config.lane)!);
+  /** The chosen event only while the timeline shows it: a leftover one stays out of the link. */
+  const ev = $derived(chosenEvent(jv.config.ev, jfrEvents(lane), jv.timeline, jv.clock.storyMs)?.id ?? null);
+  const query = $derived(toQuery({ ...$state.snapshot(jv.config), ev, t: jv.clock.storyMs }));
   // A web component on a third-party page passes its own base; the app and embed pages use theirs.
   const base = jv.shareBase ?? location.href;
   const embedUrl = $derived(`${new URL('embed.html', base).href}${query ? `?${query}` : ''}`);

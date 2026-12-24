@@ -148,6 +148,16 @@ describe('timeline mode', () => {
     expect(toQuery(c('mode=timeline&win=30&rec=default'))).toBe('mode=timeline&win=30&rec=default');
     expect(toQuery(c('win=10&rec=all'))).toBe('');
   });
+  it('parses ev, writes it after rec and only in the timeline mode', () => {
+    expect(parse('').ev).toBeNull();
+    expect(parse('ev=0').ev).toBe(0);
+    for (const bad of ['', '-1', '2.5', '1e2', ' 7', 'x', '99999999999999999999']) expect(parse(`ev=${encodeURIComponent(bad)}`).ev, bad).toBeNull();
+    expect(toQuery(parse('ev=0&t=3&mode=timeline&rec=default'))).toBe('mode=timeline&rec=default&ev=0&t=3');
+    expect(toQuery(parse('mode=timeline'))).toBe('mode=timeline');
+    expect(toQuery(parse('ev=12&mode=map'))).toBe('mode=map');
+    expect(CONFIG_KEYS[CONFIG_KEYS.indexOf('rec') + 1]).toBe('ev');
+    expect(queryFromAttributes([{ name: 'ev', value: '12' }]).toString()).toBe('ev=12');
+  });
   it('writes win and rec after zoom, and takes them as element attributes', () => {
     expect(toQuery(parse('rec=profile&t=3&win=2&zoom=memory'))).toBe('zoom=memory&win=2&rec=profile&t=3');
     expect(CONFIG_KEYS.slice(CONFIG_KEYS.indexOf('zoom'), CONFIG_KEYS.indexOf('zoom') + 3)).toEqual(['zoom', 'win', 'rec']);

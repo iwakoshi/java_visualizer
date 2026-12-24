@@ -6,8 +6,9 @@ import { jfrEvents, type JfrEvent } from '../../src/engine/jfr';
 import { STORY_BUILD_MS, STORY_TOTAL_MS, toSim, toStory } from '../../src/engine/timescale';
 import type { LaneId, Params, Timeline, TimelineEvent } from '../../src/engine/types';
 import { SCENARIOS } from '../../src/scenarios';
+import ShareDialog from '../../src/ui/share/ShareDialog.svelte';
 import EventWindow from '../../src/ui/timeline/EventWindow.svelte';
-import { blockOf, latestAt, seekTarget } from '../../src/ui/timeline/selection';
+import { blockOf, chosenEvent, latestAt, seekTarget } from '../../src/ui/timeline/selection';
 import TimelineView from '../../src/ui/timeline/TimelineView.svelte';
 import { jvContext } from './helpers/jv.svelte';
 import { sim, timelineWithStall, withEvents } from './helpers/pauses';
@@ -232,14 +233,18 @@ describe('EventWindow', () => {
     expect(getByTestId('timeline-legend').textContent).toContain('parada por alocação (ZGC)');
   });
 
-  it('a new lane starts with nothing selected: its events are others', async () => {
+  it('a new lane keeps the selection only if it has that same event at that instant', async () => {
     const { container, ctx } = at(42_000);
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1000, 16));
     await fireEvent.click(row(container, 'deopt').querySelector('[role="img"]')!, { clientX: 0, clientY: 8 });
     expect(container.querySelectorAll('[data-selected="true"]')).toHaveLength(1);
-    ctx.config.lane = 'quarkus-jvm';
+    ctx.config.lane = 'native';
     await tick();
     expect(container.querySelectorAll('[data-selected="true"]')).toHaveLength(0);
+    ctx.config.lane = 'quarkus-jvm';           // the same deopt, at 40 s and with the same index
+    await tick();
+    expect(container.querySelectorAll('[data-selected="true"]')).toHaveLength(1);
+    expect(row(container, 'deopt').querySelector('[data-selected="true"]')).not.toBeNull();
   });
 
   it('clicking selects the nearest mark, and only within 8 px', async () => {
@@ -283,20 +288,43 @@ function withTimeline(tl: Timeline, ms: number, view: Parameters<typeof jvContex
 }
 
 describe('selection rules', () => {
-  it('a clicked event is still the shown one when its link is opened (Review Focus 1)', () => {
+  it('seekTarget is a whole story ms, at most 6 run ms after the event starts', () => {
     const tl = sim({});
-    const ev = jfrEvents(lane(tl, 'traditional'));
-    let covered = 0;
-    for (const e of ev.filter((x) => x.name !== 'jdk.SafepointBegin')) {
+    for (const e of jfrEvents(lane(tl, 'traditional'))) {
       const t = toSim(seekTarget(e, tl), tl).simMs;
       expect(Number.isInteger(seekTarget(e, tl))).toBe(true);
       expect(t).toBeGreaterThanOrEqual(e.start - 1e-6);
       expect(t - e.start).toBeLessThan(6);
-      // only an event that starts within the rounding can take its place
-      if (ev[e.id + 1]?.start <= t) covered++;
-      else expect(latestAt(ev, t), String(e.id)).toBe(e);
     }
-    expect(covered).toBe(2);        // the link holds only the instant, and these share it with another event
+  });
+
+  it.each<Partial<Params>>([{}, { cores: 32 }, { tieredCompilation: false }, { tieredStopAtLevel: 1 }, { gc: 'zgc' }])(
+    'a clicked event is still the shown one when its link is opened (Review Focus 1): %o', (over) => {
+      const tl = sim(over);
+      const known = Object.keys(SCENARIOS);
+      const base = parseConfig(new URLSearchParams('mode=timeline'), known);
+      for (const l of tl.lanes) {
+        const events = jfrEvents(l);
+        const other = events.filter((e) => {
+          const query = toQuery({ ...base, lane: l.lane, params: tl.params, ev: e.id, t: seekTarget(e, tl) });
+          const opened = parseConfig(new URLSearchParams(query), known);
+          expect(opened.params).toEqual(tl.params);
+          return (chosenEvent(opened.ev, events, tl, opened.t) ?? latestAt(events, toSim(opened.t, tl).simMs)) !== e;
+        });
+        expect(other.map((e) => e.id), l.lane).toEqual([]);
+      }
+    });
+
+  it('chosenEvent: only an event of the lane, and only at its own instant', () => {
+    const tl = sim();
+    const events = jfrEvents(lane(tl, 'traditional'));
+    const at = seekTarget(events[147], tl);
+    expect(chosenEvent(147, events, tl, at)).toBe(events[147]);
+    expect(chosenEvent(147, events, tl, at + 0.4)).toBeNull();
+    expect(chosenEvent(147, events, tl, at + 1)).toBeNull();
+    expect(chosenEvent(148, events, tl, at)).toBeNull();
+    expect(chosenEvent(events.length, events, tl, at)).toBeNull();
+    expect(chosenEvent(null, events, tl, at)).toBeNull();
   });
 
   it('latestAt: the last one started, ties to the later, and none before the first', () => {
@@ -336,16 +364,54 @@ describe('selection and detail', () => {
     expect(selectedMarks(container)).toHaveLength(1);
   });
 
-  it('the link of a clicked event opens on that event', async () => {
-    const first = at(47_000);
-    box(1000);
-    await fireEvent.click(plot(first.container, 'c2'), { clientX: 540, clientY: 4 });
-    const shown = text(first.getByTestId('timeline-detail'));
-    expect(shown).toContain('PriceCalculator.total');
-    const query = toQuery({ ...first.ctx.config, t: first.ctx.clock.storyMs });
-    first.unmount();
-    const { getByTestId } = mk({ ...parseConfig(new URLSearchParams(query), Object.keys(SCENARIOS)) });
-    expect(text(getByTestId('timeline-detail'))).toBe(shown);
+  /** Query of the link in the share dialog opened over the view. */
+  function sharedQuery(ctx: ReturnType<typeof jvContext>['ctx']): URLSearchParams {
+    const { getByLabelText, unmount } = render(ShareDialog, { props: { onClose: () => {} }, context: new Map([['jv', ctx]]) });
+    const query = new URL((getByLabelText('Link para esta visão') as HTMLTextAreaElement).value).searchParams;
+    unmount();
+    return query;
+  }
+
+  it('the shared link opens on the clicked event, even when others start with it', async () => {
+    const { container, getByTestId, ctx, unmount } = at(2_000, { mode: 'timeline' }, { cores: 32 });
+    const events = jfrEvents(lane(ctx.timeline, 'traditional'));
+    const tied = events.find((e) => e.row === 'c1' && events[e.id + 1]?.start === e.start && e.track === 0)!;
+    box(10_000, 40);
+    await fireEvent.click(plot(container, 'c1'), { clientX: tied.start + 1, clientY: 1 });
+    const shown = text(getByTestId('timeline-detail'));
+    expect(getByTestId('timeline-detail').dataset.event).toBe(String(tied.id));
+    const query = sharedQuery(ctx);
+    expect(query.get('ev')).toBe(String(tied.id));
+    unmount();
+    const opened = mk(parseConfig(query, Object.keys(SCENARIOS)));
+    expect(opened.getByTestId('timeline-detail').dataset.event).toBe(String(tied.id));
+    expect(text(opened.getByTestId('timeline-detail'))).toBe(shown);
+    expect(selectedMarks(opened.container)).toHaveLength(1);
+  });
+
+  it('an ev that is out of range or of another instant is ignored', () => {
+    for (const ev of [9999, 3]) {
+      const { container, getByTestId, unmount } = mk({ lane: 'traditional', t: 21600, ev });
+      expect(getByTestId('timeline-detail').dataset.event).toBe('147');
+      expect(selectedMarks(container)).toHaveLength(0);
+      unmount();
+    }
+  });
+
+  it('the share dialog leaves out an event the clock, the lane or the mode has left', async () => {
+    const { getByRole, ctx } = at(42_300, { mode: 'timeline' });
+    await fireEvent.click(getByRole('button', { name: /anterior/ }));
+    const { ev } = ctx.config;
+    expect(sharedQuery(ctx).get('ev')).toBe(String(ev));
+    ctx.config.lane = 'native';
+    expect(sharedQuery(ctx).has('ev')).toBe(false);
+    ctx.config.lane = 'traditional';
+    ctx.config.mode = 'map';
+    expect(sharedQuery(ctx).has('ev')).toBe(false);
+    ctx.config.mode = 'timeline';
+    ctx.clock.seek(ctx.clock.storyMs + 0.3);       // playback moved on, by less than the link's resolution
+    expect(ctx.config.ev).toBe(ev);
+    expect(sharedQuery(ctx).has('ev')).toBe(false);
   });
 
   it('the deopt detail names the JFR event, the method, the reason and its caption', async () => {
@@ -485,24 +551,20 @@ describe('selection and detail', () => {
     }
   });
 
-  it('a dropped selection does not come back with the lane or the instant', async () => {
+  it('a selection holds only in its lane and at its instant, and is there again on return', async () => {
     const { container, ctx } = at(47_000);
     box(1000);
-    const click = () => fireEvent.click(plot(container, 'c2'), { clientX: 540, clientY: 4 });
-    await click();
-    ctx.config.lane = 'native';
-    await tick();
-    ctx.config.lane = 'traditional';
-    await tick();
-    expect(selectedMarks(container)).toHaveLength(0);
-    await click();
+    await fireEvent.click(plot(container, 'c2'), { clientX: 540, clientY: 4 });
     const target = ctx.clock.storyMs;
-    ctx.clock.seek(target + 100);
-    await tick();
-    expect(selectedMarks(container)).toHaveLength(0);
-    ctx.clock.seek(target);
-    await tick();
-    expect(selectedMarks(container)).toHaveLength(0);
+    const steps: [() => void, number][] = [
+      [() => { ctx.config.lane = 'native'; }, 0], [() => { ctx.config.lane = 'traditional'; }, 1],
+      [() => ctx.clock.seek(target + 100), 0], [() => ctx.clock.seek(target), 1],
+    ];
+    for (const [go, n] of steps) {
+      go();
+      await tick();
+      expect(selectedMarks(container)).toHaveLength(n);
+    }
   });
 
   it('playing on leaves the selection; the recording and the window keep it', async () => {
