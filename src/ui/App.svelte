@@ -1,5 +1,6 @@
 <script lang="ts">
   import { parseConfig, type ViewConfig } from '../embed/params';
+  import { jfrEvents } from '../engine/jfr';
   import { simulate } from '../engine/simulate';
   import { stateAt } from '../engine/state';
   import { STORY_TOTAL_MS, toStory, withBuildScale } from '../engine/timescale';
@@ -12,6 +13,7 @@
   import CompareView from './compare/CompareView.svelte';
   import MapView from './map/MapView.svelte';
   import ResponsiveShell from './ResponsiveShell.svelte';
+  import { seekTarget } from './timeline/selection';
   import TimelineView from './timeline/TimelineView.svelte';
   import Toolbar, { MODE_UI, type PanelId } from './Toolbar.svelte';
   import ExplanationPanel from './panels/ExplanationPanel.svelte';
@@ -54,12 +56,20 @@
   /** Lanes on screen set the build scale; the map also counts its lane in focus, which Compare may have hidden. */
   const scaleLanes = $derived<LaneId[]>(config.mode === 'compare' ? [...config.lanes] : [...config.lanes, config.lane]);
   const timeline = $derived(withBuildScale(simulated, scaleLanes));
-  /** Step follows the events on screen: the timeline shows only the lane in focus. */
-  const stepLanes = $derived<LaneId[]>(config.mode === 'timeline' ? [config.lane] : scaleLanes);
+
+  /** Where Step stops: the engine events of the lanes on screen or, in the timeline, the marks of its lane. */
+  function stepTimes(): number[] {
+    if (config.mode === 'timeline') {
+      const lane = timeline.lanes.find((l) => l.lane === config.lane)!;
+      // a link's seconds may come back a float error before its event: that one is already shown
+      return jfrEvents(lane).map((e) => seekTarget(e, timeline)).filter((ms) => ms > clock.storyMs + 1e-6);
+    }
+    return timeline.lanes.filter((l) => scaleLanes.includes(l.lane)).flatMap((l) => l.events.map((e) => toStory(e.phase, e.t, timeline)));
+  }
 
   const clock = createClock({
     totalMs: STORY_TOTAL_MS,
-    eventStoryTimes: () => timeline.lanes.filter((l) => stepLanes.includes(l.lane)).flatMap((l) => l.events.map((e) => toStory(e.phase, e.t, timeline))),
+    eventStoryTimes: stepTimes,
     initialMs: start.t,
     autoplay: wantsAutoplay && !gate,
   });

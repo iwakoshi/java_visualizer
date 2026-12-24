@@ -62,6 +62,9 @@
   const hasStalls = $derived(events.some((e) => e.name === 'jdk.ZAllocationStall'));
   const zgcTracks = $derived(rows.some((r) => r.id === 'concurrent' && r.tracks > 1));
 
+  /** More threads than tracks: bars of different threads can overlap. */
+  const sharedTracks = $derived(rows.some((r) => r.threads !== null && r.threads > r.tracks));
+
   interface Drawn extends Mark {
     recorded: boolean;
     track: number;
@@ -184,6 +187,7 @@
     <li><span class="key"><span class="stop"></span></span>{t('timeline.key.stop', lang)}</li>
     {#if hasStalls}<li><span class="key stall"></span>{t('timeline.key.stall', lang)}</li>{/if}
     {#if zgcTracks}<li>{t('timeline.key.zgc', lang)}</li>{/if}
+    {#if sharedTracks}<li>{t('timeline.key.strips', lang)}</li>{/if}
     <li><b>×3</b> {t('timeline.key.group', lang)}</li>
     <li><span class="key packed"></span>{t('timeline.key.packed', lang)}</li>
     {#if rec !== 'all'}<li><span class="key left"></span>{t('timeline.key.left', lang)}</li>{/if}

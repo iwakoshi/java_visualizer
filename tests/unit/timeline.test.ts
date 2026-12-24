@@ -22,11 +22,12 @@ function mk(over: Parameters<typeof jvContext>[0] = {}) {
 
 const PREFIX = 'java "-XX:StartFlightRecording:filename=app.jfr,settings=';
 const COMMANDS = {
-  Tudo: `${PREFIX}default,jdk.Compilation#threshold=0ms,jdk.SafepointBegin#threshold=0ms,jdk.ClassLoad#enabled=true" -jar app.jar`,
+  Tudo: `${PREFIX}default,jdk.Compilation#threshold=0ms,jdk.SafepointBegin#threshold=0ms,jdk.ClassLoad#enabled=true,jdk.CompilerInlining#enabled=true" -jar app.jar`,
   default: `${PREFIX}default" -jar app.jar`,
   profile: `${PREFIX}profile" -jar app.jar`,
 };
-const NATIVE = 'native-image --enable-monitoring=jfr …\n./app -XX:StartFlightRecording=filename=app.jfr';
+const NATIVE_RUN = 'native-image --enable-monitoring=jfr …\n./app -XX:StartFlightRecording=filename=app.jfr';
+const NATIVE = { Tudo: NATIVE_RUN, default: `${NATIVE_RUN},settings=default.jfc`, profile: `${NATIVE_RUN},settings=profile.jfc` };
 
 describe('TimelineView frame', () => {
   it('the tour names the three modes on its toolbar step', () => {
@@ -52,11 +53,11 @@ describe('TimelineView frame', () => {
     expect(queryByRole('link')).toBeNull();
   });
 
-  it('on the native lane, every choice gives the build option and the run one, with the GraalVM docs', async () => {
+  it('on the native lane, each choice gives the build option and its run one, with the GraalVM docs', async () => {
     const { getByTestId, getByRole } = mk({ lane: 'native' });
-    for (const name of Object.keys(COMMANDS)) {
+    for (const [name, command] of Object.entries(NATIVE)) {
       await fireEvent.click(getByRole('button', { name }));
-      expect(getByTestId('timeline-command').textContent, name).toBe(NATIVE);
+      expect(getByTestId('timeline-command').textContent, name).toBe(command);
     }
     expect(getByTestId('timeline-count').textContent).toMatch(/^Com profile: \d+ eventos gravados, \d+ de fora$/);
     expect(getByRole('link').getAttribute('href'))
@@ -156,10 +157,10 @@ describe('EventWindow', () => {
   it('native shows two rows and says why', async () => {
     const { container, getByText, queryByText, ctx } = at(42_000, { lane: 'native' });
     expect(rowIds(container)).toEqual(['stopped', 'gc']);
-    expect(getByText('Sem JIT nem carga de classes em execução: tudo isso aconteceu no build.')).toBeTruthy();
+    expect(getByText('Sem JIT nem carga de classes em execução: o código já foi compilado (AOT) e as classes já foram carregadas no build.')).toBeTruthy();
     ctx.config.lang = 'en';
     await tick();
-    expect(getByText('No JIT and no class loading at run time: all of that happened in the build.')).toBeTruthy();
+    expect(getByText('No JIT and no class loading at run time: the code was compiled ahead of time (AOT) and the classes were loaded in the build.')).toBeTruthy();
     expect(row(container, 'stopped').querySelector('.name')!.textContent).toBe('App stopped');
     ctx.config.lane = 'quarkus-jvm';
     await tick();
@@ -207,6 +208,21 @@ describe('EventWindow', () => {
     const big = at(22_000, {}, { cores: 32, load: 100000 }).container;
     expect([tracks(big, 'c1'), tracks(big, 'c2')]).toEqual([4, 4]);
     expect(row(big, 'c2').textContent).toContain('10 threads');
+  });
+
+  it('says when a strip holds several compiler threads', async () => {
+    const legend = (r: ReturnType<typeof at>) => r.getByTestId('timeline-legend').textContent;
+    const eight = at(12_000, {}, { cores: 8 });
+    expect(legend(eight)).not.toContain('cada faixa reúne várias threads');
+    eight.unmount();
+    const sixteen = at(12_000, {}, { cores: 16 });           // 4 C1 and 8 C2 threads
+    expect(legend(sixteen)).toContain('cada faixa reúne várias threads');
+    sixteen.ctx.config.lang = 'en';
+    await tick();
+    expect(legend(sixteen)).toContain('each strip holds several threads');
+    sixteen.ctx.config.lane = 'native';
+    await tick();
+    expect(legend(sixteen)).not.toContain('each strip holds several threads');
   });
 
   it('keeps the marks bounded with 32 CPUs and 100,000 req/s', () => {
@@ -513,6 +529,49 @@ describe('selection and detail', () => {
     expect(detail()).toContain('não gravado: evento desligado nesta configuração');
   });
 
+  it('the detail of a compilation names its compiler thread as the map does', () => {
+    const tl = sim({ cores: 16 });
+    const e = jfrEvents(lane(tl, 'traditional')).find((x) => x.row === 'c2' && x.track === 5)!;
+    const { getByTestId } = mk({ lane: 'traditional', params: tl.params, t: seekTarget(e, tl), ev: e.id });
+    expect(text(getByTestId('timeline-detail'))).toContain('C2 CompilerThread5');
+  });
+
+  it('a duration just under the limit does not read the same as it', () => {
+    const tl = sim({ cores: 2, load: 1990 });
+    const e = jfrEvents(lane(tl, 'traditional')).find((x) => x.compilation && Math.abs(x.end - x.start - 99.75) < 1e-6)!;
+    const { getByTestId, ctx } = mk({ lane: 'traditional', params: tl.params, rec: 'profile', t: seekTarget(e, tl), ev: e.id });
+    expect(text(getByTestId('timeline-detail'))).toMatch(/não gravado: levou 99,[78] ms, e o limite é 100 ms/);
+    expect(ctx.config.ev).toBe(e.id);
+  });
+
+  it('a ZGC pause has its own caption: the app is stopped', async () => {
+    const tl = sim({ gc: 'zgc' });
+    const events = jfrEvents(lane(tl, 'traditional'));
+    const pause = events.find((e) => e.name === 'jdk.GCPhasePause')!;
+    const { getByTestId, ctx } = mk({ lane: 'traditional', params: tl.params, t: seekTarget(pause, tl), ev: pause.id });
+    const detail = () => text(getByTestId('timeline-detail'));
+    expect(detail()).toContain('Pausa curta do ZGC, com a app parada. O trabalho pesado do ciclo roda ao mesmo tempo que a app. A duração é ilustrativa.');
+    expect(detail()).not.toContain('Trabalho concorrente do GC, com a app rodando');
+    ctx.config.lang = 'en';
+    await tick();
+    expect(detail()).toContain('Short ZGC pause, with the app stopped. The heavy work of the cycle runs alongside the app. The duration is illustrative.');
+    const cycle = events.find((e) => e.name === 'jdk.GCPhaseConcurrent')!;
+    ctx.clock.seek(seekTarget(cycle, tl));
+    ctx.config.ev = cycle.id;
+    await tick();
+    expect(detail()).toContain('Concurrent GC work while the app keeps running');
+  });
+
+  it('a run without events says so, instead of "yet"', async () => {
+    const { getByTestId, ctx } = at(60_000, { lane: 'native' }, { load: 1 });
+    const detail = () => text(getByTestId('timeline-detail'));
+    expect(detail()).toContain('Nenhum evento nesta execução.');
+    expect(detail()).not.toContain('ainda');
+    ctx.config.lang = 'en';
+    await tick();
+    expect(detail()).toContain('No events in this run.');
+  });
+
   it('previous and next walk every event and stop at the ends', async () => {
     const { container, getByTestId, getByRole, ctx } = mk({ lane: 'traditional', t: STORY_TOTAL_MS });
     const events = jfrEvents(lane(ctx.timeline, 'traditional'));
@@ -762,6 +821,18 @@ describe('Overview', () => {
     expect(all('polyline, [data-testid="overview-gc"], [data-testid="overview-deopt"]')).toEqual(fixed);
     expect(fixed[0].getAttribute('points')).toBe(curve);
     expect(parseFloat(getByTestId('timeline-overview-cursor').style.left)).toBeCloseTo(X(95_000, ctx.timeline) / 10, 3);
+  });
+
+  it('the ready label turns to the left near the right edge, and is gone when the run ends first', () => {
+    const ready = (beans: number) => {
+      const { container, unmount } = at(60_000, {}, { beans, cores: 1 });
+      const el = container.querySelector('[data-testid="overview-ready"]');
+      unmount();
+      return el && el.classList.contains('flip');
+    };
+    expect(ready(50)).toBe(false);
+    expect(ready(1950)).toBe(true);        // ready at 117.6 s
+    expect(ready(2000)).toBeNull();        // at 120.6 s, after the run
   });
 
   it('during the build it stands at the start of the run', async () => {

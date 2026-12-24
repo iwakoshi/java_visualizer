@@ -203,10 +203,10 @@ it('counts what the chosen recording keeps', async () => {
   - Commands:
 
 ```
-all:      java "-XX:StartFlightRecording:filename=app.jfr,settings=default,jdk.Compilation#threshold=0ms,jdk.SafepointBegin#threshold=0ms,jdk.ClassLoad#enabled=true" -jar app.jar
+all:      java "-XX:StartFlightRecording:filename=app.jfr,settings=default,jdk.Compilation#threshold=0ms,jdk.SafepointBegin#threshold=0ms,jdk.ClassLoad#enabled=true,jdk.CompilerInlining#enabled=true" -jar app.jar
 default:  java "-XX:StartFlightRecording:filename=app.jfr,settings=default" -jar app.jar
 profile:  java "-XX:StartFlightRecording:filename=app.jfr,settings=profile" -jar app.jar
-native:   native-image --enable-monitoring=jfr …   then   ./app -XX:StartFlightRecording=filename=app.jfr
+native:   native-image --enable-monitoring=jfr …   then   ./app -XX:StartFlightRecording=filename=app.jfr   (default and profile add ,settings=default.jfc or ,settings=profile.jfc)
 ```
 
   - The native note says the executable needs that option at build time and that this was taken from the GraalVM docs; link them.
@@ -279,7 +279,7 @@ it('during the build it shows the first page and says when the recording starts'
   - Texts:
     - Rows: PT "App parada", "GC", "GC concorrente", "C1", "C2", "Deopt", "Classes"; EN "App stopped", "GC", "Concurrent GC", "C1", "C2", "Deopt", "Classes".
     - Build: PT "A gravação começa quando a app inicia." EN "The recording starts when the app starts."
-    - Native: PT "Sem JIT nem carga de classes em execução: tudo isso aconteceu no build." EN "No JIT and no class loading at run time: all of that happened in the build."
+    - Native: PT "Sem JIT nem carga de classes em execução: o código já foi compilado (AOT) e as classes já foram carregadas no build." EN "No JIT and no class loading at run time: the code was compiled ahead of time (AOT) and the classes were loaded in the build."
 
 - [ ] **Step 4: Verify.** The suite and `npm run check`. Expected: all pass.
 

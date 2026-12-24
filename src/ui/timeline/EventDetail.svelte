@@ -38,12 +38,21 @@
   const num = (n: number) => n.toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US');
   /** The parts of a stop keep one decimal whatever their size, so that they add up to the total. */
   const part = (ms: number) => `${fmtFixed(ms, 1, lang)} ms`;
+  /** `ms`, below `limitMs`, with the decimals it takes not to read the same as it. */
+  function under(ms: number, limitMs: number): string {
+    let s = fmtPause(ms, lang);
+    for (let digits = 1; digits <= 6 && s === fmtPause(limitMs, lang); digits++) {
+      if (fmtFixed(ms, digits, lang) !== fmtFixed(limitMs, digits, lang)) s = `${fmtFixed(ms, digits, lang)} ms`;
+    }
+    return s;
+  }
   const methodName = (id: string) => (id.startsWith('anon-') ? t('timeline.detail.anon', lang) : id);
 
-  /** Names shown in code after the JFR one: the method and why it was discarded, or the class and its loader. */
+  /** Names shown in code after the JFR one: the method and its compiler thread, the method and why it was discarded, or the class and its loader. */
   const names = $derived.by((): string[] => {
     if (!event) return [];
-    if (event.compilation) return [methodName(event.compilation.method)];
+    const c = event.compilation;
+    if (c) return [methodName(c.method), `${c.compiler.toUpperCase()} CompilerThread${c.thread}`];
     const { method, reason, class: className, loader } = event.source!.data;
     if (event.row === 'deopt') return [methodName(String(method)), String(reason)];
     return event.row === 'classes' ? [String(className), String(loader)] : [];
@@ -73,7 +82,7 @@
     const why = event && notRecorded(event, recording);
     if (!event || !why) return null;
     return why.why === 'off' ? t('timeline.detail.off', lang)
-      : fill('timeline.detail.short', { d: fmtPause(event.end - event.start, lang), l: fmtPause(why.limitMs, lang) });
+      : fill('timeline.detail.short', { d: under(event.end - event.start, why.limitMs), l: fmtPause(why.limitMs, lang) });
   });
 
   /** The scenario's words for what is behind the event. The arrival of the threads has its own, below. */
@@ -82,8 +91,10 @@
     const kind = event.source?.kind ?? 'jit.compiled';
     const { source, reason, cycle } = event.source?.data ?? {};
     const { sourceCaptions, captions, refs, laneRefs } = jv.scenario;
+    const caption = sourceCaptions?.[String(source ?? reason)]?.[kind] ?? captions[kind];
     return {
-      caption: sourceCaptions?.[String(source ?? reason)]?.[kind] ?? captions[kind],
+      // the caption of gc.concurrent is about the cycle, which runs with the app; its pauses stop it
+      caption: event.row === 'gc' && kind === 'gc.concurrent' ? t('timeline.detail.zgcPause', lang) : caption && loc(caption, lang),
       // the source of gc.concurrent is about ZGC; a G1 mark is explained with G1's other collections
       ref: cycle === 'mark' ? refs['gc.mixed'] : laneRefs?.[jv.config.lane]?.[kind] ?? refs[kind],
     };
@@ -110,9 +121,10 @@
       {#if event.inlined?.length}
         <p>{t('timeline.detail.inlined', lang)} <code>{event.inlined.join(', ')}</code> ({t('timeline.detail.inlining', lang)} <code>jdk.CompilerInlining</code>)</p>
       {/if}
-      {#if story?.caption}<p class="caption">{loc(story.caption, lang)}</p>{/if}
+      {#if story?.caption}<p class="caption">{story.caption}</p>{/if}
     {:else}
-      <p>{t('timeline.detail.none', lang)}</p>
+      <!-- with nothing shown, no next event means that the run has none -->
+      <p>{t(onNext ? 'timeline.detail.none' : 'timeline.detail.empty', lang)}</p>
     {/if}
   </div>
   {#if event}

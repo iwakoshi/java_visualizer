@@ -109,7 +109,7 @@ Uma gravação não mostra tudo. Com `rec=default` ou `rec=profile` valem os lim
 | `jdk.ZAllocationStall` | grava, 0 ms | grava, 0 ms |
 | `jdk.Deoptimization` | grava, sem duração | grava, sem duração |
 | `jdk.Compilation` | só ≥ 1000 ms | só ≥ 100 ms |
-| `jdk.SafepointBegin` | só ≥ 10 ms | grava, 0 ms |
+| `jdk.SafepointBegin` (mede só a chegada das threads, não a parada inteira) | só ≥ 10 ms | grava, 0 ms |
 | `jdk.ClassLoad` | desligado | desligado |
 | `jdk.CompilerInlining` | desligado | desligado |
 

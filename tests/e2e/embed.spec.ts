@@ -255,3 +255,45 @@ for (const query of ['lane=native&t=30', 'cores=32&load=100000&win=30&t=36', 'gc
     expect(errors).toEqual([]);
   });
 }
+
+for (const beans of [2000, 1950]) {
+  test(`at 360px a lane that is ready late (beans=${beans}) does not widen the timeline`, async ({ page }) => {
+    const errors = consoleErrors(page);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto(`${TIMELINE}&beans=${beans}&cores=1`);
+    expect(await settledScrollWidth(page, 'timeline-view')).toBeLessThanOrEqual(360);
+    // ready at 117.6 s with 1950 beans, and after the end of the run with 2000
+    await expect(page.getByTestId('overview-ready')).toHaveCount(beans === 2000 ? 0 : 1);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('at 360px the recording command keeps java and its option on one line, and is copied as it is', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  for (const url of [TIMELINE, '/embed.html?mode=timeline&lane=native&rec=profile&lang=pt']) {
+    await page.goto(url);
+    const command = page.getByTestId('timeline-command');
+    const seen = await command.evaluate((el) => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      const lines: string[] = [];
+      let top = -Infinity;
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        for (let i = 0; i < n.textContent!.length; i++) {
+          const range = document.createRange();
+          range.setStart(n, i);
+          range.setEnd(n, i + 1);
+          const box = range.getClientRects()[0];
+          if (!box || n.textContent![i] === '\n') continue;
+          if (box.top > top + 4) lines.push('');
+          top = Math.max(top, box.top);
+          lines[lines.length - 1] += n.textContent![i];
+        }
+      }
+      getSelection()!.selectAllChildren(el);
+      return { lines, copied: getSelection()!.toString().trim(), text: el.textContent };
+    });
+    expect(seen.lines.some((l) => /^(java "|\.\/app )-XX:StartFlightRecording[:=]/.test(l)), seen.lines.join('\n')).toBe(true);
+    expect(seen.copied).toBe(seen.text);
+    expect(await settledScrollWidth(page, 'timeline-view')).toBeLessThanOrEqual(360);
+  }
+});

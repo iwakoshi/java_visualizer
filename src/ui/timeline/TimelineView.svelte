@@ -16,11 +16,19 @@
   const RECORD = 'java "-XX:StartFlightRecording:filename=app.jfr,settings=';
   /** "Everything" also zeroes the duration limits and turns on the events that are off. */
   const COMMANDS: Record<Recording, string> = {
-    all: `${RECORD}default,jdk.Compilation#threshold=0ms,jdk.SafepointBegin#threshold=0ms,jdk.ClassLoad#enabled=true" -jar app.jar`,
+    all: `${RECORD}default,jdk.Compilation#threshold=0ms,jdk.SafepointBegin#threshold=0ms,jdk.ClassLoad#enabled=true,jdk.CompilerInlining#enabled=true" -jar app.jar`,
     default: `${RECORD}default" -jar app.jar`,
     profile: `${RECORD}profile" -jar app.jar`,
   };
-  const NATIVE_COMMAND = 'native-image --enable-monitoring=jfr …\n./app -XX:StartFlightRecording=filename=app.jfr';
+  const NATIVE_RECORD = 'native-image --enable-monitoring=jfr …\n./app -XX:StartFlightRecording=filename=app.jfr';
+  /** In a native executable `settings` takes a settings file (GraalVM docs). */
+  const NATIVE_COMMANDS: Record<Recording, string> = {
+    all: NATIVE_RECORD,
+    default: `${NATIVE_RECORD},settings=default.jfc`,
+    profile: `${NATIVE_RECORD},settings=profile.jfc`,
+  };
+  /** A command line in pieces that stay whole while they fit: it breaks after a comma, the option's name or its end. */
+  const pieces = (line: string) => line.match(/.+?(?:,|StartFlightRecording[:=]|" |$)/g) ?? [];
   const NATIVE_DOCS = 'https://www.graalvm.org/latest/reference-manual/native-image/debugging-and-diagnostics/JFR/';
 
   const jv = getJv();
@@ -48,6 +56,8 @@
   // a chosen event keeps the page it starts in: whole story ms may put the clock a little past the turn
   const from = $derived(pageAt(chosen ? chosen.start : running ? jv.state.simMs : 0, winMs, jv.timeline.runEndMs).from);
   const page = $derived({ from, to: from + winMs });
+
+  const command = $derived((native ? NATIVE_COMMANDS : COMMANDS)[jv.config.rec].split('\n'));
 
   const num = (n: number) => n.toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US');
   const count = $derived.by(() => {
@@ -90,7 +100,7 @@
   </EventWindow>
 
   <p class="count" data-testid="timeline-count">{count}</p>
-  <pre class="command" data-testid="timeline-command"><code>{native ? NATIVE_COMMAND : COMMANDS[jv.config.rec]}</code></pre>
+  <pre class="command" data-testid="timeline-command"><code>{#each command as line, i (i)}{i > 0 ? '\n' : ''}{#each pieces(line) as piece, k (k)}<span>{piece}</span>{/each}{/each}</code></pre>
   {#if native}
     <p class="note">
       {t('timeline.native.note', lang)}
@@ -128,5 +138,6 @@
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #e5e7eb;
   }
   .command code { font: inherit; }
+  .command span { display: inline-block; max-width: 100%; }
   .disclaimer { color: #9ca3af; font-style: italic; }
 </style>

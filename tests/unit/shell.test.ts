@@ -2,13 +2,15 @@ import { fireEvent, render, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tick } from 'svelte';
 import { DEFAULT_PARAMS } from '../../src/embed/params';
-import { STORY_BUILD_MS, toStory, withBuildScale } from '../../src/engine/timescale';
+import { STORY_BUILD_MS, toStory } from '../../src/engine/timescale';
+import { jfrEvents } from '../../src/engine/jfr';
 import { simulate } from '../../src/engine/simulate';
 import { scenarioFor } from '../../src/scenarios';
 import App from '../../src/ui/App.svelte';
 import ExplanationPanel from '../../src/ui/panels/ExplanationPanel.svelte';
 import SettingsPanel from '../../src/ui/panels/SettingsPanel.svelte';
 import { AOT_REJECTED_WARNING } from '../../src/engine/constants';
+import { seekTarget } from '../../src/ui/timeline/selection';
 import FlagsPanel from '../../src/ui/panels/FlagsPanel.svelte';
 import { jvContext } from './helpers/jv.svelte';
 
@@ -123,17 +125,27 @@ describe('UI shell', () => {
     }
   });
 
-  it('in the timeline, Step goes to the next event of the lane in focus only', async () => {
-    const lanes = ['traditional', 'quarkus-jvm', 'native'] as const;
-    const timeline = withBuildScale(simulate(scenarioFor('orders', 2), DEFAULT_PARAMS), [...lanes]);
-    const next = (only: readonly string[]) => Math.round(Math.min(...timeline.lanes
-      .filter((l) => only.includes(l.lane))
-      .flatMap((l) => l.events.map((e) => toStory(e.phase, e.t, timeline)))
-      .filter((at) => at > STORY_BUILD_MS)));
-    expect(next(['native'])).not.toBe(next(lanes));
-    const { getByRole, getByTestId } = render(App, { embed: false, config: { lang: 'pt', mode: 'timeline', lane: 'native', t: STORY_BUILD_MS } });
+  it('in the timeline, Step goes through the marks of the lane in focus, one instant at a time', async () => {
+    const tl = simulate(scenarioFor('orders', 2), DEFAULT_PARAMS);
+    for (const lane of ['traditional', 'native'] as const) {
+      const starts = [...new Set(jfrEvents(tl.lanes.find((l) => l.lane === lane)!).map((e) => seekTarget(e, tl)))].slice(0, 30);
+      const { getByRole, getByTestId, unmount } = render(App, { embed: false, config: { lang: 'pt', mode: 'timeline', lane, t: STORY_BUILD_MS } });
+      const seen: number[] = [];
+      for (let i = 0; i < starts.length; i++) {
+        await fireEvent.click(getByRole('button', { name: 'Passo' }));
+        seen.push(Number(getByTestId('clock-time').getAttribute('data-story-ms')));
+      }
+      expect(seen, lane).toEqual(starts);
+      unmount();
+    }
+  });
+
+  it('in the timeline, Step leaves an event that a link opened a float error before', async () => {
+    const tl = simulate(scenarioFor('orders', 2), DEFAULT_PARAMS);
+    const [first, second] = jfrEvents(tl.lanes.find((l) => l.lane === 'traditional')!).map((e) => seekTarget(e, tl));
+    const { getByRole, getByTestId } = render(App, { embed: false, config: { lang: 'pt', mode: 'timeline', lane: 'traditional', t: first - 2e-12 } });
     await fireEvent.click(getByRole('button', { name: 'Passo' }));
-    expect(getByTestId('clock-time').getAttribute('data-story-ms')).toBe(String(next(['native'])));
+    expect(getByTestId('clock-time').getAttribute('data-story-ms')).toBe(String(second));
   });
 
   it('View menu hides and restores the Flags panel', async () => {

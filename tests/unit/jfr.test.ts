@@ -26,6 +26,7 @@ describe('compilations', () => {
 
   it('durations are the model\'s, without the queue', () => {
     const of = (over: Partial<Params>, c: 'c1' | 'c2') => lane(sim(over), 'traditional').compilations.filter((x) => x.compiler === c).map((x) => x.end - x.start);
+    for (const list of [of({}, 'c1'), of({}, 'c2'), of({ cores: 1 }, 'c2')]) expect(list.length).toBeGreaterThan(0);
     for (const d of of({}, 'c1')) expect(d).toBeCloseTo(50, 6);
     for (const d of of({}, 'c2')) expect(d).toBeCloseTo(400, 6);
     for (const d of of({ cores: 1 }, 'c2')) expect(d).toBeCloseTo(1200, 6);

@@ -93,7 +93,9 @@
         <rect data-testid="overview-gc" x={p.col} y={H - 5} width="1" height="5" opacity={Math.max(0.35, markOpacity(p.share)).toFixed(3)} />
       {/each}
     </svg>
-    <span class="ready" data-testid="overview-ready" style:left={pct(lane.readyMs)}><small>{t('compare.ready', lang)}</small></span>
+    {#if lane.readyMs <= runEndMs}
+      <span class="ready" class:flip={frac(lane.readyMs) > 0.8} data-testid="overview-ready" style:left={pct(lane.readyMs)}><small>{t('compare.ready', lang)}</small></span>
+    {/if}
     {#each deopts as d (d.t)}
       <span class="deopt" data-testid="overview-deopt" style:left={pct(d.t)}></span>
     {/each}
@@ -126,6 +128,7 @@
   .phase { position: absolute; top: 0; bottom: 0; background: #374151; border-right: 1px solid #111827; }
   .ready { position: absolute; top: 0; bottom: 0; border-left: 1px dashed #d1d5db; pointer-events: none; }
   .ready small { position: absolute; top: 2px; left: 3px; font-size: 9px; line-height: 1; color: #e5e7eb; text-shadow: 0 0 2px #0b1120; }
+  .ready.flip small { left: auto; right: 4px; }
   .deopt {
     position: absolute; bottom: 9px; width: 7px; height: 7px; background: #fca5a5; border: 1px solid #111827;
     transform: translateX(-50%) rotate(45deg); pointer-events: none;
