@@ -1,5 +1,5 @@
 import { activeProcessorCount, ciCompilerCount } from '../flags/rules';
-import type { Collector, EventKind, HotMethod, MethodState, Params, Scenario, Tier, TimelineEvent } from './types';
+import type { Collector, Compilation, EventKind, HotMethod, MethodState, Params, Scenario, Tier, TimelineEvent } from './types';
 import { brokenBet, costFactorsAt, typesSeen } from './bets';
 import * as C from './constants';
 import { cacheAccepted, type JitLane } from './lanes';
@@ -15,16 +15,20 @@ interface SimMethod extends MethodState {
   known: number;      // receiver types the C2 code was compiled for (methods with C2Facts, tier 4)
 }
 interface Job { m: SimMethod; target: Tier; enqueuedAt: number }
-interface CompilerThread { compiler: Compiler; job: (Job & { finishAt: number }) | null }
+interface CompilerThread { compiler: Compiler; index: number; job: (Job & { start: number; finishAt: number }) | null }
 
 /**
  * Tiered JIT model of a JVM lane (traditional or Quarkus JVM mode), stepped every SIM_STEP_MS of run time.
  * Sampled rps is the capacity (what the app could serve), not the served traffic; GC pauses, concurrent GC threads,
- * barriers and the thread pool cut it (createGcLoop). `events` are the JIT's; `gcEvents` the collector's.
+ * barriers and the thread pool cut it (createGcLoop). `events` are the JIT's; `gcEvents` the collector's;
+ * `compilations`: the finished ones, sorted by end.
  */
 export function runJit(
   lane: JitLane, s: Scenario, p: Params, readyMs: number, runEndMs: number,
-): { events: TimelineEvent[]; samples: ThroughputSample[]; gcEvents: TimelineEvent[]; collector: Collector } {
+): {
+  events: TimelineEvent[]; samples: ThroughputSample[]; gcEvents: TimelineEvent[]; collector: Collector;
+  compilations: Compilation[];
+} {
   const apc = activeProcessorCount(p);
   const { c1, c2 } = ciCompilerCount(apc, p);
   const slowdown = Math.max(1, (Math.min(p.load / C.LOAD_RPS_PER_CPU, apc) + c1 + c2) / apc);
@@ -40,16 +44,19 @@ export function runJit(
   const factorsAt = costFactorsAt(s, p);
   const queues: Record<Compiler, Job[]> = { c1: [], c2: [] };
   const threads: CompilerThread[] = [
-    ...Array.from({ length: c1 }, (): CompilerThread => ({ compiler: 'c1', job: null })),
-    ...Array.from({ length: c2 }, (): CompilerThread => ({ compiler: 'c2', job: null })),
+    ...Array.from({ length: c1 }, (_, index): CompilerThread => ({ compiler: 'c1', index, job: null })),
+    ...Array.from({ length: c2 }, (_, index): CompilerThread => ({ compiler: 'c2', index, job: null })),
   ];
 
   const events: TimelineEvent[] = [];
+  const compilations: Compilation[] = [];
   const emit = (t: number, kind: EventKind, data: TimelineEvent['data']) =>
     events.push({ lane, phase: 'run', t, kind, block: 'engine', data });
 
-  const complete = (job: Job, t: number) => {
-    const { m, target } = job;
+  const complete = (th: CompilerThread, job: NonNullable<CompilerThread['job']>) => {
+    const { m, target, enqueuedAt, start, finishAt: t } = job;
+    // a queued job never targets tier 0
+    compilations.push({ method: m.id, tier: target as Compilation['tier'], compiler: th.compiler, thread: th.index, enqueuedAt, start, end: t });
     m.tier = target;
     m.compiling = false;
     if (target === 2 || target === 3) m.tierBase = m.invocations;
@@ -67,7 +74,12 @@ export function runJit(
 
   const startNext = (th: CompilerThread, at: number) => {
     const next = queues[th.compiler].shift();
-    th.job = next ? { ...next, finishAt: Math.max(at, next.enqueuedAt) + duration[th.compiler] } : null;
+    if (!next) {
+      th.job = null;
+      return;
+    }
+    const start = Math.max(at, next.enqueuedAt);
+    th.job = { ...next, start, finishAt: start + duration[th.compiler] };
   };
 
   /** Next compilation the method's counters ask for, if any. */
@@ -101,7 +113,7 @@ export function runJit(
     for (const th of threads) {
       while (th.job && th.job.finishAt <= t) {
         const done = th.job;
-        complete(done, done.finishAt);
+        complete(th, done);
         startNext(th, done.finishAt);
       }
     }
@@ -144,5 +156,8 @@ export function runJit(
 
   // the last step's enqueues land past the end of the run
   const inRun = events.filter((e) => e.t <= runEndMs).sort((a, b) => a.t - b.t);
-  return { events: inRun, samples, gcEvents: gc.events.filter((e) => e.t <= runEndMs), collector: gc.collector };
+  return {
+    events: inRun, samples, gcEvents: gc.events.filter((e) => e.t <= runEndMs), collector: gc.collector,
+    compilations: compilations.filter((c) => c.end <= runEndMs).sort((a, b) => a.end - b.end),
+  };
 }

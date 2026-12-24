@@ -77,7 +77,7 @@ describe('c2View at the step where a type arrives', () => {
   const ev = (t: number, kind: 'jit.compiled' | 'jit.deopt', data: TimelineEvent['data']): TimelineEvent =>
     ({ lane: 'quarkus-jvm', phase: 'run', t, kind, block: 'engine', data: { method: hot.id, ...data } });
   const lane = (events: TimelineEvent[]): LaneTimeline =>
-    ({ lane: 'quarkus-jvm', buildEndMs: 0, readyMs: 400, segments: [], events, throughput: [], samples: [], collector: 'g1' });
+    ({ lane: 'quarkus-jvm', buildEndMs: 0, readyMs: 400, segments: [], events, throughput: [], samples: [], collector: 'g1', compilations: [] });
   const second = (events: TimelineEvent[]) => c2View(lane(events), hot, DEFAULT_PARAMS, 40100);
 
   it('code ready just before the arrival did not know the type: deopt', () => {

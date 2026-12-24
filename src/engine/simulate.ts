@@ -4,7 +4,7 @@ import { runJit } from './jit';
 import { callsPerRequestMap, runNative } from './throughput';
 import * as C from './constants';
 import { ALL_LANES } from './lanes';
-import type { Collector, LaneId, LaneSample, LaneTimeline, MethodState, Params, Scenario, Segment, Tier, Timeline, TimelineEvent } from './types';
+import type { Collector, Compilation, LaneId, LaneSample, LaneTimeline, MethodState, Params, Scenario, Segment, Tier, Timeline, TimelineEvent } from './types';
 
 const WARM_FRACTION = 0.95;
 
@@ -51,6 +51,7 @@ export function simulate(s: Scenario, p: Params): Timeline {
     let events: TimelineEvent[];
     let warm: Segment[];
     let collector: Collector;
+    let compilations: Compilation[] = [];
     if (lane === 'native') {
       const nat = runNative(s, p, b.readyMs, runEndMs);
       samples = nat.samples;
@@ -61,6 +62,7 @@ export function simulate(s: Scenario, p: Params): Timeline {
       const jit = runJit(lane, s, p, b.readyMs, runEndMs);
       samples = jit.samples;
       collector = jit.collector;
+      compilations = jit.compilations;
       events = [...b.events, ...jit.events, ...jit.gcEvents];
       warm = warmupSegments(lane, samples, b.readyMs, runEndMs, calls, factorsAt);
     }
@@ -73,6 +75,7 @@ export function simulate(s: Scenario, p: Params): Timeline {
       throughput: samples.map(({ t, rps }) => ({ t, rps })),
       samples,
       collector,
+      compilations,
     };
   });
   return {

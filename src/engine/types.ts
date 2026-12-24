@@ -95,6 +95,11 @@ export interface Segment {
   lane: LaneId; phase: Phase; kind: EventKind; block: BlockId; start: number; end: number;
   label?: 'interp' | 'c1' | 'c2' | 'warm' | 'aot';   // só nos segmentos de warm-up (Task 8)
 }
+/** One finished JIT compilation, in run ms. `thread`: index among the threads of its compiler. */
+export interface Compilation {
+  method: string; tier: 1 | 2 | 3 | 4; compiler: 'c1' | 'c2'; thread: number;
+  enqueuedAt: number; start: number; end: number;
+}
 export interface LaneTimeline {
   lane: LaneId;
   buildEndMs: number;
@@ -104,6 +109,7 @@ export interface LaneTimeline {
   throughput: { t: number; rps: number }[];// amostras de run, passo SIM_STEP_MS
   samples: LaneSample[];                   // amostras completas de run (alimentam stateAt)
   collector: Collector;                    // coletor resolvido da pista (native: sempre serial)
+  compilations: Compilation[];             // ordenadas por end; [] na native
 }
 /** Heap occupancy and collection counts after the allocations fed so far. */
 export interface HeapSample {
