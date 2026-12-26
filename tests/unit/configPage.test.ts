@@ -199,6 +199,19 @@ describe('the files', () => {
     expect(template.textContent).toMatch(/O modelo do helm create não usa este campo.*toYaml/s);
   });
 
+  it('the Helm template note names the field to merge, as code', async () => {
+    const p = open();
+    await p.pick('tab', 'Helm');
+    const note = () => p.files()[1].querySelector('p')!;
+    const code = () => [...note().querySelectorAll('code')].map((c) => c.textContent);
+    expect(note().textContent).toContain('se o seu modelo já tem env, junte os dois:');
+    expect(code()).toEqual(['helm create', 'env']);
+    await p.pick('radio', 'Executável native');
+    expect(code()).toEqual(['helm create', 'args']);
+    await p.pick('button', 'EN');
+    expect(note().textContent).toContain('if your template already has args, merge the two:');
+  });
+
   it('tabs move with the arrow keys, Home and End', async () => {
     const p = open();
     const tab = (name: string) => p.getByRole('tab', { name });
@@ -250,6 +263,25 @@ describe('the files', () => {
     await p.pick('tab', 'Kubernetes');
     await p.pick('radio', 'Executável native');
     expect(p.ids('config-warning')).not.toContain('collector-set');
+  });
+
+  it('image-heap comes right after collector-set, on Kubernetes and Helm of the JVM only', async () => {
+    const p = open();
+    const afterCollector = () => {
+      const ids = p.ids('config-warning');
+      return ids[ids.indexOf('collector-set') + 1];
+    };
+    expect(afterCollector()).toBe('image-heap');
+    expect(p.warning('image-heap')).toContain('Se o comando da imagem ou JDK_JAVA_OPTIONS já define -Xmx, ele vence o daqui');
+    await p.pick('tab', 'Helm');
+    expect(afterCollector()).toBe('image-heap');
+    await p.pick('tab', 'Servidor (systemd)');
+    expect(p.ids('config-warning')).not.toContain('image-heap');
+    await p.pick('radio', 'Executável native');
+    for (const tab of ['Kubernetes', 'Helm', 'Servidor (systemd)']) {
+      await p.pick('tab', tab);
+      expect(p.ids('config-warning'), tab).not.toContain('image-heap');
+    }
   });
 
   it('native containers say that args replaces CMD', async () => {
@@ -326,7 +358,19 @@ describe('why these values', () => {
     const p = open();
     await p.pick('checkbox', 'Limitar CPU');
     expect(p.ids('config-reason')).toEqual(['heap', 'reserve', 'limit', 'collector', 'oom', 'processors']);
-    expect(p.reason('processors').textContent).toMatch(/-XX:ActiveProcessorCount=2.*regra da JVM/s);
+    expect(p.reason('processors').textContent).toMatch(/-XX:ActiveProcessorCount=2.*recomendação nossa/s);
+    expect(within(p.reason('processors')).getByRole('link').getAttribute('href')).toContain('cgroupUtil_linux.cpp');
+  });
+
+  it.each([
+    ['cpu=1&priority=latency', 'Com um processador só, preferimos o Serial'],
+    ['priority=footprint', 'O Serial é o que menos gasta'],
+    ['priority=latency', 'preferimos o G1'],
+  ])('does not link the guide for a collector that is our choice: %s', (query, text) => {
+    const row = open(`?lang=pt&${query}`).reason('collector');
+    expect(row.textContent).toContain('recomendação nossa');
+    expect(row.textContent).toContain(text);
+    expect(within(row).queryByRole('link')).toBeNull();
   });
 
   it('on native lists only heap, reserve, limit and collector', async () => {
@@ -344,7 +388,10 @@ describe('why these values', () => {
     expect(p.getByTestId('config-summary').textContent).toMatch(/608.*264.*896/s);
     expect(p.reason('heap').textContent).toMatch(/medição sua.*3 vezes o heap vivo/s);
     expect(p.reason('reserve').textContent).toMatch(/medição sua.*O pico que você mediu mais 20%/s);
+    expect(p.reason('limit').textContent).toContain('medição sua');
     expect(p.warning('no-measurements')).toBeNull();
+    await p.type(FIELD.offHeap, '');
+    expect(p.reason('limit').textContent).toContain('recomendação nossa');
   });
 
   it('says that a heap smaller than wanted is only what fits', async () => {
@@ -383,16 +430,25 @@ describe('texts that differ on native', () => {
   it('reserve and the help of the measurements', async () => {
     const p = open();
     expect(p.reason('reserve').textContent).toContain('metaspace');
-    expect(p.getByText(/GC\.run pausa a app/)).toBeTruthy();
+    expect(p.getByText(/GC\.run pausa a app/).textContent).toMatch(/Some o "used" de cada geração.*divida por 1024 se estiver em K/);
     await p.pick('radio', 'Executável native');
     expect(p.reason('reserve').textContent).toContain('Espaço para o próprio executável, pilhas e buffers.');
     expect(p.queryByText(/GC\.run pausa a app/)).toBeNull();
     expect(p.getByText(/Na native, deixe vazio se não tiver a medição/)).toBeTruthy();
-    expect(p.getByText(/VmHWM/)).toBeTruthy();
+    expect(p.getByText(/VmHWM/).textContent).toMatch(/em kB \(divida por 1024\) e já inclui o heap/);
   });
 });
 
 describe('texts with code and values', () => {
+  it('the help of the JVM asks for the native memory in MB', () => {
+    const code = (lang: string) => {
+      const p = open(`?lang=${lang}`);
+      const texts = [...p.container.querySelectorAll('.help code')].map((c) => c.textContent);
+      p.unmount();
+      return texts;
+    };
+    for (const lang of ['pt', 'en']) expect(code(lang)).toContain('jcmd <pid> VM.native_memory summary scale=MB');
+  });
   it('render code as <code> and leave no mark or hole behind', () => {
     const p = open('?lang=pt&waits=1&cpu=1');
     const code = [...p.container.querySelectorAll('code')].map((c) => c.textContent);

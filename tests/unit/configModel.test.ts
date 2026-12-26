@@ -43,8 +43,17 @@ describe('memory', () => {
   });
   it('names where each value came from', () => {
     expect(ok().origins).toEqual({ heap: 'ours', reserve: 'ours', limit: 'ours', collector: 'guide' });
-    expect(ok({ liveMb: 200 }).origins).toEqual({ heap: 'measured', reserve: 'ours', limit: 'measured', collector: 'guide' });
+    expect(ok({ liveMb: 200 }).origins).toEqual({ heap: 'measured', reserve: 'ours', limit: 'ours', collector: 'guide' });
     expect(ok({ offHeapMb: 220 }).origins).toEqual({ heap: 'ours', reserve: 'measured', limit: 'ours', collector: 'guide' });
+  });
+  it('calls the limit measured only when the heap and the reserve both are', () => {
+    const limit = (over: Partial<ConfigInput>) => ok(over).origins.limit;
+    expect(limit({ liveMb: 200, offHeapMb: 220 })).toBe('measured');
+    expect(limit({ liveMb: 200 })).toBe('ours');
+    // the floor replaced the measured reserve
+    expect(limit({ liveMb: 200, offHeapMb: 1 })).toBe('ours');
+    // the heap was cut to what fits
+    expect(limit({ liveMb: 600, offHeapMb: 220 })).toBe('ours');
   });
   it('does not credit the measurement for a heap that is only what fits', () => {
     const short = ok({ memMb: 1024, liveMb: 600 });
@@ -52,8 +61,8 @@ describe('memory', () => {
     expect(short.origins).toMatchObject({ heap: 'ours', limit: 'ours' });
     // wanted 1536 is exactly what fits
     expect(ok({ liveMb: 512 }).heapMb).toBe(1536);
-    expect(ok({ liveMb: 512 }).origins).toMatchObject({ heap: 'measured', limit: 'measured' });
-    expect(ok({ liveMb: 513 }).origins).toMatchObject({ heap: 'ours', limit: 'ours' });
+    expect(ok({ liveMb: 512 }).origins.heap).toBe('measured');
+    expect(ok({ liveMb: 513 }).origins.heap).toBe('ours');
   });
 });
 
@@ -89,8 +98,12 @@ describe('collector', () => {
     expect(pick({ app: 'native', priority: 'throughput' })).toEqual(['serial', 'native', 'guide']);
   });
   it('one CPU is Serial for every priority', () => {
-    for (const priority of ['balanced', 'throughput', 'latency', 'footprint'] as const)
+    for (const priority of ['balanced', 'throughput', 'footprint'] as const)
       expect(pick({ cpu: 1, memMb: 8192, priority })).toEqual(['serial', 'one-cpu', 'guide']);
+    // the guide points to Serial on one processor only without pause goals
+    for (const over of [{ cpu: 1 }, { cpu: 0.5 }, { cpu: 1, limitCpu: false }])
+      expect(pick({ ...over, memMb: 8192, priority: 'latency' })).toEqual(['serial', 'latency-one-cpu', 'ours']);
+    expect(pick({ app: 'native', cpu: 1, priority: 'latency' })).toEqual(['serial', 'native', 'guide']);
   });
   it('little memory is Serial', () => {
     expect(pick({ priority: 'footprint' })).toEqual(['serial', 'footprint', 'ours']);

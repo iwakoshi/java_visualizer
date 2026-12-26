@@ -17,7 +17,8 @@ export type Origin = 'jvm' | 'measured' | 'guide' | 'ours';
 export type WarningId = 'collector-set' | 'memory-short' | 'live-tight' | 'one-cpu' | 'one-cpu-latency'
   | 'cpu-throttled' | 'serial-big-heap' | 'zgc-memory' | 'no-measurements' | 'waits' | 'reserve-floor';
 export interface Warning { id: WarningId; mb?: number }            // mb: memory needed (memory-short) or the floor (reserve-floor)
-export type CollectorWhy = 'native' | 'one-cpu' | 'footprint' | 'throughput' | 'latency-zgc' | 'latency-g1' | 'balanced';
+export type CollectorWhy = 'native' | 'one-cpu' | 'footprint' | 'throughput' | 'latency-zgc' | 'latency-g1' | 'latency-one-cpu'
+  | 'balanced';
 export interface ConfigPlan {
   ok: true; heapMb: number; reserveMb: number; limitMb: number; cpus: number;
   collector: Collector; collectorWhy: CollectorWhy; options: string[]; warnings: Warning[];
@@ -57,7 +58,8 @@ function largestHeap(i: ConfigInput): number {
 
 function collectorFor(i: ConfigInput, cpus: number, heapMb: number): { collector: Collector; why: CollectorWhy } {
   if (i.app === 'native') return { collector: 'serial', why: 'native' };
-  if (cpus === 1) return { collector: 'serial', why: 'one-cpu' };
+  // The guide points to Serial on one processor only when there are no pause goals.
+  if (cpus === 1) return { collector: 'serial', why: i.priority === 'latency' ? 'latency-one-cpu' : 'one-cpu' };
   if (i.priority === 'footprint') return { collector: 'serial', why: 'footprint' };
   if (i.priority === 'throughput') return { collector: 'parallel', why: 'throughput' };
   if (i.priority === 'latency') {
@@ -107,14 +109,16 @@ export function planConfig(i: ConfigInput): ConfigPlan | ConfigRefusal {
   warn(i.waits, { id: 'waits' });
 
   // A heap cut to what fits no longer comes from the measurement.
-  const sized: Origin = live === null || short ? 'ours' : 'measured';
+  const heapOrigin: Origin = live === null || short ? 'ours' : 'measured';
+  const reserveOrigin: Origin = i.offHeapMb === null || floored ? 'ours' : 'measured';
   return {
     ok: true, heapMb, reserveMb, limitMb, cpus, collector, collectorWhy: why, options, warnings,
     origins: {
-      heap: sized,
-      reserve: i.offHeapMb === null || floored ? 'ours' : 'measured',
-      limit: sized,
-      collector: why === 'footprint' || why === 'latency-g1' ? 'ours' : 'guide',
+      heap: heapOrigin,
+      reserve: reserveOrigin,
+      // The sum of the two: measured only when both are.
+      limit: heapOrigin === 'measured' && reserveOrigin === 'measured' ? 'measured' : 'ours',
+      collector: why === 'footprint' || why === 'latency-g1' || why === 'latency-one-cpu' ? 'ours' : 'guide',
     },
   };
 }

@@ -25,20 +25,20 @@ export const CONFIG_STRINGS = {
   'liveMb': { pt: 'Heap vivo depois de um GC completo (MiB)', en: 'Live heap after a full GC (MiB)' },
   'offHeapMb': { pt: 'Pico de memória fora do heap (MiB)', en: 'Peak memory outside the heap (MiB)' },
   'help.live': {
-    pt: 'Na JVM: `jcmd <pid> GC.run` e depois `jcmd <pid> GC.heap_info` (valor "used"). O GC.run pausa a app: faça num teste de carga, não em horário de pico.',
-    en: 'On the JVM: `jcmd <pid> GC.run`, then `jcmd <pid> GC.heap_info` (the "used" value). GC.run pauses the app: do it in a load test, not at peak time.',
+    pt: 'Na JVM: `jcmd <pid> GC.run` e depois `jcmd <pid> GC.heap_info`. Some o "used" de cada geração (no Serial e no Parallel, a nova aparece com 0K) e divida por 1024 se estiver em K. O GC.run pausa a app: faça num teste de carga, não em horário de pico.',
+    en: 'On the JVM: `jcmd <pid> GC.run`, then `jcmd <pid> GC.heap_info`. Add up the "used" of each generation (on Serial and Parallel, the young one shows 0K) and divide by 1024 if it is in K. GC.run pauses the app: do it in a load test, not at peak time.',
   },
   'help.live.native': {
     pt: 'Na native, deixe vazio se não tiver a medição: os comandos jcmd são da JVM.',
     en: 'On native, leave it empty if you do not have the measurement: the jcmd commands are for the JVM.',
   },
   'help.offHeap': {
-    pt: 'Suba a app com `-XX:NativeMemoryTracking=summary` e, sob carga, rode `jcmd <pid> VM.native_memory summary`: "committed" do Total menos o do Java Heap.',
-    en: 'Start the app with `-XX:NativeMemoryTracking=summary` and, under load, run `jcmd <pid> VM.native_memory summary`: "committed" of Total minus the one of Java Heap.',
+    pt: 'Suba a app com `-XX:NativeMemoryTracking=summary` e, sob carga, rode `jcmd <pid> VM.native_memory summary scale=MB`: "committed" do Total menos o do Java Heap.',
+    en: 'Start the app with `-XX:NativeMemoryTracking=summary` and, under load, run `jcmd <pid> VM.native_memory summary scale=MB`: "committed" of Total minus the one of Java Heap.',
   },
   'help.offHeap.native': {
-    pt: 'No Linux, use o pico do processo inteiro (VmHWM em /proc/<pid>/status). Sobra um pouco, mas é seguro.',
-    en: 'On Linux, use the peak of the whole process (VmHWM in /proc/<pid>/status). It leaves some to spare, but it is safe.',
+    pt: 'No Linux, use o pico do processo inteiro (VmHWM em /proc/<pid>/status). Ele vem em kB (divida por 1024) e já inclui o heap: a conta fica segura, mas pode pedir bem mais memória que o necessário.',
+    en: 'On Linux, use the peak of the whole process (VmHWM in /proc/<pid>/status). It is in kB (divide by 1024) and already includes the heap: the result is safe, but may ask for much more memory than needed.',
   },
 
   'error.cpu.number': { pt: 'Digite um número, como 2 ou 0,5.', en: 'Type a number, like 2 or 0.5.' },
@@ -116,6 +116,10 @@ export const CONFIG_STRINGS = {
     pt: 'Se a imagem já escolhe outro coletor, a JVM não inicia ("Multiple garbage collectors selected"). Confira as opções da imagem.',
     en: 'If the image already picks another collector, the JVM does not start ("Multiple garbage collectors selected"). Check the image\'s options.',
   },
+  'warning.image-heap': {
+    pt: 'Se o comando da imagem ou `JDK_JAVA_OPTIONS` já define `-Xmx`, ele vence o daqui e o limite deixa de servir: tire-o de lá.',
+    en: "If the image's command or `JDK_JAVA_OPTIONS` already sets `-Xmx`, it beats the one here and the limit no longer fits: remove it there.",
+  },
   'warning.no-measurements': {
     pt: 'Sem as duas medições, parte da memória saiu de uma regra geral. Meça a app e refaça a conta.',
     en: 'Without both measurements, part of the memory comes from a rule of thumb. Measure the app and redo the numbers.',
@@ -143,8 +147,8 @@ export const CONFIG_STRINGS = {
     en: 'Replace the `resources` already in your values.yaml; do not leave two.',
   },
   'helm.template': {
-    pt: 'O modelo do `helm create` não usa este campo. Inclua estas linhas no container:',
-    en: 'The `helm create` template does not use this field. Add these lines to the container:',
+    pt: 'O modelo do `helm create` não usa este campo. Inclua estas linhas no container; se o seu modelo já tem `{field}`, junte os dois:',
+    en: 'The `helm create` template does not use this field. Add these lines to the container; if your template already has `{field}`, merge the two:',
   },
   'copy': { pt: 'Copiar', en: 'Copy' },
   'copied': { pt: 'Copiado!', en: 'Copied!' },
@@ -207,6 +211,10 @@ export const CONFIG_STRINGS = {
   },
   'collector.native': { pt: 'O padrão da native image é o Serial GC.', en: 'Native image uses Serial GC by default.' },
   'collector.one-cpu': { pt: 'Com um processador só, o guia indica o Serial.', en: 'On a single processor, the guide points to Serial.' },
+  'collector.latency-one-cpu': {
+    pt: 'Com um processador só, preferimos o Serial: os coletores concorrentes disputariam o núcleo com a app.',
+    en: 'On a single processor we prefer Serial: the concurrent collectors would compete with the app for the core.',
+  },
   'collector.footprint': {
     pt: 'O Serial é o que menos gasta com estruturas próprias e threads.',
     en: 'Serial spends the least on its own structures and threads.',

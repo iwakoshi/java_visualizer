@@ -103,7 +103,9 @@
       { id: 'limit', label: 'limit', value: `${p.limitMb} MiB`, origin: p.origins.limit, text: ct('reason.limit', lang) },
       {
         id: 'collector', label: 'why.collector', value: native ? 'Serial GC' : option('-XX:+Use'), origin: p.origins.collector,
-        text: ct(`collector.${p.collectorWhy}`, lang), source: native ? SOURCES.native : SOURCES.collectors,
+        text: ct(`collector.${p.collectorWhy}`, lang),
+        // Our own choice gets no link: it would read as if the guide said it.
+        source: p.origins.collector !== 'guide' ? undefined : native ? SOURCES.native : SOURCES.collectors,
       },
     ];
     if (native) return list;
@@ -112,7 +114,8 @@
       ...list,
       { id: 'oom', label: 'why.oom', value: option('-XX:+Exit'), origin: 'ours', text: ct('reason.oom', lang) },
       {
-        id: seen, label: 'why.cpus', value: i.limitCpu ? String(p.cpus) : option('-XX:Active'), origin: 'jvm',
+        id: seen, label: 'why.cpus', value: i.limitCpu ? String(p.cpus) : option('-XX:Active'),
+        origin: i.limitCpu ? 'jvm' : 'ours',
         text: ct(`reason.${seen}`, lang), source: SOURCES.cpus,
       },
     ];
@@ -197,14 +200,17 @@
         </div>
         <div class="files" role="tabpanel" id="{uid}-files" aria-labelledby="{uid}-tab-{target}">
           {#if inContainer && plan.warnings.some((w) => w.id === 'collector-set')}
-            <ul class="warnings">{@render warning('collector-set', ct('warning.collector-set', lang))}</ul>
+            <ul class="warnings">
+              {@render warning('collector-set', ct('warning.collector-set', lang))}
+              {@render warning('image-heap', ct('warning.image-heap', lang))}
+            </ul>
           {/if}
           {#if inContainer && input.app === 'native'}<p><CodeText text={ct('native-args', lang)} /></p>{/if}
           <!-- the Helm files have no name, image or path to replace -->
           {#if target !== 'helm'}<p>{ct(`placeholder.${target}`, lang, { app: APP_NAME[lang] })}</p>{/if}
           {#each files as file, n (file.name)}
             <div class="file" data-testid="config-file" data-name={file.name}>
-              {#if target === 'helm'}<p><CodeText text={ct(HELM_NOTES[n], lang)} /></p>{/if}
+              {#if target === 'helm'}<p><CodeText text={ct(HELM_NOTES[n], lang, { field: input.app === 'native' ? 'args' : 'env' })} /></p>{/if}
               <div class="file-head">
                 <span class="name" id="{uid}-file-{n}">{file.name}</span>
                 <span class="copied" role="status">{copied === file.text ? ct('copied', lang) : ''}</span>
