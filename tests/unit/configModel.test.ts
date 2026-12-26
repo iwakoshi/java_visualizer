@@ -46,6 +46,15 @@ describe('memory', () => {
     expect(ok({ liveMb: 200 }).origins).toEqual({ heap: 'measured', reserve: 'ours', limit: 'measured', collector: 'guide' });
     expect(ok({ offHeapMb: 220 }).origins).toEqual({ heap: 'ours', reserve: 'measured', limit: 'ours', collector: 'guide' });
   });
+  it('does not credit the measurement for a heap that is only what fits', () => {
+    const short = ok({ memMb: 1024, liveMb: 600 });
+    expect([short.heapMb, short.limitMb]).toEqual([768, 1024]);
+    expect(short.origins).toMatchObject({ heap: 'ours', limit: 'ours' });
+    // wanted 1536 is exactly what fits
+    expect(ok({ liveMb: 512 }).heapMb).toBe(1536);
+    expect(ok({ liveMb: 512 }).origins).toMatchObject({ heap: 'measured', limit: 'measured' });
+    expect(ok({ liveMb: 513 }).origins).toMatchObject({ heap: 'ours', limit: 'ours' });
+  });
 });
 
 describe('floor of a measured reserve', () => {
@@ -159,6 +168,16 @@ describe('warnings', () => {
   it('splits the one-CPU warning by priority', () => {
     expect(ids({ cpu: 1, priority: 'latency' })).not.toContain('one-cpu');
     expect(ids({ cpu: 1 })).not.toContain('one-cpu-latency');
+  });
+  it('speaks of one CPU only when something limits the app to it', () => {
+    const latency = { cpu: 1, priority: 'latency' } as const;
+    expect(ids({ cpu: 1, limitCpu: false })).not.toContain('one-cpu');
+    expect(ids({ app: 'native', cpu: 1 })).toContain('one-cpu');
+    expect(ids({ app: 'native', cpu: 1, limitCpu: false })).not.toContain('one-cpu');
+    // on the JVM ActiveProcessorCount=1 still means Serial
+    expect(ids({ ...latency, limitCpu: false })).toContain('one-cpu-latency');
+    expect(ids({ ...latency, app: 'native' })).toContain('one-cpu-latency');
+    expect(ids({ ...latency, app: 'native', limitCpu: false })).not.toContain('one-cpu-latency');
   });
   it('flags missing measurements when either one is missing', () => {
     expect(ids({ offHeapMb: 220 })).toContain('no-measurements');

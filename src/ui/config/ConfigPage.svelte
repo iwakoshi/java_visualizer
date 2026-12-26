@@ -38,7 +38,10 @@
 
 <div class="page" data-testid="config-root" {lang}>
   <header>
-    <h1>{ct('title', lang)}</h1>
+    <div class="title">
+      <h1>{ct('title', lang)}</h1>
+      <p>{ct('note', lang)}</p>
+    </div>
     <div class="langs" role="group" aria-label={ct('lang', lang)}>
       {#each LANGS as l (l)}
         <button type="button" aria-pressed={lang === l} onclick={() => (lang = l)}>{l.toUpperCase()}</button>
@@ -49,10 +52,7 @@
     <InputForm bind:raw {messages} {lang} />
     <ResultView input={form.input} {messages} {lang} />
   </main>
-  <footer>
-    <span>{ct('note', lang)}</span>
-    <span>{ct('private', lang)}</span>
-  </footer>
+  <footer>{ct('private', lang)}</footer>
 </div>
 
 <style>
@@ -63,7 +63,9 @@
   .page :global(*), .page :global(*::before), .page :global(*::after) { box-sizing: border-box; }
   header, main, footer { padding: 8px 8px 0; }
   header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
-  h1 { flex: 1; margin: 0; font-size: 16px; }
+  .title { flex: 1; min-width: 0; }
+  h1, p { margin: 0; }
+  h1 { font-size: 16px; }
   .langs { display: flex; gap: 2px; }
   button {
     font: inherit; font-size: 12px; color: #e5e7eb; background: #374151; border: 0; border-radius: 6px;
@@ -73,7 +75,8 @@
   button[aria-pressed='true'] { background: #2563eb; color: #fff; }
   button:focus-visible { outline: 2px solid #93c5fd; outline-offset: 1px; }
   main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-items: start; }
-  footer { display: flex; flex-wrap: wrap; gap: 2px 16px; padding-bottom: 8px; font-size: 12px; color: #9ca3af; }
+  footer { padding-bottom: 8px; }
+  p, footer { font-size: 12px; color: #9ca3af; }
   @container (min-width: 760px) {
     main { grid-template-columns: minmax(0, 300px) minmax(0, 1fr); }
   }

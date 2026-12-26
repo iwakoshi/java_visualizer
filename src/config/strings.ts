@@ -129,9 +129,10 @@ export const CONFIG_STRINGS = {
   'target.kubernetes': { pt: 'Kubernetes', en: 'Kubernetes' },
   'target.helm': { pt: 'Helm', en: 'Helm' },
   'target.systemd': { pt: 'Servidor (systemd)', en: 'Server (systemd)' },
-  'placeholder': {
-    pt: 'Troque {app}, a imagem, o usuário e os caminhos pelos seus.',
-    en: 'Replace {app}, the image, the user and the paths with your own.',
+  'placeholder.kubernetes': { pt: 'Troque {app} e a imagem pelos seus.', en: 'Replace {app} and the image with your own.' },
+  'placeholder.systemd': {
+    pt: 'Troque {app}, o usuário e os caminhos pelos seus.',
+    en: 'Replace {app}, the user and the paths with your own.',
   },
   'native-args': {
     pt: '`args` substitui o CMD da imagem. Se a imagem inicia a app pelo CMD, sem ENTRYPOINT, ponha o comando antes das opções.',
@@ -162,8 +163,8 @@ export const CONFIG_STRINGS = {
 
   'reason.heap': { pt: 'O que sobra da memória depois da reserva.', en: 'What is left of the memory after the reserve.' },
   'reason.heap.measured': {
-    pt: '{factor} vezes o heap vivo, para o GC ter folga, até o que cabe na memória.',
-    en: '{factor} times the live heap, so the GC has headroom, up to what fits in memory.',
+    pt: '{factor} vezes o heap vivo, para o GC ter folga, até o que cabe na memória (mínimo de 64 MiB).',
+    en: '{factor} times the live heap, so the GC has headroom, up to what fits in memory (minimum of 64 MiB).',
   },
   'reason.reserve': {
     pt: 'Espaço para metaspace, código compilado, pilhas e buffers.',
@@ -175,8 +176,8 @@ export const CONFIG_STRINGS = {
   },
   'reason.reserve.measured': { pt: 'O pico que você mediu mais 20%.', en: 'The peak you measured plus 20%.' },
   'reason.limit': {
-    pt: 'Heap mais reserva. Acima disso, o sistema encerra o processo (OOMKilled).',
-    en: 'Heap plus reserve. Above it, the system kills the process (OOMKilled).',
+    pt: 'Heap mais reserva, arredondado para cima. Acima disso, o sistema encerra o processo (no Kubernetes, OOMKilled).',
+    en: 'Heap plus reserve, rounded up. Above it, the system kills the process (on Kubernetes, OOMKilled).',
   },
   'reason.cpus': {
     pt: 'A JVM arredonda a cota de CPU para cima, no mínimo 1, e dimensiona GC e JIT por ela.',
@@ -187,8 +188,8 @@ export const CONFIG_STRINGS = {
     en: 'With no limit, the JVM would count every core of the machine: on Kubernetes it ignores requests.cpu.',
   },
   'reason.oom': {
-    pt: 'Encerra a JVM no primeiro OutOfMemoryError, para o orquestrador reiniciar.',
-    en: 'Ends the JVM at the first OutOfMemoryError, so the orchestrator restarts it.',
+    pt: 'Encerra a JVM no primeiro OutOfMemoryError, para que o Kubernetes ou o systemd a reinicie.',
+    en: 'Ends the JVM at the first OutOfMemoryError, so that Kubernetes or systemd restarts it.',
   },
   'collector.native': { pt: 'O padrão da native image é o Serial GC.', en: 'Native image uses Serial GC by default.' },
   'collector.one-cpu': { pt: 'Com um processador só, o guia indica o Serial.', en: 'On a single processor, the guide points to Serial.' },

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { LIMITS, type NumberField } from '../../config/form';
   import {
     LIVE_FACTOR, planConfig, type ConfigInput, type ConfigPlan, type ConfigRefusal, type Origin, type Warning,
@@ -27,6 +27,20 @@
     if (plan) return [refusal(plan)];
     return (Object.keys(messages) as NumberField[]).map((f) => `${ct(f, lang)}: ${messages[f]}`);
   });
+
+  /** What a screen reader hears: the short summary or the reason, only once the typing stops. */
+  const ANNOUNCE_MS = 600;
+  const announcement = $derived(plan?.ok
+    ? `${ct('heap', lang)}: ${plan.heapMb} MiB. ${ct('reserve', lang)}: ${plan.reserveMb} MiB. ${ct('limit', lang)}: ${plan.limitMb} MiB.`
+    : problems.join(' '));
+  let announced = $state(untrack(() => announcement));
+  $effect(() => {
+    void messages; // new on every keystroke, even when the text stays the same: each one restarts the wait
+    const text = announcement;
+    const wait = setTimeout(() => (announced = text), ANNOUNCE_MS);
+    return () => clearTimeout(wait);
+  });
+
   const files = $derived(input && plan?.ok ? outputFiles(target, input, plan, lang) : []);
 
   function refusal({ reason, minMemMb }: ConfigRefusal): string {
@@ -56,7 +70,7 @@
     const list: Reason[] = [
       {
         id: 'heap', label: 'heap', value: option('-Xmx'), origin: p.origins.heap,
-        text: ct(i.liveMb === null ? 'reason.heap' : 'reason.heap.measured', lang, { factor: LIVE_FACTOR[i.priority] }),
+        text: ct(p.origins.heap === 'measured' ? 'reason.heap.measured' : 'reason.heap', lang, { factor: LIVE_FACTOR[i.priority] }),
       },
       { id: 'reserve', label: 'reserve', value: `${p.reserveMb} MiB`, origin: p.origins.reserve, text: ct(reserve, lang) },
       { id: 'limit', label: 'limit', value: `${p.limitMb} MiB`, origin: p.origins.limit, text: ct('reason.limit', lang) },
@@ -78,6 +92,7 @@
   }
 
   function onTabKey(e: KeyboardEvent) {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return; // the browser's own, like Alt+Left to go back
     const at = TARGETS.indexOf(target);
     const last = TARGETS.length - 1;
     const to = { ArrowRight: at === last ? 0 : at + 1, ArrowLeft: at === 0 ? last : at - 1, Home: 0, End: last }[e.key];
@@ -91,7 +106,7 @@
   let copied = $state<string | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
   onDestroy(() => clearTimeout(timer));
-  const blocks: Record<string, HTMLElement | undefined> = {};
+  const blocks: Record<string, HTMLElement | undefined> = $state({});
 
   async function copy(name: string, text: string) {
     let ok = false;
@@ -120,19 +135,18 @@
 
 <Panel title={ct('result', lang)} color="#34d399" icon="flag" testid="config-result">
   <div class="result">
-    <div aria-live="polite" aria-atomic="true">
-      {#if plan?.ok}
-        <dl class="summary" data-testid="config-summary">
-          <div><dt>{ct('heap', lang)}</dt><dd>{plan.heapMb} <small>MiB</small></dd></div>
-          <div><dt>{ct('reserve', lang)}</dt><dd>{plan.reserveMb} <small>MiB</small></dd></div>
-          <div><dt>{ct('limit', lang)}</dt><dd>{plan.limitMb} <small>MiB</small></dd></div>
-        </dl>
-      {:else}
-        <div class="refusal" data-testid="config-refusal">
-          {#each problems as problem (problem)}<p><span aria-hidden="true">⚠</span><span>{problem}</span></p>{/each}
-        </div>
-      {/if}
-    </div>
+    <p class="announced" aria-live="polite" aria-atomic="true">{announced}</p>
+    {#if plan?.ok}
+      <dl class="summary" data-testid="config-summary">
+        <div><dt>{ct('heap', lang)}</dt><dd>{plan.heapMb} <small>MiB</small></dd></div>
+        <div><dt>{ct('reserve', lang)}</dt><dd>{plan.reserveMb} <small>MiB</small></dd></div>
+        <div><dt>{ct('limit', lang)}</dt><dd>{plan.limitMb} <small>MiB</small></dd></div>
+      </dl>
+    {:else}
+      <div class="refusal" data-testid="config-refusal">
+        {#each problems as problem (problem)}<p><span aria-hidden="true">⚠</span><span>{problem}</span></p>{/each}
+      </div>
+    {/if}
 
     {#if input && plan?.ok}
       {@const general = plan.warnings.filter((w) => w.id !== 'collector-set')}
@@ -162,7 +176,7 @@
           {/if}
           {#if inContainer && input.app === 'native'}<p><CodeText text={ct('native-args', lang)} /></p>{/if}
           <!-- the Helm files have no name, image or path to replace -->
-          {#if target !== 'helm'}<p>{ct('placeholder', lang, { app: APP_NAME[lang] })}</p>{/if}
+          {#if target !== 'helm'}<p>{ct(`placeholder.${target}`, lang, { app: APP_NAME[lang] })}</p>{/if}
           {#each files as file, n (file.name)}
             <div class="file" data-testid="config-file" data-name={file.name}>
               {#if target === 'helm'}<p><CodeText text={ct(HELM_NOTES[n], lang)} /></p>{/if}
@@ -202,9 +216,11 @@
 </Panel>
 
 <style>
-  .result { display: flex; flex-direction: column; gap: 12px; }
+  .result { position: relative; display: flex; flex-direction: column; gap: 12px; }
   p, ul, dl, dd, h3 { margin: 0; }
   p { overflow-wrap: anywhere; }
+  /* only for screen readers */
+  .announced { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   ul { padding: 0; list-style: none; }
   h3 { margin-bottom: 6px; font-size: 13px; }
   .summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }

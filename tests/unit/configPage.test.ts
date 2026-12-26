@@ -31,6 +31,21 @@ const expected = (target: Target, over: Partial<ConfigInput> = {}, lang: 'pt' | 
 };
 
 describe('the configuration page', () => {
+  it('shows the starting-point note under the title', () => {
+    const p = open();
+    const note = p.getByText('Ponto de partida, não benchmark · modelo: JDK 25');
+    expect(note.previousElementSibling).toBe(p.getByRole('heading', { level: 1 }));
+    expect(note.closest('footer')).toBeNull();
+  });
+
+  it('renders without Svelte warnings', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const p = open();
+    await p.pick('tab', 'Helm');
+    expect(warn.mock.calls).toEqual([]);
+    warn.mockRestore();
+  });
+
   it('starts with the default sizing and its Kubernetes file', () => {
     const p = open();
     expect(p.getByTestId('config-summary').textContent).toMatch(/1536.*512.*2048/s);
@@ -123,12 +138,45 @@ describe('an invalid or impossible input', () => {
     expect(p.getByTestId('config-refusal').textContent).toMatch(/: \d+ MiB, above this page's maximum \(65536\)\.$/);
   });
 
-  it('announces the summary and the reason from one live region that holds no file', async () => {
+});
+
+describe('what is announced', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+  const live = (p: ReturnType<typeof open>) => p.container.querySelector('[aria-live="polite"]')!.textContent;
+
+  it('waits until the typing stops, while the screen changes at once', async () => {
     const p = open();
-    const live = p.getByTestId('config-summary').closest('[aria-live="polite"]')!;
-    expect(live.querySelector('pre')).toBeNull();
+    const before = 'Heap: 1536 MiB. Reserva: 512 MiB. Limite: 2048 MiB.';
+    expect(live(p)).toBe(before);
+    // "4", "40" and "409" give the same error: each keystroke still restarts the wait
+    for (const text of ['4', '40', '409']) {
+      await p.type(FIELD.mem, text);
+      expect(p.getByTestId('config-refusal').textContent).toContain('de 512 a 65536');
+      await vi.advanceTimersByTimeAsync(400);
+      expect(live(p)).toBe(before);
+    }
+    await p.type(FIELD.mem, '4096');
+    expect(p.getByTestId('config-summary').textContent).toContain('3072');
+    await vi.advanceTimersByTimeAsync(400);
+    expect(live(p)).toBe(before);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(live(p)).toBe('Heap: 3072 MiB. Reserva: 1024 MiB. Limite: 4096 MiB.');
+  });
+
+  it('is the reason when there is no result', async () => {
+    const p = open();
     await p.type(FIELD.mem, 'x');
-    expect(p.getByTestId('config-refusal').closest('[aria-live="polite"]')).toBe(live);
+    await vi.advanceTimersByTimeAsync(700);
+    expect(live(p)).toBe('Memória disponível (MiB): Digite um número inteiro, só com dígitos.');
+  });
+
+  it('leaves no timer behind', async () => {
+    const p = open();
+    await p.type(FIELD.mem, '4096');
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    p.unmount();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 
@@ -169,6 +217,27 @@ describe('the files', () => {
     await press('Home');
     expect(document.activeElement).toBe(tab('Kubernetes'));
     expect(p.getAllByRole('tab').map((t) => t.tabIndex)).toEqual([0, -1, -1]);
+  });
+
+  it('tabs leave the arrows with a modifier to the browser', async () => {
+    const p = open();
+    const tab = p.getByRole('tab', { name: 'Kubernetes' });
+    tab.focus();
+    for (const key of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey']) {
+      const notPrevented = await fireEvent.keyDown(tab, { key: 'ArrowLeft', [key]: true });
+      expect(notPrevented, key).toBe(true);
+      expect(tab.getAttribute('aria-selected'), key).toBe('true');
+    }
+  });
+
+  it('each tab names only the placeholders that its files have', async () => {
+    const p = open();
+    const line = () => p.queryByText(/^Troque /)?.textContent ?? null;
+    expect(line()).toBe('Troque minha-app e a imagem pelos seus.');
+    await p.pick('tab', 'Helm');
+    expect(line()).toBeNull();
+    await p.pick('tab', 'Servidor (systemd)');
+    expect(line()).toBe('Troque minha-app, o usuário e os caminhos pelos seus.');
   });
 
   it('collector-set shows on Kubernetes and Helm, not on systemd nor on native', async () => {
@@ -276,6 +345,16 @@ describe('why these values', () => {
     expect(p.reason('heap').textContent).toMatch(/medição sua.*3 vezes o heap vivo/s);
     expect(p.reason('reserve').textContent).toMatch(/medição sua.*O pico que você mediu mais 20%/s);
     expect(p.warning('no-measurements')).toBeNull();
+  });
+
+  it('says that a heap smaller than wanted is only what fits', async () => {
+    const p = open();
+    await p.type(FIELD.mem, '1024');
+    await p.type(FIELD.live, '600');
+    expect(p.getByTestId('config-summary').textContent).toMatch(/768.*256.*1024/s);
+    expect(p.warning('memory-short')).toBeTruthy();
+    expect(p.reason('heap').textContent).toMatch(/recomendação nossa.*O que sobra da memória depois da reserva/s);
+    expect(p.reason('limit').textContent).toContain('recomendação nossa');
   });
 
   it('does not credit the measurement for a reserve that came from the floor', async () => {

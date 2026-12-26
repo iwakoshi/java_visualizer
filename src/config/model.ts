@@ -96,8 +96,9 @@ export function planConfig(i: ConfigInput): ConfigPlan | ConfigRefusal {
   if (short) warnings.push({ id: 'memory-short', mb: up(wanted + reserve(i, wanted), 64) });
   warn(live !== null && heapMb < live * 1.5, { id: 'live-tight' });
   warn(floored, { id: 'reserve-floor', mb: RESERVE_FLOOR[i.app] });
-  warn(cpus === 1 && i.priority !== 'latency', { id: 'one-cpu' });
-  warn(cpus === 1 && i.priority === 'latency', { id: 'one-cpu-latency' });
+  warn(i.limitCpu && cpus === 1 && i.priority !== 'latency', { id: 'one-cpu' });
+  // Without a limit the JVM still gets ActiveProcessorCount=1, and with it Serial; native gets nothing.
+  warn(cpus === 1 && i.priority === 'latency' && (i.app === 'jvm' || i.limitCpu), { id: 'one-cpu-latency' });
   warn(i.limitCpu && i.cpu < 1, { id: 'cpu-throttled' });
   warn(collector === 'serial' && heapMb > 4096, { id: 'serial-big-heap' });
   warn(collector === 'zgc', { id: 'zgc-memory' });
@@ -105,7 +106,8 @@ export function planConfig(i: ConfigInput): ConfigPlan | ConfigRefusal {
   warn(live === null || i.offHeapMb === null, { id: 'no-measurements' });
   warn(i.waits, { id: 'waits' });
 
-  const sized: Origin = live === null ? 'ours' : 'measured';
+  // A heap cut to what fits no longer comes from the measurement.
+  const sized: Origin = live === null || short ? 'ours' : 'measured';
   return {
     ok: true, heapMb, reserveMb, limitMb, cpus, collector, collectorWhy: why, options, warnings,
     origins: {

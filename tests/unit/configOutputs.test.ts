@@ -175,8 +175,10 @@ describe('every planned input', () => {
   });
 
   it('gives YAML whose memory and options match the plan', () => {
-    expect(cases.length).toBeGreaterThan(0);
-    for (const { i, p, lang } of cases) {
+    // One language: parsing is slow, and the exact texts above cover the other.
+    const pt = cases.filter((c) => c.lang === 'pt');
+    expect(pt.length).toBeGreaterThan(0);
+    for (const { i, p, lang } of pt) {
       const container = parse(outputFiles('kubernetes', i, p, lang)[0].text).spec.template.spec.containers[0];
       for (const spec of [container, parse(outputFiles('helm', i, p, lang)[0].text)]) {
         expect(spec.resources.limits.memory).toBe(`${p.limitMb}Mi`);
