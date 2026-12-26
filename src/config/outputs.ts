@@ -11,12 +11,12 @@ const COMMENTS: Record<Lang, { memoryLimit: string; memoryMax: string; exit143: 
   pt: {
     memoryLimit: '# O -Xmx foi calculado para este limite de memória: se mudar um, refaça o outro.',
     memoryMax: '# O -Xmx foi calculado para este MemoryMax: se mudar um, refaça o outro.',
-    exit143: '# A JVM termina com 143 quando recebe o SIGTERM do systemctl stop.',
+    exit143: '# O processo termina com 143 quando recebe o SIGTERM do systemctl stop.',
   },
   en: {
     memoryLimit: '# -Xmx was computed for this memory limit: if you change one, redo the other.',
     memoryMax: '# -Xmx was computed for this MemoryMax: if you change one, redo the other.',
-    exit143: '# The JVM exits with 143 when systemctl stop sends SIGTERM.',
+    exit143: '# The process exits with 143 when systemctl stop sends SIGTERM.',
   },
 };
 
@@ -101,7 +101,9 @@ function systemd(i: ConfigInput, p: ConfigPlan, lang: Lang): OutputFile[] {
       `MemoryMax=${p.limitMb}M`,
       ...(i.limitCpu ? [`CPUQuota=${Math.round(i.cpu * 100)}%`] : []),
       'Restart=on-failure',
-      ...(jvm ? [COMMENTS[lang].exit143, 'SuccessExitStatus=143'] : []),
+      // Native too: GraalVM 25 installs exit handlers by default.
+      COMMENTS[lang].exit143,
+      'SuccessExitStatus=143',
       '',
       '[Install]',
       'WantedBy=multi-user.target',

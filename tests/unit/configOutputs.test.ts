@@ -77,7 +77,7 @@ ExecStart=/usr/bin/java -Xmx1536m -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError -jar 
 MemoryMax=2048M
 CPUQuota=200%
 Restart=on-failure
-# A JVM termina com 143 quando recebe o SIGTERM do systemctl stop.
+# O processo termina com 143 quando recebe o SIGTERM do systemctl stop.
 SuccessExitStatus=143
 
 [Install]
@@ -99,32 +99,33 @@ describe('JVM', () => {
   });
 });
 
+const NATIVE_K8S = K8S.replace(
+  /          env:\n[\s\S]*?(?=          resources:)/,
+  `          # O -Xmx foi calculado para este limite de memória: se mudar um, refaça o outro.
+          args:
+            - "-Xmx1632m"
+`,
+);
+const NATIVE_VALUES = VALUES.replace(
+  /env:\n[\s\S]*?(?=resources:)/,
+  `args:
+  - "-Xmx1632m"
+`,
+);
+const NATIVE_TEMPLATE = TEMPLATE.replace('.Values.env', '.Values.args').replace('env:', 'args:');
+const NATIVE_SERVICE = SERVICE.replace(/ExecStart=.*/, 'ExecStart=/opt/minha-app/minha-app -Xmx1632m');
+
 describe('native', () => {
   const native = { app: 'native' } as const;
 
   it('passes the options as args in Kubernetes', () => {
-    expect(text('kubernetes', native)).toBe(K8S.replace(
-      /          env:\n[\s\S]*?(?=          resources:)/,
-      `          # O -Xmx foi calculado para este limite de memória: se mudar um, refaça o outro.
-          args:
-            - "-Xmx1632m"
-`,
-    ));
+    expect(text('kubernetes', native)).toBe(NATIVE_K8S);
   });
   it('passes the options as args in Helm', () => {
-    const [values, template] = files('helm', native);
-    expect(values.text).toBe(VALUES.replace(
-      /env:\n[\s\S]*?(?=resources:)/,
-      `args:
-  - "-Xmx1632m"
-`,
-    ));
-    expect(template.text).toBe(TEMPLATE.replace('.Values.env', '.Values.args').replace('env:', 'args:'));
+    expect(files('helm', native).map((f) => f.text)).toEqual([NATIVE_VALUES, NATIVE_TEMPLATE]);
   });
-  it('runs the executable in systemd, with no exit status of the JVM', () => {
-    expect(text('systemd', native)).toBe(SERVICE
-      .replace(/ExecStart=.*/, 'ExecStart=/opt/minha-app/minha-app -Xmx1632m')
-      .replace(/# A JVM.*\nSuccessExitStatus=143\n/, ''));
+  it('runs the executable in systemd, with the exit status of a normal stop', () => {
+    expect(text('systemd', native)).toBe(NATIVE_SERVICE);
   });
 });
 
@@ -133,13 +134,20 @@ describe('English', () => {
     .replaceAll('minha-app', 'my-app')
     .replace(/# O -Xmx.*limite de memória.*/, '# -Xmx was computed for this memory limit: if you change one, redo the other.')
     .replace(/# O -Xmx.*MemoryMax.*/, '# -Xmx was computed for this MemoryMax: if you change one, redo the other.')
-    .replace(/# A JVM.*/, '# The JVM exits with 143 when systemctl stop sends SIGTERM.');
+    .replace(/# O processo.*/, '# The process exits with 143 when systemctl stop sends SIGTERM.');
 
   it('changes the app name and the comments', () => {
     expect(text('kubernetes', {}, 'en')).toBe(en(K8S));
     expect(text('helm', {}, 'en')).toBe(en(VALUES));
     expect(text('systemd', {}, 'en')).toBe(en(SERVICE));
     expect(names('systemd', 'en')).toEqual(['my-app.service']);
+  });
+  it('changes them on native too', () => {
+    const native = { app: 'native' } as const;
+    expect(text('kubernetes', native, 'en')).toBe(en(NATIVE_K8S));
+    expect(files('helm', native, 'en').map((f) => f.text)).toEqual([en(NATIVE_VALUES), NATIVE_TEMPLATE]);
+    expect(text('systemd', native, 'en')).toBe(en(NATIVE_SERVICE));
+    expect(files('systemd', native, 'en')[0].name).toBe('my-app.service');
   });
 });
 
