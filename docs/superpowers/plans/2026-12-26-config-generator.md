@@ -201,15 +201,15 @@ ExecStart=/usr/bin/java -Xmx1536m -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError -jar 
 MemoryMax=2048M
 CPUQuota=200%
 Restart=on-failure
-# A JVM termina com 143 quando recebe o SIGTERM do systemctl stop.
+# O processo termina com 143 quando recebe o SIGTERM do systemctl stop.
 SuccessExitStatus=143
 
 [Install]
 WantedBy=multi-user.target
 ```
 
-- EN comments: `# -Xmx was computed for this memory limit: if you change one, redo the other.` / `# -Xmx was computed for this MemoryMax: if you change one, redo the other.` / `# The JVM exits with 143 when systemctl stop sends SIGTERM.`
-- Native: no `env`; the comment, then `args:` with `- "-Xmx…m"`. In systemd, `ExecStart=/opt/minha-app/minha-app -Xmx…m`, without the 143 comment and line.
+- EN comments: `# -Xmx was computed for this memory limit: if you change one, redo the other.` / `# -Xmx was computed for this MemoryMax: if you change one, redo the other.` / `# The process exits with 143 when systemctl stop sends SIGTERM.`
+- Native: no `env`; the comment, then `args:` with `- "-Xmx…m"`. In systemd, `ExecStart=/opt/minha-app/minha-app -Xmx…m`; the 143 comment and line stay (GraalVM 25 installs exit handlers by default).
 - Without a CPU limit: no `limits.cpu` and no `CPUQuota`; `requests.cpu` stays.
 
 - [ ] **Step 1: Write the failing tests:** the four texts above, exact; the native variant of each; EN names and comments; `cpu: 0.5` → `500m` and `CPUQuota=50%`; `limitCpu: false` drops both limits. Over the Task 1 sweep, parse Kubernetes and `values.yaml` with `yaml` and check that `limits.memory` equals `requests.memory` equals `${limitMb}Mi`, that the options string equals `options.join(' ')`, and that no text contains `NaN`, `undefined`, `null` or a tab.
@@ -263,7 +263,7 @@ export function formQuery(i: ConfigInput, lang: Lang): string;   // no leading '
 | title | Gerador de configuração | Configuration generator |
 | note | Ponto de partida, não benchmark · modelo: JDK 25 | A starting point, not a benchmark · model: JDK 25 |
 | private | Tudo é calculado no seu navegador. Nada é enviado. | Everything is computed in your browser. Nothing is sent. |
-| placeholder | Troque {app}, a imagem e os caminhos pelos seus. | Replace {app}, the image and the paths with your own. |
+| placeholder | Troque {app}, a imagem, o usuário e os caminhos pelos seus. | Replace {app}, the image, the user and the paths with your own. |
 | help live | Na JVM: `jcmd <pid> GC.run` e depois `jcmd <pid> GC.heap_info` (valor "used"). O GC.run pausa a app: faça num teste de carga, não em horário de pico. | On the JVM: `jcmd <pid> GC.run`, then `jcmd <pid> GC.heap_info` (the "used" value). GC.run pauses the app: do it in a load test, not at peak time. |
 | help offHeap, JVM | Suba a app com `-XX:NativeMemoryTracking=summary` e, sob carga, rode `jcmd <pid> VM.native_memory summary`: "committed" do Total menos o do Java Heap. | Start the app with `-XX:NativeMemoryTracking=summary` and, under load, run `jcmd <pid> VM.native_memory summary`: "committed" of Total minus the one of Java Heap. |
 | help offHeap, native | No Linux, use o pico do processo inteiro (VmHWM em /proc/<pid>/status). Sobra um pouco, mas é seguro. | On Linux, use the peak of the whole process (VmHWM in /proc/<pid>/status). It leaves some to spare, but it is safe. |
@@ -281,7 +281,8 @@ export function formQuery(i: ConfigInput, lang: Lang): string;   // no leading '
 | collector-set | Se a imagem já escolhe outro coletor, a JVM não inicia ("Multiple garbage collectors selected"). Confira as opções da imagem. | If the image already picks another collector, the JVM does not start ("Multiple garbage collectors selected"). Check the image's options. |
 | no-measurements | Sem as duas medições, parte da memória saiu de uma regra geral. Meça a app e refaça a conta. | Without both measurements, part of the memory comes from a rule of thumb. Measure the app and redo the numbers. |
 | waits | Com muita espera, threads virtuais podem ajudar: `spring.threads.virtual.enabled=true` no Spring Boot, `@RunOnVirtualThread` no Quarkus. | With a lot of waiting, virtual threads can help: `spring.threads.virtual.enabled=true` in Spring Boot, `@RunOnVirtualThread` in Quarkus. |
-| native args | `args` substitui o CMD da imagem. Se ele já tem opções, junte as duas listas. | `args` replaces the image's CMD. If it already has options, merge both lists. |
+| native args | `args` substitui o CMD da imagem. Se a imagem inicia a app pelo CMD, sem ENTRYPOINT, ponha o comando antes das opções. | `args` replaces the image's CMD. If the image starts the app through CMD, with no ENTRYPOINT, put the command before the options. |
+| helm values | Substitua o `resources` que já existe no seu values.yaml; não deixe dois. | Replace the `resources` already in your values.yaml; do not leave two. |
 | helm template | O modelo do `helm create` não usa este campo. Inclua estas linhas no container: | The `helm create` template does not use this field. Add these lines to the container: |
 
 Reasons, with sources as links: collectors → `https://docs.oracle.com/en/java/javase/25/gctuning/available-collectors.html`; native → `https://www.graalvm.org/latest/reference-manual/native-image/optimizations-and-performance/MemoryManagement/`; CPUs → `https://github.com/openjdk/jdk/blob/jdk-25-ga/src/hotspot/os/linux/cgroupUtil_linux.cpp`.

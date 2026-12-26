@@ -123,7 +123,7 @@ Três abas, com um arquivo cada, comentários curtos no idioma da tela e botão 
 
 1. **Kubernetes:** `Deployment` mínimo, com `requests` e `limits`. A memória pedida é igual ao limite. Sem limite de CPU, `limits.cpu` não aparece. Na JVM as opções vão em `JAVA_TOOL_OPTIONS`; na native, em `args`.
 2. **Helm:** trecho de `values.yaml` com `resources` e `env` (ou `args`). O modelo de `helm create` usa `resources`, mas não `env` nem `args`; por isso a aba mostra também as linhas a incluir em `deployment.yaml`.
-3. **Servidor (systemd):** unidade com `ExecStart`, `MemoryMax`, `CPUQuota` (só com limite de CPU) e `Restart=on-failure`.
+3. **Servidor (systemd):** unidade com `ExecStart`, `MemoryMax`, `CPUQuota` (só com limite de CPU) `Restart=on-failure` e `SuccessExitStatus=143`, o código de saída de uma parada normal.
 
 Nome, imagem e caminhos são marcadores fixos e evidentes (`minha-app`, `registry.example.com/minha-app:1.0.0`), citados numa linha acima do arquivo. Na native, um aviso lembra que `args` substitui o `CMD` da imagem.
 
