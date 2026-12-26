@@ -165,9 +165,11 @@ Cada valor aparece na página com a sua origem:
 
 - **regra da JVM:** como o JDK 25 conta as CPUs pela cota;
 - **medição sua:** o que sai do heap vivo e da memória fora do heap que você informou;
-- **guia oficial:** a escolha do coletor segundo o guia da Oracle (e o padrão da native image);
-- **recomendação nossa:** fatores e folgas, como a reserva fora do heap. Ela tem um piso fixo,
-  escolha nossa: 128 MiB na JVM e 64 MiB na native.
+- **guia oficial:** a escolha do coletor segundo o guia da Oracle (e o padrão da native image), menos
+  em dois casos, que são recomendação nossa: pouca memória, e latência com heap menor que 2 GiB;
+- **recomendação nossa:** fatores e folgas, como a reserva fora do heap. Sem medição, ela é de pelo
+  menos 256 MiB na JVM e 64 MiB na native; com a sua medição, o piso é 128 MiB na JVM e 64 MiB na
+  native.
 
 Os arquivos gerados **não foram executados** num cluster Kubernetes, com Helm nem no systemd.
 Confira-os e teste a sua app antes de usar.
