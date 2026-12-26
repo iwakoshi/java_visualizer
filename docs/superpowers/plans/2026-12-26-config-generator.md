@@ -56,8 +56,8 @@ export interface ConfigInput {
 export const DEFAULT_INPUT: ConfigInput; // jvm, 2, true, 2048, balanced, false, null, null
 export type Origin = 'jvm' | 'measured' | 'guide' | 'ours';
 export type WarningId = 'collector-set' | 'memory-short' | 'live-tight' | 'one-cpu' | 'one-cpu-latency'
-  | 'cpu-throttled' | 'serial-big-heap' | 'zgc-memory' | 'no-measurements' | 'waits';
-export interface Warning { id: WarningId; mb?: number }            // mb: memory needed, only in memory-short
+  | 'reserve-floor' | 'cpu-throttled' | 'serial-big-heap' | 'zgc-memory' | 'no-measurements' | 'waits';
+export interface Warning { id: WarningId; mb?: number }            // memory-short: memory needed; reserve-floor: the reserve used
 export type CollectorWhy = 'native' | 'one-cpu' | 'footprint' | 'throughput' | 'latency-zgc' | 'latency-g1' | 'balanced';
 export interface ConfigPlan {
   ok: true; heapMb: number; reserveMb: number; limitMb: number; cpus: number;
@@ -69,19 +69,21 @@ export function planConfig(i: ConfigInput): ConfigPlan | ConfigRefusal;
 ```
 
 **The calculation** (`up(x, n)` and `down(x, n)` round to a multiple of `n`):
-- `reserve(heap)` = `⌈offHeapMb × 1.2⌉` if measured; else JVM `max(256, ⌈heap / 3⌉)`, native `max(64, ⌈heap / 4⌉)`.
-- `fit` = `down(…, 16)` of: `memMb − ⌈offHeapMb × 1.2⌉` if measured; else JVM `min(memMb − 256, memMb × 0.75)`, native `min(memMb − 64, memMb × 0.8)`.
+- `floor` = 128 on JVM, 64 on native; `measured` = `max(floor, ⌈offHeapMb × 1.2⌉)`.
+- `reserve(heap)` = `measured` if measured; else JVM `max(256, ⌈heap / 3⌉)`, native `max(64, ⌈heap / 4⌉)`.
+- `fit` = `down(…, 16)` of: `memMb − measured` if measured; else JVM `min(memMb − 256, memMb × 0.75)`, native `min(memMb − 64, memMb × 0.8)`.
 - `wanted` = `max(64, up(liveMb × factor, 16))`; factor 4 for `throughput` and `latency`, 3 for `balanced`, 2 for `footprint`.
 - Refuse with `live-too-big` when `liveMb !== null && fit <= liveMb`, else with `no-heap` when `fit < 64`. `minMemMb` = `up(h + reserve(h), 64)`, with `h = max(64, up((liveMb ?? 0) × 1.5, 16))`.
 - `heapMb` = `liveMb === null ? fit : min(fit, wanted)`. `limitMb` = `memMb` when `liveMb === null` or `fit < wanted`; else `min(memMb, up(heapMb + reserve(heapMb), 64))`.
 - Collector: spec §5.2, top row first, with the ZGC cut on the final `heapMb`. Origins: `guide` for `native`, `one-cpu`, `throughput`, `latency-zgc`, `balanced`; `ours` for `footprint` and `latency-g1`.
-- Origins: `heap` and `limit` are `measured` when `liveMb !== null`, else `ours`; `reserve` is `measured` when `offHeapMb !== null`, else `ours`.
+- Origins: `heap` and `limit` are `measured` when `liveMb !== null`, else `ours`; `reserve` is `measured` when `offHeapMb !== null` and the floor did not apply, else `ours`.
 - Options, in order. JVM: `-Xmx{heap}m`, `-XX:+Use{Serial|Parallel|G1|Z}GC`, `-XX:+ExitOnOutOfMemoryError`, then `-XX:ActiveProcessorCount={cpus}` only without a CPU limit. Native: only `-Xmx{heap}m`.
 
 | Warning | When |
 | --- | --- |
 | `memory-short` | `liveMb` set and `fit < wanted`; `mb = up(wanted + reserve(wanted), 64)` |
 | `live-tight` | `liveMb` set and `heapMb < 1.5 × liveMb` |
+| `reserve-floor` | `offHeapMb` set and `⌈offHeapMb × 1.2⌉ < floor`; `mb` = the floor |
 | `one-cpu` | `cpus === 1`, priority not `latency` |
 | `one-cpu-latency` | `cpus === 1`, priority `latency` |
 | `cpu-throttled` | `limitCpu` and `cpu < 1` |
@@ -263,7 +265,9 @@ export function formQuery(i: ConfigInput, lang: Lang): string;   // no leading '
 | private | Tudo é calculado no seu navegador. Nada é enviado. | Everything is computed in your browser. Nothing is sent. |
 | placeholder | Troque {app}, a imagem e os caminhos pelos seus. | Replace {app}, the image and the paths with your own. |
 | help live | Na JVM: `jcmd <pid> GC.run` e depois `jcmd <pid> GC.heap_info` (valor "used"). O GC.run pausa a app: faça num teste de carga, não em horário de pico. | On the JVM: `jcmd <pid> GC.run`, then `jcmd <pid> GC.heap_info` (the "used" value). GC.run pauses the app: do it in a load test, not at peak time. |
-| help offHeap | No Linux: pico de memória do processo (VmHWM em /proc/<pid>/status) menos o heap comprometido ("committed" no GC.heap_info). | On Linux: the process's peak memory (VmHWM in /proc/<pid>/status) minus the committed heap ("committed" in GC.heap_info). |
+| help offHeap, JVM | Suba a app com `-XX:NativeMemoryTracking=summary` e, sob carga, rode `jcmd <pid> VM.native_memory summary`: "committed" do Total menos o do Java Heap. | Start the app with `-XX:NativeMemoryTracking=summary` and, under load, run `jcmd <pid> VM.native_memory summary`: "committed" of Total minus the one of Java Heap. |
+| help offHeap, native | No Linux, use o pico do processo inteiro (VmHWM em /proc/<pid>/status). Sobra um pouco, mas é seguro. | On Linux, use the peak of the whole process (VmHWM in /proc/<pid>/status). It leaves some to spare, but it is safe. |
+| reserve-floor | A medição fora do heap parece baixa demais. Usamos {mb} MiB de reserva: confira a medição. | The off-heap measurement looks too low. We used a reserve of {mb} MiB: check the measurement. |
 | no-heap | A memória não basta: sobram menos de 64 MiB para o heap. Mínimo para esta entrada: {mb} MiB. | Not enough memory: less than 64 MiB is left for the heap. Minimum for this input: {mb} MiB. |
 | live-too-big | O heap vivo medido não cabe nesta memória. Mínimo para esta entrada: {mb} MiB. | The measured live heap does not fit in this memory. Minimum for this input: {mb} MiB. |
 | origin | regra da JVM · medição sua · guia oficial · recomendação nossa | JVM rule · your measurement · official guide · our recommendation |

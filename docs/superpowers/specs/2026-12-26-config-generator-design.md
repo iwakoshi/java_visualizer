@@ -56,7 +56,7 @@ Leitura de Claude, não confirmada: o leitor entende a JVM no visualizador e sai
 | *Opcional:* pico de memória fora do heap (MiB) | 1 a 65536 | vazio |
 
 - "Equilíbrio" é um acréscimo meu às três prioridades que citei antes: sem ele, a pessoa sem exigência especial teria de escolher um extremo.
-- Cada medição tem uma ajuda curta de como obtê-la. Na JVM, o heap vivo sai de `jcmd <pid> GC.run` seguido de `jcmd <pid> GC.heap_info`, com o aviso de que isso pausa a app. O pico fora do heap é a memória máxima do processo menos o heap comprometido.
+- Cada medição tem uma ajuda curta de como obtê-la. Na JVM, o heap vivo sai de `jcmd <pid> GC.run` seguido de `jcmd <pid> GC.heap_info`, com o aviso de que isso pausa a app. A memória fora do heap sai de `jcmd <pid> VM.native_memory summary`: o total comprometido menos o do Java Heap. A app precisa subir com `-XX:NativeMemoryTracking=summary`. Na native, vale a memória máxima do processo inteiro, que sobra um pouco e é segura. (Corrigido na construção: processo menos heap comprometido dá número negativo, porque heap comprometido e nunca tocado não ocupa memória.)
 - Valor inválido mostra o erro no campo, e a saída anterior some. Nunca fica na tela um arquivo que não corresponde à entrada.
 
 ## 5. Regras
@@ -66,7 +66,7 @@ Valores em MiB. `cpus = máx(1, ⌈CPU⌉)`, igual ao que a JVM calcula com a co
 ### 5.1 Memória
 
 1. **Reserva fora do heap**
-   - Com medição: `⌈medido × 1,2⌉`.
+   - Com medição: `⌈medido × 1,2⌉`, com piso de 128 na JVM e 64 na native. Abaixo do piso, usa o piso, marca a origem como recomendação nossa e avisa (acrescentado na construção: sem piso, uma medição errada geraria um limite em que o processo não vive).
    - Sem medição, JVM: `máx(256, heap / 3)`, ou seja, 25% do total.
    - Sem medição, native: `máx(64, heap / 4)`, ou seja, 20% do total, próximo do padrão da native image (heap de 80%).
 2. **Heap máximo que cabe:** memória disponível menos a reserva, arredondado para baixo em múltiplos de 16.
@@ -109,6 +109,7 @@ Os fatores e as folgas são **recomendação nossa** e aparecem assim. Exemplos 
 Só aparecem quando se aplicam:
 - **Coletor já definido na imagem:** se a imagem base ou o comando já escolhe outro coletor, a JVM não inicia ("Multiple garbage collectors selected"). Sempre aparece no Kubernetes e no Helm para JVM.
 - **Heap vivo apertado:** heap menor que 1,5 vez o vivo faz o GC rodar o tempo todo.
+- **Medição fora do heap abaixo do piso:** diz a reserva usada e pede para conferir.
 - **1 CPU:** GC, JIT e app disputam o mesmo núcleo. Com prioridade latência, diz também que o Serial para a app durante a coleta.
 - **CPU menor que 1, com limite:** a JVM vê 1 CPU, mas o limite freia o processo, sobretudo na partida.
 - **Serial com heap acima de 4096:** pausas longas.
@@ -167,6 +168,7 @@ Nome, imagem e caminhos são marcadores fixos e evidentes (`minha-app`, `registr
 
 **Conferido em 2026-12-26**
 - No Temurin 25.0.2: `JAVA_TOOL_OPTIONS` com um coletor e a linha de comando com outro impedem a JVM de iniciar; `-Xmx` vence `MaxRAMPercentage`; com 1 CPU o padrão é o Serial; com 200 MB de memória o heap padrão é de 100 MB, não 50.
+- Um servidor HTTP mínimo, com `-Xmx512m` e 2 CPUs, usou 101 MB fora do heap com G1, 60 com Serial e 64 com ZGC (memória nativa rastreada pela JVM, no macOS). Daí o piso de 128 na JVM.
 - Nas fontes: cálculo de CPU pela cota (`cgroupUtil_linux.cpp`), `MinRAMPercentage` (`arguments.cpp`), guia de coletores da Oracle, heap de 80% na native com Serial (GraalVM), `resources` sem `env` no modelo do Helm, `CPUQuota` relativo a uma CPU (systemd).
 
 **Não conferido**
