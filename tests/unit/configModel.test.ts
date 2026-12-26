@@ -36,13 +36,38 @@ describe('memory', () => {
     expect([heap('throughput'), heap('latency'), heap('balanced'), heap('footprint')]).toEqual([800, 800, 608, 400]);
   });
   it('does not round a measurement up by a float error', () => {
-    for (const [offHeapMb, reserve] of [[5, 6], [15, 18], [100, 120], [220, 264], [1000, 1200]])
+    for (const [offHeapMb, reserve] of [[115, 138], [220, 264], [1000, 1200]])
       expect(ok({ offHeapMb }).reserveMb).toBe(reserve);
+    for (const [offHeapMb, reserve] of [[55, 66], [65, 78], [100, 120]])
+      expect(ok({ app: 'native', offHeapMb }).reserveMb).toBe(reserve);
   });
   it('names where each value came from', () => {
     expect(ok().origins).toEqual({ heap: 'ours', reserve: 'ours', limit: 'ours', collector: 'guide' });
     expect(ok({ liveMb: 200 }).origins).toEqual({ heap: 'measured', reserve: 'ours', limit: 'measured', collector: 'guide' });
     expect(ok({ offHeapMb: 220 }).origins).toEqual({ heap: 'ours', reserve: 'measured', limit: 'ours', collector: 'guide' });
+  });
+});
+
+describe('floor of a measured reserve', () => {
+  const at = (app: ConfigInput['app'], offHeapMb: number) => {
+    const r = ok({ app, offHeapMb });
+    return [r.reserveMb, r.origins.reserve, r.warnings.find((w) => w.id === 'reserve-floor')];
+  };
+  it('is 128 on the JVM', () => {
+    expect(at('jvm', 106)).toEqual([128, 'measured', undefined]);
+    expect(at('jvm', 105)).toEqual([128, 'ours', { id: 'reserve-floor', mb: 128 }]);
+  });
+  it('is 64 on native', () => {
+    expect(at('native', 53)).toEqual([64, 'measured', undefined]);
+    expect(at('native', 52)).toEqual([64, 'ours', { id: 'reserve-floor', mb: 64 }]);
+  });
+  it('counts in the heap that fits and in the limit', () => {
+    expect(sizes({ offHeapMb: 1 })).toEqual([1920, 128, 2048]);
+    expect(sizes({ liveMb: 200, offHeapMb: 1 })).toEqual([608, 128, 768]);
+  });
+  it('counts in the memory asked for', () => {
+    expect(plan({ memMb: 512, liveMb: 400, offHeapMb: 1 })).toEqual({ ok: false, reason: 'live-too-big', minMemMb: 768 });
+    expect(ok({ memMb: 1024, liveMb: 600, offHeapMb: 1 }).warnings).toContainEqual({ id: 'memory-short', mb: 1984 });
   });
 });
 
@@ -118,6 +143,19 @@ describe('warnings', () => {
     expect(ids(on)).toContain(id);
     expect(ids(off)).not.toContain(id);
   });
+  it('does not call a heap of exactly 1.5 times the live one tight', () => {
+    expect(ok({ memMb: 1024, liveMb: 512 }).heapMb).toBe(768);
+    expect(ids({ memMb: 1024, liveMb: 512 })).not.toContain('live-tight');
+  });
+  it('starts calling a Serial heap big above 4096', () => {
+    expect(ok({ cpu: 1, memMb: 5462 }).heapMb).toBe(4096);
+    expect(ids({ cpu: 1, memMb: 5462 })).not.toContain('serial-big-heap');
+    expect(ok({ cpu: 1, memMb: 5483 }).heapMb).toBe(4112);
+    expect(ids({ cpu: 1, memMb: 5483 })).toContain('serial-big-heap');
+  });
+  it('does not call a limit of one whole CPU throttling', () => {
+    expect(ids({ cpu: 1 })).not.toContain('cpu-throttled');
+  });
   it('splits the one-CPU warning by priority', () => {
     expect(ids({ cpu: 1, priority: 'latency' })).not.toContain('one-cpu');
     expect(ids({ cpu: 1 })).not.toContain('one-cpu-latency');
@@ -134,6 +172,8 @@ describe('warnings', () => {
   it('comes in a fixed order', () => {
     expect(ids({ cpu: 0.5, memMb: 8192, liveMb: 3000, waits: true })).toEqual(
       ['memory-short', 'one-cpu', 'cpu-throttled', 'serial-big-heap', 'collector-set', 'no-measurements', 'waits']);
+    expect(ids({ cpu: 1, memMb: 512, liveMb: 300, offHeapMb: 1 })).toEqual(
+      ['memory-short', 'live-tight', 'reserve-floor', 'one-cpu', 'collector-set']);
   });
 });
 
@@ -144,6 +184,10 @@ describe('refusals', () => {
   });
   it('refuses when no heap is left', () => {
     expect(plan({ memMb: 512, offHeapMb: 500 })).toEqual({ ok: false, reason: 'no-heap', minMemMb: 704 });
+  });
+  it('plans a heap of 64 and refuses one of 48', () => {
+    expect(ok({ memMb: 512, offHeapMb: 373 }).heapMb).toBe(64);
+    expect(plan({ memMb: 512, offHeapMb: 380 })).toEqual({ ok: false, reason: 'no-heap', minMemMb: 576 });
   });
 });
 

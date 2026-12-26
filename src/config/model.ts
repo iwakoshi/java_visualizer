@@ -15,8 +15,8 @@ export const DEFAULT_INPUT: ConfigInput = {
 
 export type Origin = 'jvm' | 'measured' | 'guide' | 'ours';
 export type WarningId = 'collector-set' | 'memory-short' | 'live-tight' | 'one-cpu' | 'one-cpu-latency'
-  | 'cpu-throttled' | 'serial-big-heap' | 'zgc-memory' | 'no-measurements' | 'waits';
-export interface Warning { id: WarningId; mb?: number }            // mb: memory needed, only in memory-short
+  | 'cpu-throttled' | 'serial-big-heap' | 'zgc-memory' | 'no-measurements' | 'waits' | 'reserve-floor';
+export interface Warning { id: WarningId; mb?: number }            // mb: memory needed (memory-short) or the floor (reserve-floor)
 export type CollectorWhy = 'native' | 'one-cpu' | 'footprint' | 'throughput' | 'latency-zgc' | 'latency-g1' | 'balanced';
 export interface ConfigPlan {
   ok: true; heapMb: number; reserveMb: number; limitMb: number; cpus: number;
@@ -33,18 +33,23 @@ const LIVE_FACTOR: Record<Priority, number> = { throughput: 4, latency: 4, balan
 
 const GC_FLAG: Record<Collector, string> = { serial: 'Serial', parallel: 'Parallel', g1: 'G1', zgc: 'Z' };
 
+/** Below this a measured reserve is not believable: the process would not live in it. */
+const RESERVE_FLOOR: Record<AppKind, number> = { jvm: 128, native: 64 };
+
 /** 20% over the measured peak, in integers so that no float error rounds it up. */
-const measuredReserve = (offHeapMb: number): number => Math.ceil((offHeapMb * 6) / 5);
+const withMargin = (offHeapMb: number): number => Math.ceil((offHeapMb * 6) / 5);
+const measuredReserve = (i: ConfigInput, offHeapMb: number): number =>
+  Math.max(RESERVE_FLOOR[i.app], withMargin(offHeapMb));
 
 /** Memory kept outside a heap of this size. */
 function reserve(i: ConfigInput, heapMb: number): number {
-  if (i.offHeapMb !== null) return measuredReserve(i.offHeapMb);
+  if (i.offHeapMb !== null) return measuredReserve(i, i.offHeapMb);
   return i.app === 'jvm' ? Math.max(256, Math.ceil(heapMb / 3)) : Math.max(64, Math.ceil(heapMb / 4));
 }
 
 /** Largest heap that leaves room for the reserve. */
 function largestHeap(i: ConfigInput): number {
-  if (i.offHeapMb !== null) return down(i.memMb - measuredReserve(i.offHeapMb), 16);
+  if (i.offHeapMb !== null) return down(i.memMb - measuredReserve(i, i.offHeapMb), 16);
   return down(i.app === 'jvm'
     ? Math.min(i.memMb - 256, (i.memMb * 3) / 4)
     : Math.min(i.memMb - 64, (i.memMb * 4) / 5), 16);
@@ -85,10 +90,12 @@ export function planConfig(i: ConfigInput): ConfigPlan | ConfigRefusal {
     if (!i.limitCpu) options.push(`-XX:ActiveProcessorCount=${cpus}`);
   }
 
+  const floored = i.offHeapMb !== null && withMargin(i.offHeapMb) < RESERVE_FLOOR[i.app];
   const warnings: Warning[] = [];
   const warn = (when: boolean, w: Warning) => { if (when) warnings.push(w); };
   if (short) warnings.push({ id: 'memory-short', mb: up(wanted + reserve(i, wanted), 64) });
   warn(live !== null && heapMb < live * 1.5, { id: 'live-tight' });
+  warn(floored, { id: 'reserve-floor', mb: RESERVE_FLOOR[i.app] });
   warn(cpus === 1 && i.priority !== 'latency', { id: 'one-cpu' });
   warn(cpus === 1 && i.priority === 'latency', { id: 'one-cpu-latency' });
   warn(i.limitCpu && i.cpu < 1, { id: 'cpu-throttled' });
@@ -103,7 +110,7 @@ export function planConfig(i: ConfigInput): ConfigPlan | ConfigRefusal {
     ok: true, heapMb, reserveMb, limitMb, cpus, collector, collectorWhy: why, options, warnings,
     origins: {
       heap: sized,
-      reserve: i.offHeapMb === null ? 'ours' : 'measured',
+      reserve: i.offHeapMb === null || floored ? 'ours' : 'measured',
       limit: sized,
       collector: why === 'footprint' || why === 'latency-g1' ? 'ours' : 'guide',
     },
