@@ -76,7 +76,7 @@ export function planConfig(i: ConfigInput): ConfigPlan | ConfigRefusal;
 - Refuse with `live-too-big` when `liveMb !== null && fit <= liveMb`, else with `no-heap` when `fit < 64`. `minMemMb` = `up(h + reserve(h), 64)`, with `h = max(64, up((liveMb ?? 0) × 1.5, 16))`.
 - `heapMb` = `liveMb === null ? fit : min(fit, wanted)`. `limitMb` = `memMb` when `liveMb === null` or `fit < wanted`; else `min(memMb, up(heapMb + reserve(heapMb), 64))`.
 - Collector: spec §5.2, top row first, with the ZGC cut on the final `heapMb`. Origins: `guide` for `native`, `one-cpu`, `throughput`, `latency-zgc`, `balanced`; `ours` for `footprint` and `latency-g1`.
-- Origins: `heap` and `limit` are `measured` when `liveMb !== null`, else `ours`; `reserve` is `measured` when `offHeapMb !== null` and the floor did not apply, else `ours`.
+- Origins: `heap` and `limit` are `measured` when `liveMb !== null` and `fit >= wanted`, else `ours`; `reserve` is `measured` when `offHeapMb !== null` and the floor did not apply, else `ours`.
 - Options, in order. JVM: `-Xmx{heap}m`, `-XX:+Use{Serial|Parallel|G1|Z}GC`, `-XX:+ExitOnOutOfMemoryError`, then `-XX:ActiveProcessorCount={cpus}` only without a CPU limit. Native: only `-Xmx{heap}m`.
 
 | Warning | When |
@@ -84,8 +84,8 @@ export function planConfig(i: ConfigInput): ConfigPlan | ConfigRefusal;
 | `memory-short` | `liveMb` set and `fit < wanted`; `mb = up(wanted + reserve(wanted), 64)` |
 | `live-tight` | `liveMb` set and `heapMb < 1.5 × liveMb` |
 | `reserve-floor` | `offHeapMb` set and `⌈offHeapMb × 1.2⌉ < floor`; `mb` = the floor |
-| `one-cpu` | `cpus === 1`, priority not `latency` |
-| `one-cpu-latency` | `cpus === 1`, priority `latency` |
+| `one-cpu` | `limitCpu`, `cpus === 1`, priority not `latency` |
+| `one-cpu-latency` | `cpus === 1`, priority `latency`, and JVM or `limitCpu` |
 | `cpu-throttled` | `limitCpu` and `cpu < 1` |
 | `serial-big-heap` | Serial and `heapMb > 4096` |
 | `zgc-memory` | ZGC |
@@ -253,6 +253,7 @@ export function formQuery(i: ConfigInput, lang: Lang): string;   // no leading '
 - Files sit in `role="tablist"` tabs with arrow keys, the selected target kept while the input changes. Each file has its name and its copy button, with the copy fallback of `ShareDialog.svelte` (select the text).
 - `collector-set` shows only on Kubernetes and Helm. On native, those tabs say that `args` replaces the image's `CMD`.
 - "Por que estes valores" lists: heap, reserve, limit, collector, `ExitOnOutOfMemoryError` (`ours`) and the CPUs the JVM sees (`jvm`): reason `cpus` with a CPU limit, `processors` without one. Native lists only heap, reserve, limit and collector.
+- The note "ponto de partida" sits under the title, not in the footer.
 - Same palette and font as the app. Two columns from 760 px of container width, one below.
 - Test ids: `config-root`, `config-summary`, `config-refusal`, `config-warning` (with `data-id`), `config-file` (with `data-name`), `config-reason` (with `data-id`).
 
@@ -263,7 +264,8 @@ export function formQuery(i: ConfigInput, lang: Lang): string;   // no leading '
 | title | Gerador de configuração | Configuration generator |
 | note | Ponto de partida, não benchmark · modelo: JDK 25 | A starting point, not a benchmark · model: JDK 25 |
 | private | Tudo é calculado no seu navegador. Nada é enviado. | Everything is computed in your browser. Nothing is sent. |
-| placeholder | Troque {app}, a imagem, o usuário e os caminhos pelos seus. | Replace {app}, the image, the user and the paths with your own. |
+| placeholder, Kubernetes (none on Helm) | Troque {app} e a imagem pelos seus. | Replace {app} and the image with your own. |
+| placeholder, systemd | Troque {app}, o usuário e os caminhos pelos seus. | Replace {app}, the user and the paths with your own. |
 | help live | Na JVM: `jcmd <pid> GC.run` e depois `jcmd <pid> GC.heap_info` (valor "used"). O GC.run pausa a app: faça num teste de carga, não em horário de pico. | On the JVM: `jcmd <pid> GC.run`, then `jcmd <pid> GC.heap_info` (the "used" value). GC.run pauses the app: do it in a load test, not at peak time. |
 | help offHeap, JVM | Suba a app com `-XX:NativeMemoryTracking=summary` e, sob carga, rode `jcmd <pid> VM.native_memory summary`: "committed" do Total menos o do Java Heap. | Start the app with `-XX:NativeMemoryTracking=summary` and, under load, run `jcmd <pid> VM.native_memory summary`: "committed" of Total minus the one of Java Heap. |
 | help offHeap, native | No Linux, use o pico do processo inteiro (VmHWM em /proc/<pid>/status). Sobra um pouco, mas é seguro. | On Linux, use the peak of the whole process (VmHWM in /proc/<pid>/status). It leaves some to spare, but it is safe. |
@@ -289,14 +291,14 @@ Reasons, with sources as links: collectors → `https://docs.oracle.com/en/java/
 
 | Reason | PT | EN |
 | --- | --- | --- |
-| heap, no measurement | O que sobra da memória depois da reserva. | What is left of the memory after the reserve. |
-| heap, measured | {factor} vezes o heap vivo, para o GC ter folga, até o que cabe na memória. | {factor} times the live heap, so the GC has headroom, up to what fits in memory. |
+| heap, no measurement or not enough memory | O que sobra da memória depois da reserva. | What is left of the memory after the reserve. |
+| heap, measured | {factor} vezes o heap vivo, para o GC ter folga, até o que cabe na memória (mínimo de 64 MiB). | {factor} times the live heap, so the GC has headroom, up to what fits in memory (minimum of 64 MiB). |
 | reserve, no measurement | Espaço para metaspace, código compilado, pilhas e buffers. | Room for metaspace, compiled code, stacks and buffers. |
 | reserve, measured | O pico que você mediu mais 20%. | The peak you measured plus 20%. |
-| limit | Heap mais reserva. Acima disso, o sistema encerra o processo (OOMKilled). | Heap plus reserve. Above it, the system kills the process (OOMKilled). |
+| limit | Heap mais reserva, arredondado para cima. Acima disso, o sistema encerra o processo (no Kubernetes, OOMKilled). | Heap plus reserve, rounded up. Above it, the system kills the process (on Kubernetes, OOMKilled). |
 | cpus | A JVM arredonda a cota de CPU para cima, no mínimo 1, e dimensiona GC e JIT por ela. | The JVM rounds the CPU quota up, to at least 1, and sizes GC and JIT from it. |
 | processors | Sem limite, a JVM contaria todos os núcleos da máquina: no Kubernetes ela ignora o requests.cpu. | With no limit, the JVM would count every core of the machine: on Kubernetes it ignores requests.cpu. |
-| oom | Encerra a JVM no primeiro OutOfMemoryError, para o orquestrador reiniciar. | Ends the JVM at the first OutOfMemoryError, so the orchestrator restarts it. |
+| oom | Encerra a JVM no primeiro OutOfMemoryError, para que o Kubernetes ou o systemd a reinicie. | Ends the JVM at the first OutOfMemoryError, so that Kubernetes or systemd restarts it. |
 | collector native | O padrão da native image é o Serial GC. | Native image uses Serial GC by default. |
 | collector one-cpu | Com um processador só, o guia indica o Serial. | On a single processor, the guide points to Serial. |
 | collector footprint | O Serial é o que menos gasta com estruturas próprias e threads. | Serial spends the least on its own structures and threads. |
