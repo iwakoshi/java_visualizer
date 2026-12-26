@@ -42,6 +42,8 @@
       <h1>{ct('title', lang)}</h1>
       <p>{ct('note', lang)}</p>
     </div>
+    <!-- a new tab: inside an iframe the visualizer would not fit in this frame -->
+    <a href="index.html?lang={lang}" target="_blank" rel="noopener">{ct('link.visualizer', lang)}</a>
     <div class="langs" role="group" aria-label={ct('lang', lang)}>
       {#each LANGS as l (l)}
         <button type="button" aria-pressed={lang === l} onclick={() => (lang = l)}>{l.toUpperCase()}</button>
@@ -73,7 +75,8 @@
   }
   button:hover { background: #4b5563; }
   button[aria-pressed='true'] { background: #2563eb; color: #fff; }
-  button:focus-visible { outline: 2px solid #93c5fd; outline-offset: 1px; }
+  a { color: #93c5fd; font-size: 12px; }
+  button:focus-visible, a:focus-visible { outline: 2px solid #93c5fd; outline-offset: 1px; }
   main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-items: start; }
   footer { padding-bottom: 8px; }
   p, footer { font-size: 12px; color: #9ca3af; }

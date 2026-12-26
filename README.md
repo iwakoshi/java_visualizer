@@ -118,6 +118,60 @@ e [`profile.jfc`](https://github.com/openjdk/jdk/blob/jdk-25-ga/src/jdk.jfr/shar
 (tag `jdk-25-ga`). Os valores da linha do tempo são **ilustrativos**: ela não é uma gravação real
 nem lê ou gera arquivos `.jfr`.
 
+## Gerador de configuração
+
+<https://iwakoshi.github.io/java_visualizer/config.html> transforma os recursos de uma app em um
+**ponto de partida explicado, não benchmark**, para o JDK 25 ou um executável native. Nada da
+simulação (vazão, pausas) entra na conta.
+
+- **Entrada:** tipo de app, CPU, se a CPU tem limite, memória, prioridade e se há muita espera por
+  banco ou rede. Opcionais: o heap vivo depois de um GC completo e o pico de memória fora do heap.
+- **Saída:** heap, reserva, limite, avisos, o motivo de cada valor e os arquivos para Kubernetes,
+  Helm e systemd, para copiar.
+- **Links:** **Ver na simulação** e **Abrir o visualizador** abrem o visualizador numa aba nova. A
+  simulação usa a memória mais próxima entre 1, 2, 4, 8 e 16 GB e heap de 25%: é uma aproximação.
+  No visualizador completo (não no embed), **Gerar configuração** leva ao gerador.
+
+Tudo é calculado no navegador. As medições ficam nele: não vão para o **Copiar link**, para o
+endereço da página, para armazenamento nem para requisições.
+
+### Parâmetros do gerador
+
+| Parâmetro | Valores | Padrão |
+| --- | --- | --- |
+| `app` | `jvm`, `native` | `jvm` |
+| `cpu` | 0,25 a 64, de 0,25 em 0,25 (`0.5` na URL) | `2` |
+| `limitCpu` | `0` = sem limite de CPU | com limite |
+| `mem` | memória em MiB: 512 a 65536 na JVM, 128 a 65536 na native | `2048` |
+| `priority` | `balanced`, `throughput`, `latency`, `footprint` | `balanced` |
+| `waits` | `1` = muita espera por banco ou rede | não |
+| `lang` | `pt`, `en` | idioma do navegador |
+
+Valores inválidos caem no padrão. Não há parâmetro para as medições.
+
+### Num post
+
+```html
+<iframe src="https://iwakoshi.github.io/java_visualizer/config.html?app=jvm&mem=1024&lang=pt" style="width:100%;border:0" loading="lazy" allow="clipboard-write"></iframe>
+```
+
+A página envia a mesma mensagem `jvm-visualizer:height` do embed; use o [script acima](#iframe)
+para ajustar a altura. Sem permissão para a área de transferência, o botão de copiar deixa o texto
+selecionado.
+
+### De onde vêm os valores
+
+Cada valor aparece na página com a sua origem:
+
+- **regra da JVM:** como o JDK 25 conta as CPUs pela cota;
+- **medição sua:** o que sai do heap vivo e da memória fora do heap que você informou;
+- **guia oficial:** a escolha do coletor segundo o guia da Oracle (e o padrão da native image);
+- **recomendação nossa:** fatores e folgas, como a reserva fora do heap. Ela tem um piso fixo,
+  escolha nossa: 128 MiB na JVM e 64 MiB na native.
+
+Os arquivos gerados **não foram executados** num cluster Kubernetes, com Helm nem no systemd.
+Confira-os e teste a sua app antes de usar.
+
 ## Regenerar o conteúdo
 
 O código Java, o bytecode e os artefatos exibidos vêm de um projeto Quarkus real em
@@ -151,6 +205,11 @@ every push to `main` (Settings → Pages → Source: *GitHub Actions*).
 starts only once the embed is visible, and never under `prefers-reduced-motion: reduce`.
 Web-component attributes are the URL parameters in the table above (any case); each element has
 its own state and clock in a styled Shadow DOM.
+
+**Configuration generator:** [`config.html`](https://iwakoshi.github.io/java_visualizer/config.html)
+turns an app's resources, priority and optional measurements into explained Kubernetes, Helm and
+systemd files (a starting point, not run on a real cluster, Helm or systemd; see the Portuguese
+section above).
 
 **Regenerating content:** see [`content-src/README.md`](content-src/README.md).
 

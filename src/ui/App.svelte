@@ -133,6 +133,7 @@
         onToggle={(id) => (visible[id] = !visible[id])}
         onShare={share}
         onLang={(l) => (config.lang = l)}
+        configHref={embed ? undefined : `config.html?lang=${lang}`}
       />
     {/snippet}
     {#snippet side()}

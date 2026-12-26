@@ -20,11 +20,13 @@
   import { getJv } from './context';
   import Icon from './Icon.svelte';
 
-  let { visible, onToggle, onShare, onLang }: {
+  let { visible, onToggle, onShare, onLang, configHref }: {
     visible: Record<PanelId, boolean>;
     onToggle: (id: PanelId) => void;
     onShare: () => void;
     onLang: (lang: Lang) => void;
+    /** Address of the config generator; without it there is no link (embeds). */
+    configHref?: string;
   } = $props();
 
   const jv = getJv();
@@ -124,6 +126,10 @@
   </div>
 
   <button type="button" class="btn" data-testid="share-button" onclick={onShare}><Icon name="share" />{t('ctrl.share', lang)}</button>
+
+  {#if configHref}
+    <a class="btn" href={configHref}><Icon name="sliders" />{t('ctrl.config', lang)}</a>
+  {/if}
 </div>
 
 <style>
@@ -135,7 +141,7 @@
   .btn {
     display: inline-flex; align-items: center; gap: 4px;
     font: inherit; font-size: 12px; color: #e5e7eb; background: #374151;
-    border: 0; border-radius: 6px; padding: 4px 8px; cursor: pointer;
+    border: 0; border-radius: 6px; padding: 4px 8px; cursor: pointer; text-decoration: none;
   }
   .btn:hover { background: #4b5563; }
   .btn.primary { background: #2563eb; color: #fff; }

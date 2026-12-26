@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { onDestroy, untrack } from 'svelte';
-  import { LIMITS, type NumberField } from '../../config/form';
+  import { onDestroy, tick, untrack } from 'svelte';
+  import { formQuery, LIMITS, type NumberField } from '../../config/form';
+  import { simulationQuery } from '../../config/links';
   import {
     LIVE_FACTOR, planConfig, type ConfigInput, type ConfigPlan, type ConfigRefusal, type Origin, type Warning,
   } from '../../config/model';
@@ -42,6 +43,32 @@
   });
 
   const files = $derived(input && plan?.ok ? outputFiles(target, input, plan, lang) : []);
+
+  const simulation = $derived(input && plan?.ok ? simulationQuery(input, plan, lang) : null);
+  /** This page with the form in its query. The measurements are not in formQuery. */
+  const shareLink = $derived.by(() => {
+    if (!input || !plan?.ok) return '';
+    const url = new URL(location.href);
+    url.search = formQuery(input, lang);
+    return url.href;
+  });
+  /** The link the clipboard refused: it is shown to be copied by hand while it is still the link. */
+  let refused = $state<string | null>(null);
+  let linkField = $state<HTMLInputElement>();
+
+  async function showLink() {
+    refused = shareLink;
+    await tick();
+    linkField?.focus();
+    linkField?.select();
+  }
+
+  function selectFile(name: string) {
+    const block = blocks[name];
+    if (!block) return;
+    block.focus();
+    getSelection()?.selectAllChildren(block);
+  }
 
   function refusal({ reason, minMemMb }: ConfigRefusal): string {
     const over = minMemMb > LIMITS.memMb.jvm[1];
@@ -108,7 +135,8 @@
   onDestroy(() => clearTimeout(timer));
   const blocks: Record<string, HTMLElement | undefined> = $state({});
 
-  async function copy(name: string, text: string) {
+  /** `byHand` leaves the text selected when the clipboard cannot take it. */
+  async function copy(text: string, byHand: () => void) {
     let ok = false;
     try {
       if (navigator.clipboard?.writeText) {
@@ -117,10 +145,7 @@
       }
     } catch { /* fall through to manual selection */ }
     if (!ok) {
-      const block = blocks[name];
-      if (!block) return;
-      block.focus();
-      getSelection()?.selectAllChildren(block);
+      byHand();
       return;
     }
     copied = text;
@@ -183,7 +208,7 @@
               <div class="file-head">
                 <span class="name" id="{uid}-file-{n}">{file.name}</span>
                 <span class="copied" role="status">{copied === file.text ? ct('copied', lang) : ''}</span>
-                <button type="button" aria-label="{ct('copy', lang)} {file.name}" onclick={() => copy(file.name, file.text)}>{ct('copy', lang)}</button>
+                <button type="button" aria-label="{ct('copy', lang)} {file.name}" onclick={() => copy(file.text, () => selectFile(file.name))}>{ct('copy', lang)}</button>
               </div>
               <!-- focusable so that the keyboard can scroll it sideways -->
               <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -191,6 +216,22 @@
             </div>
           {/each}
         </div>
+      </div>
+
+      <div class="links">
+        {#if simulation}
+          <!-- a new tab: inside an iframe the visualizer would not fit in this frame -->
+          <a class="action" href="index.html?{simulation.query}" target="_blank" rel="noopener">{ct('link.simulate', lang)}</a>
+          <p>{simulation.approx ? ct('link.simulate.approx', lang) : ''}{ct('link.simulate.note', lang, { ram: simulation.ramGb })}</p>
+        {/if}
+        <div class="copy-link">
+          <button type="button" onclick={() => copy(shareLink, showLink)}>{ct('link.copy', lang)}</button>
+          <span class="copied" role="status">{copied === shareLink ? ct('copied', lang) : ''}</span>
+        </div>
+        <p>{ct('link.copy.note', lang)}</p>
+        {#if refused === shareLink}
+          <input type="text" readonly aria-label={ct('link.field', lang)} value={shareLink} bind:this={linkField} />
+        {/if}
       </div>
 
       <section aria-labelledby="{uid}-why">
@@ -220,7 +261,7 @@
   p, ul, dl, dd, h3 { margin: 0; }
   p { overflow-wrap: anywhere; }
   /* only for screen readers */
-  .announced { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .announced { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   ul { padding: 0; list-style: none; }
   h3 { margin-bottom: 6px; font-size: 13px; }
   .summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
@@ -249,6 +290,15 @@
     margin: 0; overflow-x: auto; background: #0b1120; border: 1px solid #374151; border-radius: 6px;
     padding: 8px; font-size: 11px; line-height: 1.5;
   }
+  .links { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .links p { color: #9ca3af; }
+  .action { background: #374151; color: #e5e7eb; border-radius: 6px; padding: 4px 10px; text-decoration: none; }
+  .action:hover { background: #4b5563; }
+  .copy-link { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+  .links input {
+    width: 100%; font: 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #e5e7eb;
+    background: #111827; border: 1px solid #374151; border-radius: 4px; padding: 5px 6px;
+  }
   .reasons { display: flex; flex-direction: column; gap: 8px; }
   .reasons li { border-top: 1px solid #374151; padding-top: 8px; }
   .reason-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
@@ -256,5 +306,5 @@
   .origin { border: 1px solid #4b5563; border-radius: 999px; padding: 0 7px; font-size: 11px; color: #d1d5db; }
   .reasons p { color: #9ca3af; margin-top: 2px; }
   a { color: #93c5fd; }
-  button:focus-visible, pre:focus-visible, a:focus-visible { outline: 2px solid #93c5fd; outline-offset: 1px; }
+  button:focus-visible, pre:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid #93c5fd; outline-offset: 1px; }
 </style>

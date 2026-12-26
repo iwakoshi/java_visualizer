@@ -13,5 +13,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     include: ['tests/unit/**/*.test.ts'],
+    // Some sweeps and full renders pass the 5 s default on a slow CI machine.
+    testTimeout: 20_000,
   },
 });

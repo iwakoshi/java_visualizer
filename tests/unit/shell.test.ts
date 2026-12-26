@@ -34,6 +34,18 @@ afterEach(() => vi.unstubAllGlobals());
 const mk = () => render(App, { embed: false, config: { lang: 'pt' } });
 
 describe('UI shell', () => {
+  it('the full app links to the config generator in the current language', async () => {
+    const { getByRole } = mk();
+    expect(getByRole('link', { name: 'Gerar configuração' }).getAttribute('href')).toBe('config.html?lang=pt');
+    await fireEvent.click(getByRole('button', { name: 'EN' }));
+    expect(getByRole('link', { name: 'Generate config' }).getAttribute('href')).toBe('config.html?lang=en');
+  });
+
+  it('the embed has no link to the config generator', () => {
+    const { queryByRole } = render(App, { embed: true, config: { lang: 'pt' } });
+    expect(queryByRole('link', { name: 'Gerar configuração' })).toBeNull();
+  });
+
   it('wide container shows settings and the main view together', () => {
     const { getByTestId, queryByRole } = mk();
     expect(getByTestId('settings-panel')).toBeTruthy();

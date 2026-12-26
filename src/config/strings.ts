@@ -149,6 +149,20 @@ export const CONFIG_STRINGS = {
   'copy': { pt: 'Copiar', en: 'Copy' },
   'copied': { pt: 'Copiado!', en: 'Copied!' },
 
+  'link.visualizer': { pt: 'Abrir o visualizador', en: 'Open the visualizer' },
+  'link.simulate': { pt: 'Ver na simulação', en: 'See in the simulation' },
+  'link.simulate.note': {
+    pt: 'A simulação usa {ram} GB e heap de 25% da memória; os números dela são ilustrativos.',
+    en: 'The simulation uses {ram} GB and a heap of 25% of the memory; its numbers are illustrative.',
+  },
+  'link.simulate.approx': { pt: 'Aproximação: ', en: 'Approximation: ' },
+  'link.copy': { pt: 'Copiar link', en: 'Copy link' },
+  'link.copy.note': {
+    pt: 'Leva recursos e preferências. Suas medições ficam de fora.',
+    en: 'Carries resources and preferences. Your measurements stay out.',
+  },
+  'link.field': { pt: 'Link desta configuração', en: 'Link to this configuration' },
+
   'why': { pt: 'Por que estes valores', en: 'Why these values' },
   'why.collector': { pt: 'Coletor', en: 'Collector' },
   'why.oom': { pt: 'Falta de memória', en: 'Out of memory' },

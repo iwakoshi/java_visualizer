@@ -23,6 +23,7 @@ export const UI_STRINGS = {
   'ctrl.speed': { pt: 'Velocidade', en: 'Speed' },
   'ctrl.share': { pt: 'Compartilhar', en: 'Share' },
   'ctrl.view': { pt: 'Visão', en: 'View' },
+  'ctrl.config': { pt: 'Gerar configuração', en: 'Generate config' },
   'mode.map': { pt: 'Mapa', en: 'Map' },
   'mode.compare': { pt: 'Comparar', en: 'Compare' },
   'mode.timeline': { pt: 'Linha do tempo', en: 'Timeline' },

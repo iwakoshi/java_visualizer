@@ -400,3 +400,66 @@ describe('texts with code and values', () => {
     expect(p.container.textContent).not.toMatch(/`|\{\w+\}/);
   });
 });
+
+describe('the links', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const clipboard = (writeText: unknown) => vi.stubGlobal('navigator', { language: 'pt-BR', clipboard: { writeText } });
+  const link = (p: ReturnType<typeof open>, name: string) => p.getByRole('link', { name }) as HTMLAnchorElement;
+
+  it('the header opens the visualizer in a new tab, in the language of the page', async () => {
+    const p = open();
+    const a = link(p, 'Abrir o visualizador');
+    expect(a.getAttribute('href')).toBe('index.html?lang=pt');
+    expect([a.target, a.rel]).toEqual(['_blank', 'noopener']);
+    await p.pick('button', 'EN');
+    expect(link(p, 'Open the visualizer').getAttribute('href')).toBe('index.html?lang=en');
+  });
+
+  it('"see in the simulation" opens a new tab and says what differs', async () => {
+    const p = open();
+    const a = link(p, 'Ver na simulação');
+    expect(a.getAttribute('href')).toBe('index.html?lanes=traditional&lane=traditional&lang=pt&cores=2&cpuLimit=2&gc=g1');
+    expect([a.target, a.rel]).toEqual(['_blank', 'noopener']);
+    const note = 'A simulação usa 2 GB e heap de 25% da memória; os números dela são ilustrativos.';
+    expect(p.getByText(note)).toBeTruthy();
+    await p.type(FIELD.mem, '896');
+    expect(p.getByText(`Aproximação: ${note.replace('2 GB', '1 GB')}`)).toBeTruthy();
+  });
+
+  it('"copy link" copies this page with resources and preferences, never the measurements', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    clipboard(writeText);
+    const p = open();
+    await p.type(FIELD.live, '200');
+    await p.type(FIELD.offHeap, '220');
+    await p.type(FIELD.cpu, '4');
+    await p.pick('button', 'Copiar link');
+    expect(writeText).toHaveBeenCalledWith(`${location.origin}${location.pathname}?cpu=4&lang=pt`);
+    await vi.waitFor(() => expect(p.getByText('Copiado!')).toBeTruthy());
+    expect(p.getByText('Leva recursos e preferências. Suas medições ficam de fora.')).toBeTruthy();
+    expect(p.queryByLabelText('Link desta configuração')).toBeNull();
+  });
+
+  it('shows the link selected when the clipboard is not allowed, until the input changes', async () => {
+    clipboard(vi.fn().mockRejectedValue(new Error('denied')));
+    const p = open();
+    await p.pick('button', 'Copiar link');
+    const field = await p.findByLabelText('Link desta configuração') as HTMLInputElement;
+    expect(field.readOnly).toBe(true);
+    expect(field.value).toBe(`${location.origin}${location.pathname}?lang=pt`);
+    await vi.waitFor(() => expect(document.activeElement).toBe(field));
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, field.value.length]);
+    await p.type(FIELD.cpu, '4');
+    expect(p.queryByLabelText('Link desta configuração')).toBeNull();
+  });
+
+  it('an invalid or impossible input has neither link', async () => {
+    const p = open();
+    for (const [field, value] of [[FIELD.cpu, 'x'], [FIELD.live, '5000']]) {
+      await p.type(field, value);
+      expect(p.queryByRole('link', { name: 'Ver na simulação' })).toBeNull();
+      expect(p.queryByRole('button', { name: 'Copiar link' })).toBeNull();
+      await p.type(FIELD.cpu, '2');
+    }
+  });
+});
