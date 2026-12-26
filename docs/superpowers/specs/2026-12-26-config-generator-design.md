@@ -1,6 +1,6 @@
 # Gerador de configuração — Design
 
-Data: 2026-12-26 · Status: aguardando aprovação
+Data: 2026-12-26 · Status: aprovado em 2026-12-26
 
 Reaproveita o modelo de flags de `src/flags/rules.ts`. O visualizador em si só ganha um link.
 
