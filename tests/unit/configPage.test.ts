@@ -1,0 +1,323 @@
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { fireEvent, render, within } from '@testing-library/svelte';
+import { DEFAULT_INPUT, planConfig, type ConfigInput, type ConfigPlan } from '../../src/config/model';
+import { outputFiles, type Target } from '../../src/config/outputs';
+import ConfigPage from '../../src/ui/config/ConfigPage.svelte';
+
+const FIELD = {
+  cpu: 'CPU', mem: 'Memória disponível (MiB)',
+  live: 'Heap vivo depois de um GC completo (MiB)', offHeap: 'Pico de memória fora do heap (MiB)',
+};
+
+function open(search = '?lang=pt') {
+  const r = render(ConfigPage, { props: { search } });
+  const field = (name: string) => r.getByLabelText(name) as HTMLInputElement;
+  return {
+    ...r,
+    field,
+    type: (name: string, value: string) => fireEvent.input(field(name), { target: { value } }),
+    pick: (role: 'radio' | 'tab' | 'checkbox' | 'button', name: string) => fireEvent.click(r.getByRole(role, { name })),
+    files: () => r.queryAllByTestId('config-file'),
+    fileNames: () => r.queryAllByTestId('config-file').map((f) => f.dataset.name),
+    fileText: (i = 0) => r.getAllByTestId('config-file')[i].querySelector('pre')!.textContent,
+    ids: (testid: string) => r.queryAllByTestId(testid).map((e) => e.dataset.id),
+    warning: (id: string) => r.queryAllByTestId('config-warning').find((e) => e.dataset.id === id)?.textContent ?? null,
+    reason: (id: string) => r.getAllByTestId('config-reason').find((e) => e.dataset.id === id)!,
+  };
+}
+const expected = (target: Target, over: Partial<ConfigInput> = {}, lang: 'pt' | 'en' = 'pt') => {
+  const i = { ...DEFAULT_INPUT, ...over };
+  return outputFiles(target, i, planConfig(i) as ConfigPlan, lang).map((f) => f.text);
+};
+
+describe('the configuration page', () => {
+  it('starts with the default sizing and its Kubernetes file', () => {
+    const p = open();
+    expect(p.getByTestId('config-summary').textContent).toMatch(/1536.*512.*2048/s);
+    expect(p.fileNames()).toEqual(['deployment.yaml']);
+    expect(p.fileText()).toBe(expected('kubernetes')[0]);
+    expect(p.queryByTestId('config-refusal')).toBeNull();
+  });
+
+  it('starts from what the URL says, without the measurements', () => {
+    const p = open('?lang=en&app=native&cpu=0.5&mem=256&priority=latency&limitCpu=0&waits=1&live=100');
+    expect((p.getByLabelText('Available memory (MiB)') as HTMLInputElement).value).toBe('256');
+    expect(p.fileText()).toBe(expected('kubernetes', {
+      app: 'native', cpu: 0.5, memMb: 256, priority: 'latency', limitCpu: false, waits: true,
+    }, 'en')[0]);
+  });
+
+  it('each language shows its own note, title and document language', async () => {
+    const p = open();
+    expect(p.getByText('Ponto de partida, não benchmark · modelo: JDK 25')).toBeTruthy();
+    expect(document.documentElement.lang).toBe('pt');
+    await p.pick('button', 'EN');
+    expect(p.getByText('A starting point, not a benchmark · model: JDK 25')).toBeTruthy();
+    expect(p.getByRole('heading', { level: 1 }).textContent).toBe('Configuration generator');
+    expect(p.fileText()).toBe(expected('kubernetes', {}, 'en')[0]);
+    expect(document.documentElement.lang).toBe('en');
+    expect(document.title).toBe('Configuration generator');
+  });
+});
+
+describe('an invalid or impossible input', () => {
+  it('leaves no file on screen and marks the field', async () => {
+    const p = open();
+    await p.type(FIELD.mem, '');
+    expect(p.files()).toEqual([]);
+    expect(p.queryByTestId('config-summary')).toBeNull();
+    expect(p.queryAllByTestId('config-warning')).toEqual([]);
+    expect(p.queryAllByTestId('config-reason')).toEqual([]);
+    const input = p.field(FIELD.mem);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    const error = document.getElementById(input.getAttribute('aria-describedby')!)!.textContent!;
+    expect(error).toContain('Digite um número inteiro');
+    expect(p.getByTestId('config-refusal').textContent).toContain('Digite um número inteiro');
+
+    await p.type(FIELD.mem, '1024');
+    expect(input.getAttribute('aria-invalid')).toBeNull();
+    expect(input.getAttribute('aria-describedby')).toBeNull();
+    expect(p.fileText()).toBe(expected('kubernetes', { memMb: 1024 })[0]);
+  });
+
+  it('says what is wrong with the CPU in the language of the page', async () => {
+    const p = open();
+    await p.type(FIELD.cpu, '0,3');
+    expect(p.getByTestId('config-refusal').textContent).toContain('múltiplos de 0,25');
+    await p.type(FIELD.cpu, '99');
+    expect(p.getByTestId('config-refusal').textContent).toContain('de 0,25 a 64');
+    await p.pick('button', 'EN');
+    expect(p.getByTestId('config-refusal').textContent).toContain('from 0.25 to 64');
+  });
+
+  it('256 MiB is valid only on native', async () => {
+    const p = open();
+    await p.type(FIELD.mem, '256');
+    expect(p.files()).toEqual([]);
+    await p.pick('radio', 'Executável native');
+    expect(p.field(FIELD.mem).getAttribute('aria-invalid')).toBeNull();
+    expect(p.fileText()).toBe(expected('kubernetes', { app: 'native', memMb: 256 })[0]);
+    await p.pick('radio', 'JVM (JDK 25)');
+    expect(p.field(FIELD.mem).getAttribute('aria-invalid')).toBe('true');
+    expect(p.getByTestId('config-refusal').textContent).toContain('de 512 a 65536');
+    expect(p.files()).toEqual([]);
+  });
+
+  it('a live heap that does not fit gives the minimum memory, which then works', async () => {
+    const p = open();
+    await p.type(FIELD.mem, '512');
+    await p.type(FIELD.live, '300');
+    const text = p.getByTestId('config-refusal').textContent!;
+    expect(text).toContain('O heap vivo medido não cabe nesta memória. Mínimo para esta entrada: 768 MiB.');
+    expect(p.files()).toEqual([]);
+    await p.type(FIELD.mem, '768');
+    expect(p.queryByTestId('config-refusal')).toBeNull();
+    expect(p.files()).toHaveLength(1);
+  });
+
+  it('says when even the minimum is above what the page accepts', async () => {
+    const p = open();
+    await p.type(FIELD.live, '60000');
+    expect(p.getByTestId('config-refusal').textContent).toMatch(/: \d+ MiB, acima do máximo desta página \(65536\)\.$/);
+    await p.pick('button', 'EN');
+    expect(p.getByTestId('config-refusal').textContent).toMatch(/: \d+ MiB, above this page's maximum \(65536\)\.$/);
+  });
+
+  it('announces the summary and the reason from one live region that holds no file', async () => {
+    const p = open();
+    const live = p.getByTestId('config-summary').closest('[aria-live="polite"]')!;
+    expect(live.querySelector('pre')).toBeNull();
+    await p.type(FIELD.mem, 'x');
+    expect(p.getByTestId('config-refusal').closest('[aria-live="polite"]')).toBe(live);
+  });
+});
+
+describe('the files', () => {
+  it('keep the chosen tab while the input changes, even through an error', async () => {
+    const p = open();
+    await p.pick('tab', 'Helm');
+    expect(p.fileNames()).toEqual(['values.yaml', 'templates/deployment.yaml']);
+    await p.type(FIELD.mem, '');
+    await p.type(FIELD.mem, '4096');
+    expect(p.getByRole('tab', { name: 'Helm' }).getAttribute('aria-selected')).toBe('true');
+    expect([p.fileText(0), p.fileText(1)]).toEqual(expected('helm', { memMb: 4096 }));
+  });
+
+  it('puts each Helm instruction above its file', async () => {
+    const p = open();
+    await p.pick('tab', 'Helm');
+    const [values, template] = p.files();
+    expect(values.textContent).toMatch(/Substitua o resources que já existe.*JAVA_TOOL_OPTIONS/s);
+    expect(template.textContent).toMatch(/O modelo do helm create não usa este campo.*toYaml/s);
+  });
+
+  it('tabs move with the arrow keys, Home and End', async () => {
+    const p = open();
+    const tab = (name: string) => p.getByRole('tab', { name });
+    const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key });
+    tab('Kubernetes').focus();
+    await press('ArrowRight');
+    expect(document.activeElement).toBe(tab('Helm'));
+    expect(p.getByRole('tabpanel', { name: 'Helm' })).toBeTruthy();
+    await press('End');
+    expect(document.activeElement).toBe(tab('Servidor (systemd)'));
+    expect(p.fileNames()).toEqual(['minha-app.service']);
+    await press('ArrowRight');
+    expect(document.activeElement).toBe(tab('Kubernetes'));
+    await press('ArrowLeft');
+    expect(document.activeElement).toBe(tab('Servidor (systemd)'));
+    await press('Home');
+    expect(document.activeElement).toBe(tab('Kubernetes'));
+    expect(p.getAllByRole('tab').map((t) => t.tabIndex)).toEqual([0, -1, -1]);
+  });
+
+  it('collector-set shows on Kubernetes and Helm, not on systemd nor on native', async () => {
+    const p = open();
+    expect(p.ids('config-warning')).toContain('collector-set');
+    await p.pick('tab', 'Helm');
+    expect(p.ids('config-warning')).toContain('collector-set');
+    await p.pick('tab', 'Servidor (systemd)');
+    expect(p.ids('config-warning')).not.toContain('collector-set');
+    await p.pick('tab', 'Kubernetes');
+    await p.pick('radio', 'Executável native');
+    expect(p.ids('config-warning')).not.toContain('collector-set');
+  });
+
+  it('native containers say that args replaces CMD', async () => {
+    const p = open();
+    const note = () => p.queryByText(/substitui o CMD da imagem/);
+    expect(note()).toBeNull();
+    await p.pick('radio', 'Executável native');
+    expect(note()).toBeTruthy();
+    await p.pick('tab', 'Helm');
+    expect(note()).toBeTruthy();
+    await p.pick('tab', 'Servidor (systemd)');
+    expect(note()).toBeNull();
+  });
+});
+
+describe('copying', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+  const clipboard = (writeText: unknown) => vi.stubGlobal('navigator', { language: 'pt-BR', clipboard: { writeText } });
+
+  it('writes the exact text of the file and says so for a while', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    clipboard(writeText);
+    const p = open();
+    await p.pick('tab', 'Helm');
+    await p.pick('button', 'Copiar templates/deployment.yaml');
+    expect(writeText.mock.calls).toEqual([[expected('helm')[1]]]);
+    await vi.advanceTimersByTimeAsync(0);
+    const [values, template] = p.files();
+    expect(within(template).getByRole('status').textContent).toBe('Copiado!');
+    expect(within(values).getByRole('status').textContent).toBe('');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(within(template).getByRole('status').textContent).toBe('');
+  });
+
+  it('does not say "copied" about a file that changed since', async () => {
+    clipboard(vi.fn().mockResolvedValue(undefined));
+    const p = open();
+    await p.pick('button', 'Copiar deployment.yaml');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(within(p.files()[0]).getByRole('status').textContent).toBe('Copiado!');
+    await p.type(FIELD.mem, '4096');
+    expect(within(p.files()[0]).getByRole('status').textContent).toBe('');
+  });
+
+  it.each([
+    ['refused', vi.fn().mockRejectedValue(new Error('denied'))], ['missing', undefined],
+  ])('selects the text when the clipboard is %s', async (_, writeText) => {
+    clipboard(writeText);
+    const p = open();
+    await p.pick('button', 'Copiar deployment.yaml');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getSelection()!.toString()).toBe(expected('kubernetes')[0]);
+    expect(within(p.files()[0]).getByRole('status').textContent).toBe('');
+  });
+});
+
+describe('why these values', () => {
+  const ORIGIN = /regra da JVM|medição sua|guia oficial|recomendação nossa/;
+
+  it('lists each value with its origin', () => {
+    const p = open();
+    expect(p.ids('config-reason')).toEqual(['heap', 'reserve', 'limit', 'collector', 'oom', 'cpus']);
+    for (const row of p.getAllByTestId('config-reason')) expect(row.textContent, row.dataset.id).toMatch(ORIGIN);
+    expect(p.reason('heap').textContent).toMatch(/-Xmx1536m.*recomendação nossa.*O que sobra da memória/s);
+    expect(p.reason('collector').textContent).toMatch(/-XX:\+UseG1GC.*guia oficial/s);
+    expect(p.reason('oom').textContent).toMatch(/recomendação nossa/);
+    expect(p.reason('cpus').textContent).toMatch(/regra da JVM/);
+    expect(within(p.reason('collector')).getByRole('link').getAttribute('href')).toContain('available-collectors.html');
+    expect(within(p.reason('cpus')).getByRole('link').getAttribute('href')).toContain('cgroupUtil_linux.cpp');
+  });
+
+  it('explains ActiveProcessorCount without a CPU limit', async () => {
+    const p = open();
+    await p.pick('checkbox', 'Limitar CPU');
+    expect(p.ids('config-reason')).toEqual(['heap', 'reserve', 'limit', 'collector', 'oom', 'processors']);
+    expect(p.reason('processors').textContent).toMatch(/-XX:ActiveProcessorCount=2.*regra da JVM/s);
+  });
+
+  it('on native lists only heap, reserve, limit and collector', async () => {
+    const p = open();
+    await p.pick('radio', 'Executável native');
+    expect(p.ids('config-reason')).toEqual(['heap', 'reserve', 'limit', 'collector']);
+    expect(p.reason('collector').textContent).toContain('O padrão da native image é o Serial GC.');
+    expect(within(p.reason('collector')).getByRole('link').getAttribute('href')).toContain('graalvm.org');
+  });
+
+  it('says what came from the measurements', async () => {
+    const p = open();
+    await p.type(FIELD.live, '200');
+    await p.type(FIELD.offHeap, '220');
+    expect(p.getByTestId('config-summary').textContent).toMatch(/608.*264.*896/s);
+    expect(p.reason('heap').textContent).toMatch(/medição sua.*3 vezes o heap vivo/s);
+    expect(p.reason('reserve').textContent).toMatch(/medição sua.*O pico que você mediu mais 20%/s);
+    expect(p.warning('no-measurements')).toBeNull();
+  });
+
+  it('does not credit the measurement for a reserve that came from the floor', async () => {
+    const p = open();
+    await p.type(FIELD.offHeap, '10');
+    expect(p.warning('reserve-floor')).toContain('128 MiB de reserva');
+    expect(p.reason('reserve').textContent).toMatch(/recomendação nossa/);
+    expect(p.reason('reserve').textContent).not.toContain('O pico que você mediu');
+  });
+});
+
+describe('texts that differ on native', () => {
+  it.each([
+    ['cpu=1', 'one-cpu', 'o GC e o JIT', 'a app e o GC disputam'],
+    ['cpu=1&priority=latency', 'one-cpu-latency', 'dê 2 CPUs ou mais', 'padrão da native image'],
+    ['cpu=0.5', 'cpu-throttled', 'a JVM conta 1', 'Abaixo de 1 CPU, o limite freia o processo.'],
+  ])('%s: %s', (query, id, jvm, native) => {
+    const onJvm = open(`?lang=pt&${query}`);
+    expect(onJvm.warning(id)).toContain(jvm);
+    onJvm.unmount();
+    const onNative = open(`?lang=pt&app=native&${query}`);
+    expect(onNative.warning(id)).toContain(native);
+    expect(onNative.warning(id)).not.toMatch(/JIT|JVM/);
+  });
+
+  it('reserve and the help of the measurements', async () => {
+    const p = open();
+    expect(p.reason('reserve').textContent).toContain('metaspace');
+    expect(p.getByText(/GC\.run pausa a app/)).toBeTruthy();
+    await p.pick('radio', 'Executável native');
+    expect(p.reason('reserve').textContent).toContain('Espaço para o próprio executável, pilhas e buffers.');
+    expect(p.queryByText(/GC\.run pausa a app/)).toBeNull();
+    expect(p.getByText(/Na native, deixe vazio se não tiver a medição/)).toBeTruthy();
+    expect(p.getByText(/VmHWM/)).toBeTruthy();
+  });
+});
+
+describe('texts with code and values', () => {
+  it('render code as <code> and leave no mark or hole behind', () => {
+    const p = open('?lang=pt&waits=1&cpu=1');
+    const code = [...p.container.querySelectorAll('code')].map((c) => c.textContent);
+    expect(code).toEqual(expect.arrayContaining(['jcmd <pid> GC.run', 'spring.threads.virtual.enabled=true', '@RunOnVirtualThread']));
+    expect(p.container.textContent).not.toMatch(/`|\{\w+\}/);
+  });
+});

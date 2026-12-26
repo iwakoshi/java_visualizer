@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [svelte(), svelteTesting()],
   build: {
     rollupOptions: {
-      input: { index: 'index.html', embed: 'embed.html' },
+      input: { index: 'index.html', embed: 'embed.html', config: 'config.html' },
     },
   },
   test: {

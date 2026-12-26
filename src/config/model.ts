@@ -29,7 +29,7 @@ const up = (x: number, n: number): number => Math.ceil(x / n) * n;
 const down = (x: number, n: number): number => Math.floor(x / n) * n;
 
 /** Our recommendation: how many times the live heap the max heap should be. */
-const LIVE_FACTOR: Record<Priority, number> = { throughput: 4, latency: 4, balanced: 3, footprint: 2 };
+export const LIVE_FACTOR: Record<Priority, number> = { throughput: 4, latency: 4, balanced: 3, footprint: 2 };
 
 const GC_FLAG: Record<Collector, string> = { serial: 'Serial', parallel: 'Parallel', g1: 'G1', zgc: 'Z' };
 

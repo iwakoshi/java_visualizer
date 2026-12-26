@@ -5,7 +5,7 @@ import type { ConfigInput, ConfigPlan } from './model';
 export type Target = 'kubernetes' | 'helm' | 'systemd';
 export interface OutputFile { name: string; text: string }  // text ends with one newline
 
-const APP_NAME: Record<Lang, string> = { pt: 'minha-app', en: 'my-app' };
+export const APP_NAME: Record<Lang, string> = { pt: 'minha-app', en: 'my-app' };
 
 const COMMENTS: Record<Lang, { memoryLimit: string; memoryMax: string; exit143: string }> = {
   pt: {
