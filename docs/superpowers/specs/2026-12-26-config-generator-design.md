@@ -56,7 +56,7 @@ Leitura de Claude, não confirmada: o leitor entende a JVM no visualizador e sai
 | *Opcional:* pico de memória fora do heap (MiB) | 1 a 65536 | vazio |
 
 - "Equilíbrio" é um acréscimo meu às três prioridades que citei antes: sem ele, a pessoa sem exigência especial teria de escolher um extremo.
-- Cada medição tem uma ajuda curta de como obtê-la. Na JVM, o heap vivo sai de `jcmd <pid> GC.run` seguido de `jcmd <pid> GC.heap_info`, com o aviso de que isso pausa a app. A memória fora do heap sai de `jcmd <pid> VM.native_memory summary`: o total comprometido menos o do Java Heap. A app precisa subir com `-XX:NativeMemoryTracking=summary`. Na native, vale a memória máxima do processo inteiro, que sobra um pouco e é segura. (Corrigido na construção: processo menos heap comprometido dá número negativo, porque heap comprometido e nunca tocado não ocupa memória.)
+- Cada medição tem uma ajuda curta de como obtê-la. Na JVM, o heap vivo sai de `jcmd <pid> GC.run` seguido de `jcmd <pid> GC.heap_info`, com o aviso de que isso pausa a app. A memória fora do heap sai de `jcmd <pid> VM.native_memory summary scale=MB`: o total comprometido menos o do Java Heap. A app precisa subir com `-XX:NativeMemoryTracking=summary`. Na native, vale a memória máxima do processo inteiro, que já inclui o heap: é segura, mas pode pedir bem mais memória que o necessário. (Corrigido na construção: processo menos heap comprometido dá número negativo, porque heap comprometido e nunca tocado não ocupa memória.)
 - Valor inválido mostra o erro no campo, e a saída anterior some. Nunca fica na tela um arquivo que não corresponde à entrada.
 
 ## 5. Regras
@@ -107,7 +107,7 @@ Os fatores e as folgas são **recomendação nossa** e aparecem assim. Exemplos 
 ### 5.4 Avisos
 
 Só aparecem quando se aplicam:
-- **Coletor já definido na imagem:** se a imagem base ou o comando já escolhe outro coletor, a JVM não inicia ("Multiple garbage collectors selected"). Sempre aparece no Kubernetes e no Helm para JVM.
+- **Coletor já definido na imagem:** se a imagem base ou o comando já escolhe outro coletor, a JVM não inicia ("Multiple garbage collectors selected"). Sempre aparece no Kubernetes e no Helm para JVM, junto com outro aviso: um `-Xmx` no comando da imagem ou em `JDK_JAVA_OPTIONS` vence o de `JAVA_TOOL_OPTIONS`.
 - **Heap vivo apertado:** heap menor que 1,5 vez o vivo faz o GC rodar o tempo todo.
 - **Medição fora do heap abaixo do piso:** diz a reserva usada e pede para conferir.
 - **1 CPU:** GC, JIT e app disputam o mesmo núcleo. Com prioridade latência, diz também que o Serial para a app durante a coleta.
