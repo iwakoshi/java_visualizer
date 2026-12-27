@@ -172,8 +172,10 @@ Cada valor aparece na página com a sua origem:
   menos 256 MiB na JVM e 64 MiB na native; com a sua medição, o piso é 128 MiB na JVM e 64 MiB na
   native.
 
-Os arquivos gerados **não foram executados** num cluster Kubernetes, com Helm nem no systemd.
-Confira-os e teste a sua app antes de usar.
+Os arquivos gerados foram executados com uma app mínima, na JVM (JDK 25) e como executável native: num
+cluster Kubernetes 1.37 local (kind), num chart do `helm create` (Helm 4.3) e no systemd 257. A app
+subiu com o heap, o coletor e as CPUs pedidos e, na JVM, reiniciou quando o heap acabou. Não houve
+teste sob carga nem num cluster de produção: confira os arquivos e teste a sua app antes de usar.
 
 ## Regenerar o conteúdo
 

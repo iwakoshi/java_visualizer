@@ -16,6 +16,8 @@
   let tab = $state<'main' | 'side'>('main');
 
   $effect(() => {
+    // Before the first paint: the observer answers a frame later, too late for the first reported height.
+    if (el.clientWidth > 0) wide = el.clientWidth >= BREAKPOINT;
     const RO = (globalThis as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
     if (!RO) return;
     const ro = new RO((entries) => {

@@ -67,6 +67,14 @@ describe('UI shell', () => {
     expect(getByTestId('settings-panel')).toBeTruthy();
   });
 
+  it('takes the first width from the layout, without waiting for the ResizeObserver', () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+    const clientWidth = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(760);
+    const { getByRole } = mk();
+    clientWidth.mockRestore();
+    expect(getByRole('tablist')).toBeTruthy();
+  });
+
   it('Run toggles to Pause; Step changes the displayed time', async () => {
     const { getByRole, getByTestId } = mk();
     await fireEvent.click(getByRole('button', { name: 'Executar' }));

@@ -72,6 +72,24 @@ test('the host receives jvm-visualizer:height and resizes the iframe', async ({ 
   await expect.poll(async () => (await page.locator('#embed').boundingBox())!.height).toBeGreaterThan(400);
 });
 
+test('a narrow iframe never reports the height of the wide layout', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (window !== top) return;
+    const heights: number[] = [];
+    (window as unknown as { heights: number[] }).heights = heights;
+    addEventListener('message', (e) => { if (e.data?.type === 'jvm-visualizer:height') heights.push(e.data.height); });
+  });
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await openHost(page);
+  const frame = await embedFrame(page);
+  await expect(frame.getByRole('tab').first()).toBeVisible();
+  await page.waitForTimeout(500);
+  const heights = await page.evaluate(() => (window as unknown as { heights: number[] }).heights);
+  expect(heights.length).toBeGreaterThan(0);
+  // A browser that slows down offscreen iframes may never deliver the correction.
+  expect(Math.max(...heights)).toBeLessThan(heights[heights.length - 1] + 100);
+});
+
 test('RF1: invalid parameters still render without console errors', async ({ page }) => {
   const errors: string[] = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });

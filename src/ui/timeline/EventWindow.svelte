@@ -28,10 +28,12 @@
   let rowsEl: HTMLDivElement;
   let plotPx = $state(0);
   $effect(() => {
+    const plot = rowsEl.querySelector('.overlay')!;
+    plotPx = plot.clientWidth;
     const RO = (globalThis as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
     if (!RO) return;
     const ro = new RO((entries) => (plotPx = entries[entries.length - 1]?.contentRect.width ?? 0));
-    ro.observe(rowsEl.querySelector('.overlay')!);
+    ro.observe(plot);
     return () => ro.disconnect();
   });
   const widthPx = $derived(plotPx || FALLBACK_PX);
