@@ -3,6 +3,7 @@ import { CONFIG_KEYS, parseConfig, queryFromAttributes } from './embed/params';
 import { whenVisible } from './embed/visibility';
 import { SCENARIOS } from './scenarios';
 import App from './ui/App.svelte';
+import { nextTask } from './ui/opening';
 
 // This script is served from <site>/wc/jvm-visualizer.js; share links point back at that site,
 // not at the third-party page hosting the element. (A variable, so Vite leaves the URL alone.)
@@ -19,6 +20,7 @@ class JvmVisualizer extends HTMLElement {
   #target: HTMLDivElement;
   #app: ReturnType<typeof mount> | null = null;
   #queued = false;
+  #opened = false;
 
   constructor() {
     super();
@@ -51,7 +53,12 @@ class JvmVisualizer extends HTMLElement {
     const config = parseConfig(queryFromAttributes(this.attributes), Object.keys(SCENARIOS));
     this.#app = mount(App, {
       target: this.#target,
-      props: { embed: true, config, autoplayGate: whenVisible, shareBase: SHARE_BASE },
+      props: {
+        embed: true, config, autoplayGate: whenVisible, shareBase: SHARE_BASE,
+        // Only the first time: later attribute changes swap the view at once, without a half-empty one.
+        defer: this.#opened ? undefined : nextTask,
+        onOpened: () => (this.#opened = true),
+      },
     });
   }
 }

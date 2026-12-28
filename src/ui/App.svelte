@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { flushSync, onMount } from 'svelte';
   import { parseConfig, type ViewConfig } from '../embed/params';
   import { jfrEvents } from '../engine/jfr';
   import { simulate } from '../engine/simulate';
@@ -12,6 +13,7 @@
   import { setJv } from './context';
   import CompareView from './compare/CompareView.svelte';
   import MapView from './map/MapView.svelte';
+  import { runInTurns, type Defer } from './opening';
   import ResponsiveShell from './ResponsiveShell.svelte';
   import { seekTarget } from './timeline/selection';
   import TimelineView from './timeline/TimelineView.svelte';
@@ -22,7 +24,7 @@
   import Tour from './onboarding/Tour.svelte';
   import ShareDialog from './share/ShareDialog.svelte';
 
-  let { embed, config: initial, autoplayGate, shareBase }: {
+  let { embed, config: initial, autoplayGate, shareBase, defer, onOpened }: {
     embed: boolean;
     /** From the embedding page or web component; without it the app reads `location.search`. */
     config?: Partial<ViewConfig>;
@@ -30,6 +32,10 @@
     autoplayGate?: (el: HTMLElement, start: () => void) => () => void;
     /** Base URL for share snippets (`embed.html`, `wc/jvm-visualizer.js`); defaults to this page. */
     shareBase?: string;
+    /** Opens the page in turns, one per call, so the browser never stops for long; without it, all at once. */
+    defer?: Defer;
+    /** Once, when the whole page is in place (its height is the real one from here on). */
+    onOpened?: () => void;
   } = $props();
 
   const known = Object.keys(SCENARIOS);
@@ -71,7 +77,8 @@
     totalMs: STORY_TOTAL_MS,
     eventStoryTimes: stepTimes,
     initialMs: start.t,
-    autoplay: wantsAutoplay && !gate,
+    // svelte-ignore state_referenced_locally
+    autoplay: wantsAutoplay && !gate && !defer,
   });
   clock.setSpeed(start.speed);
   $effect(() => () => clock.destroy());
@@ -92,6 +99,22 @@
       config.lane = lane;
       config.zoom = block;
     },
+  });
+
+  /** How much of the page is there: 0 the toolbar, 1 the main view, 2–4 one more side panel each, 5 all of it. */
+  const OPENED = 5;
+  // svelte-ignore state_referenced_locally
+  let opened = $state(defer ? 0 : OPENED);
+  onMount(() => {
+    if (!defer) return onOpened?.();
+    // Each lane on screen is its own turn: reading any field runs it.
+    const shown = config.mode === 'compare' ? config.lanes : [config.lane];
+    const lanes = shown.map((id) => () => void timeline.lanes.find((l) => l.lane === id)?.segments);
+    const parts = Array.from({ length: OPENED }, () => () => flushSync(() => (opened += 1)));
+    return runInTurns([...lanes, ...parts, () => {
+      if (wantsAutoplay && !gate) clock.play();
+      onOpened?.();
+    }], defer);
   });
 
   const visible = $state<Record<PanelId, boolean>>({ settings: true, flags: true, explanation: true });
@@ -115,7 +138,7 @@
   let root = $state<HTMLDivElement>();
   let gated = false;
   $effect(() => {
-    if (!wantsAutoplay || !gate || !root || gated) return;
+    if (!wantsAutoplay || !gate || !root || gated || opened < OPENED) return;
     gated = true;
     return gate(root, () => clock.play());
   });
@@ -125,7 +148,8 @@
   });
 </script>
 
-<div class="jv-root" data-testid="app-root" data-embed={embed} bind:this={root} lang={lang}>
+<div class="jv-root" data-testid="app-root" data-embed={embed} bind:this={root} lang={lang}
+  aria-busy={opened < OPENED || undefined}>
   <ResponsiveShell mainLabel={t(MODE_UI[config.mode].label, lang)} sideLabel={t('tab.panels', lang)}>
     {#snippet controls()}
       <Toolbar
@@ -137,28 +161,32 @@
       />
     {/snippet}
     {#snippet side()}
-      {#if visible.settings}<SettingsPanel />{/if}
-      {#if visible.flags}<FlagsPanel />{/if}
-      {#if visible.explanation}<ExplanationPanel />{/if}
+      {#if visible.settings && opened >= 2}<SettingsPanel />{/if}
+      {#if visible.flags && opened >= 3}<FlagsPanel />{/if}
+      {#if visible.explanation && opened >= 4}<ExplanationPanel />{/if}
     {/snippet}
     {#snippet main()}
-      <div class="main-view" data-testid="main-view" data-mode={config.mode}>
-        {#if config.mode === 'map'}
-          <MapView />
-        {:else if config.mode === 'compare'}
-          <CompareView onZoom={({ lane, block }) => jv.zoomTo(lane, block)} />
-        {:else}
-          <TimelineView />
-        {/if}
-      </div>
+      {#if opened >= 1}
+        <div class="main-view" data-testid="main-view" data-mode={config.mode}>
+          {#if config.mode === 'map'}
+            <MapView />
+          {:else if config.mode === 'compare'}
+            <CompareView onZoom={({ lane, block }) => jv.zoomTo(lane, block)} />
+          {:else}
+            <TimelineView />
+          {/if}
+        </div>
+      {/if}
     {/snippet}
   </ResponsiveShell>
-  <footer class="foot">
-    <span>{t('disclaimer.illustrative', lang)}</span>
-    <span aria-hidden="true">·</span>
-    <span>{t('model.version', lang)}</span>
-  </footer>
-  {#if touring && root}<Tour {root} onDone={endTour} />{/if}
+  {#if opened >= OPENED}
+    <footer class="foot">
+      <span>{t('disclaimer.illustrative', lang)}</span>
+      <span aria-hidden="true">·</span>
+      <span>{t('model.version', lang)}</span>
+    </footer>
+  {/if}
+  {#if touring && root && opened >= OPENED}<Tour {root} onDone={endTour} />{/if}
   {#if shareOpen}<ShareDialog onClose={() => (shareOpen = false)} />{/if}
 </div>
 
