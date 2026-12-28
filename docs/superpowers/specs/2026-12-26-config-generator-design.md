@@ -100,7 +100,7 @@ Os fatores e as folgas são **recomendação nossa** e aparecem assim. Exemplos 
 
 - **JVM:** `-Xmx`, a flag do coletor e `-XX:+ExitOnOutOfMemoryError`.
 - **Sem limite de CPU:** também `-XX:ActiveProcessorCount`, porque a JVM ignora `requests.cpu` e veria todos os núcleos da máquina.
-- **Native:** só `-Xmx`.
+- **Native:** `-Xmx` e `-XX:+ExitOnOutOfMemoryError` (incluída em 27/12/2026, depois do teste com um executável do GraalVM 25).
 
 **Por que `-Xmx` e não `MaxRAMPercentage`:** o valor é o mesmo nas três saídas, funciona na JVM e na native, e vence a porcentagem que algumas imagens base já definem. Em memória pequena a JVM ignora `MaxRAMPercentage` e usa `MinRAMPercentage`, o que surpreende. O custo é que quem mudar o limite precisa refazer o `-Xmx`; um comentário no arquivo diz isso.
 

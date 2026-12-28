@@ -28,7 +28,7 @@ describe('memory', () => {
   it('sizes a native app in little memory', () => {
     const r = ok({ app: 'native', memMb: 128 });
     expect([r.heapMb, r.reserveMb, r.limitMb]).toEqual([64, 64, 128]);
-    expect(r.options).toEqual(['-Xmx64m']);
+    expect(r.options).toEqual(['-Xmx64m', '-XX:+ExitOnOutOfMemoryError']);
     expect(r.collector).toBe('serial');
   });
   it('wants the live heap times a factor of the priority', () => {
@@ -140,7 +140,7 @@ describe('options', () => {
     expect(r.cpus).toBe(3);
     expect(r.options.at(-1)).toBe('-XX:ActiveProcessorCount=3');
     expect(ok({ cpu: 2.5 }).options.join()).not.toContain('ActiveProcessorCount');
-    expect(ok({ app: 'native', limitCpu: false }).options).toEqual(['-Xmx1632m']);
+    expect(ok({ app: 'native', limitCpu: false }).options).toEqual(['-Xmx1632m', '-XX:+ExitOnOutOfMemoryError']);
   });
   it('counts at least one CPU', () => {
     expect(ok({ cpu: 0.25 }).cpus).toBe(1);

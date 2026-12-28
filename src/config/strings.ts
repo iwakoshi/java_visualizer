@@ -209,6 +209,10 @@ export const CONFIG_STRINGS = {
     pt: 'Encerra a JVM no primeiro OutOfMemoryError, para que o Kubernetes ou o systemd a reinicie.',
     en: 'Ends the JVM at the first OutOfMemoryError, so that Kubernetes or systemd restarts it.',
   },
+  'reason.oom.native': {
+    pt: 'Encerra o processo no primeiro OutOfMemoryError, para que o Kubernetes ou o systemd o reinicie. Conferido no GraalVM 25; em outra versão, teste antes.',
+    en: 'Ends the process at the first OutOfMemoryError, so that Kubernetes or systemd restarts it. Checked on GraalVM 25; test it first on another version.',
+  },
   'collector.native': { pt: 'O padrão da native image é o Serial GC.', en: 'Native image uses Serial GC by default.' },
   'collector.one-cpu': { pt: 'Com um processador só, o guia indica o Serial.', en: 'On a single processor, the guide points to Serial.' },
   'collector.latency-one-cpu': {

@@ -373,10 +373,11 @@ describe('why these values', () => {
     expect(within(row).queryByRole('link')).toBeNull();
   });
 
-  it('on native lists only heap, reserve, limit and collector', async () => {
+  it('on native lists heap, reserve, limit, collector and exit on out of memory', async () => {
     const p = open();
     await p.pick('radio', 'Executável native');
-    expect(p.ids('config-reason')).toEqual(['heap', 'reserve', 'limit', 'collector']);
+    expect(p.ids('config-reason')).toEqual(['heap', 'reserve', 'limit', 'collector', 'oom']);
+    expect(p.reason('oom').textContent).toMatch(/-XX:\+ExitOnOutOfMemoryError.*recomendação nossa.*Encerra o processo.*GraalVM 25/s);
     expect(p.reason('collector').textContent).toContain('O padrão da native image é o Serial GC.');
     expect(within(p.reason('collector')).getByRole('link').getAttribute('href')).toContain('graalvm.org');
   });

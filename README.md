@@ -174,8 +174,8 @@ Cada valor aparece na página com a sua origem:
 
 Os arquivos gerados foram executados com uma app mínima, na JVM (JDK 25) e como executável native: num
 cluster Kubernetes 1.37 local (kind), num chart do `helm create` (Helm 4.3) e no systemd 257. A app
-subiu com o heap, o coletor e as CPUs pedidos e, na JVM, reiniciou quando o heap acabou. Não houve
-teste sob carga nem num cluster de produção: confira os arquivos e teste a sua app antes de usar.
+subiu com o heap, o coletor e as CPUs pedidos e reiniciou quando o heap acabou. Não houve teste sob
+carga nem num cluster de produção: confira os arquivos e teste a sua app antes de usar.
 
 ## Regenerar o conteúdo
 

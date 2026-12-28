@@ -107,12 +107,15 @@
         // Our own choice gets no link: it would read as if the guide said it.
         source: p.origins.collector !== 'guide' ? undefined : native ? SOURCES.native : SOURCES.collectors,
       },
+      {
+        id: 'oom', label: 'why.oom', value: option('-XX:+Exit'), origin: 'ours',
+        text: ct(native ? 'reason.oom.native' : 'reason.oom', lang),
+      },
     ];
     if (native) return list;
     const seen = i.limitCpu ? 'cpus' : 'processors';
     return [
       ...list,
-      { id: 'oom', label: 'why.oom', value: option('-XX:+Exit'), origin: 'ours', text: ct('reason.oom', lang) },
       {
         id: seen, label: 'why.cpus', value: i.limitCpu ? String(p.cpus) : option('-XX:Active'),
         origin: i.limitCpu ? 'jvm' : 'ours',

@@ -86,11 +86,10 @@ export function planConfig(i: ConfigInput): ConfigPlan | ConfigRefusal {
   const { collector, why } = collectorFor(i, cpus, heapMb);
 
   const options = [`-Xmx${heapMb}m`];
-  if (i.app === 'jvm') {
-    options.push(`-XX:+Use${GC_FLAG[collector]}GC`, '-XX:+ExitOnOutOfMemoryError');
-    // Without a quota the JVM would see every core of the machine.
-    if (!i.limitCpu) options.push(`-XX:ActiveProcessorCount=${cpus}`);
-  }
+  if (i.app === 'jvm') options.push(`-XX:+Use${GC_FLAG[collector]}GC`);
+  options.push('-XX:+ExitOnOutOfMemoryError');
+  // Without a quota the JVM would see every core of the machine.
+  if (i.app === 'jvm' && !i.limitCpu) options.push(`-XX:ActiveProcessorCount=${cpus}`);
 
   const floored = i.offHeapMb !== null && withMargin(i.offHeapMb) < RESERVE_FLOOR[i.app];
   const warnings: Warning[] = [];

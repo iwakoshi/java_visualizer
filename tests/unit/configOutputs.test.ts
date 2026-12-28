@@ -104,16 +104,18 @@ const NATIVE_K8S = K8S.replace(
   `          # O -Xmx foi calculado para este limite de memória: se mudar um, refaça o outro.
           args:
             - "-Xmx1632m"
+            - "-XX:+ExitOnOutOfMemoryError"
 `,
 );
 const NATIVE_VALUES = VALUES.replace(
   /env:\n[\s\S]*?(?=resources:)/,
   `args:
   - "-Xmx1632m"
+  - "-XX:+ExitOnOutOfMemoryError"
 `,
 );
 const NATIVE_TEMPLATE = TEMPLATE.replace('.Values.env', '.Values.args').replace('env:', 'args:');
-const NATIVE_SERVICE = SERVICE.replace(/ExecStart=.*/, 'ExecStart=/opt/minha-app/minha-app -Xmx1632m');
+const NATIVE_SERVICE = SERVICE.replace(/ExecStart=.*/, 'ExecStart=/opt/minha-app/minha-app -Xmx1632m -XX:+ExitOnOutOfMemoryError');
 
 describe('native', () => {
   const native = { app: 'native' } as const;
