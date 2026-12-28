@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { runJit } from '../../src/engine/jit';
-import { capacityRps, runNative } from '../../src/engine/throughput';
+import { capacityRps, runNative, usPerRequest } from '../../src/engine/throughput';
 import { buildLane } from '../../src/engine/startup';
 import { RUN_END_MS, SIM_STEP_MS } from '../../src/engine/constants';
 import { SCENARIOS } from '../../src/scenarios';
@@ -66,7 +66,11 @@ describe('capacityRps', () => {
       { id: 'a', tier: 0, invocations: 0, compiling: false, profiled: false },   // 2 calls × 10 µs
       { id: 'anon-0', tier: 4, invocations: 0, compiling: false, profiled: false }, // 1 call × 1 µs
     ];
-    expect(capacityRps(methods, new Map([['a', 2]]), 2)).toBeCloseTo((2 * 1e6) / 21, 6);
+    const us = usPerRequest(methods, new Map([['a', 2]]));
+    expect(us).toBe(21);
+    expect(usPerRequest(methods, new Map([['a', 2]]), (m) => (m.id === 'a' ? 3 : 1))).toBe(61);
+    expect(capacityRps(us, 2)).toBeCloseTo((2 * 1e6) / 21, 6);
+    expect(capacityRps(0, 2)).toBe(0);
   });
 });
 

@@ -2,6 +2,7 @@ import { activeProcessorCount, resolveCollector } from '../flags/rules';
 import type { Collector, GcStep, HeapSample, LaneId, LaneSample, MethodState, Params, Scenario, TimelineEvent } from './types';
 import { ALLOC_PER_REQUEST_KB, COST_US, GC_CONC_CPU_SHARE, MIN_APP_CPUS, SIM_STEP_MS } from './constants';
 import { createGc, startAllocMb } from './gc';
+import { createMethodLog } from './methodLog';
 import { poolCapacityRps } from './threads';
 
 /** Capacity fields of a sample; see LaneSample. */
@@ -29,8 +30,9 @@ export interface GcLoop {
    * or barriers); served = min(load, capacity) allocates into the heap.
    * Ruling (task 4): the barrier is paid only on the served share of capacity, so a near-idle app pays almost none
    * (rule 8); under saturation it is the full barrier. `gc.barrier` in the result is the share actually applied.
+   * `requestUs`: CPU µs per request (usPerRequest).
    */
-  step(t: number, appCpus: number, capacityAt: (cpus: number) => number): Limits & { rps: number; served: number; heap: HeapSample; gc: GcStep };
+  step(t: number, appCpus: number, requestUs: number): Limits & { rps: number; served: number; heap: HeapSample; gc: GcStep };
 }
 
 export function createGcLoop(lane: LaneId, p: Params): GcLoop {
@@ -41,15 +43,16 @@ export function createGcLoop(lane: LaneId, p: Params): GcLoop {
     collector,
     events: model.events,
     idle: () => ({ cpuRps: 0, liveRps: 0, cpuUs: 0, heap: model.heap(), gc: { pausedMs: 0, stalledMs: 0, concurrentThreads: 0, barrier: 0 } }),
-    step(t, appCpus, capacityAt) {
+    step(t, appCpus, requestUs) {
       const heap = model.heap();
       const g = model.step(t);
       const cpus = Math.max(MIN_APP_CPUS, appCpus - g.concurrentThreads * GC_CONC_CPU_SHARE);
-      const cpuUs = 1e6 / capacityAt(1);
+      const cpuUs = 1e6 / capacityRps(requestUs, 1);
       const poolRps = poolCapacityRps(p, cpuUs);
+      const capacity = capacityRps(requestUs, cpus);
       /** Limits while the app runs for `share` of the step. */
       const limitsAt = (share: number) => {
-        const running = capacityAt(cpus) * share;
+        const running = capacity * share;
         const pool = poolRps === Infinity ? Infinity : poolRps * share;   // Infinity × 0 is NaN
         const barrier = running > 0 ? g.barrier * Math.min(1, Math.min(p.load, pool) / running) : 0;
         const cpu = running * (1 - barrier);
@@ -65,16 +68,21 @@ export function createGcLoop(lane: LaneId, p: Params): GcLoop {
 }
 
 /**
- * Requests/s the app can serve: appCpus · 1e6 / Σ(callsPerRequest · cost per call in µs · factor). Methods missing from
- * the map count 1 call; the factor is 1 when `factorOf` is omitted.
+ * CPU µs one request costs: Σ(callsPerRequest · cost per call in µs · factor). Methods missing from the map count 1
+ * call; the factor is 1 when `factorOf` is omitted. It walks every method: the lanes keep the result while the tiers
+ * and the factors stay the same.
  */
-export function capacityRps(
-  methods: MethodState[], callsPerRequest: Map<string, number>, appCpus: number, factorOf: (m: MethodState) => number = () => 1,
+export function usPerRequest(
+  methods: MethodState[], callsPerRequest: Map<string, number>, factorOf: (m: MethodState) => number = () => 1,
 ): number {
-  let usPerRequest = 0;
-  for (const m of methods) usPerRequest += (callsPerRequest.get(m.id) ?? 1) * COST_US[m.tier] * factorOf(m);
-  return usPerRequest > 0 ? (appCpus * 1e6) / usPerRequest : 0;
+  let us = 0;
+  for (const m of methods) us += (callsPerRequest.get(m.id) ?? 1) * COST_US[m.tier] * factorOf(m);
+  return us;
 }
+
+/** Requests/s that `appCpus` can serve when one costs `requestUs` µs of CPU. */
+export const capacityRps = (requestUs: number, appCpus: number): number =>
+  (requestUs > 0 ? (appCpus * 1e6) / requestUs : 0);
 
 /** Ids of every method the JIT/AOT model tracks: the scenario's hot methods, then the anonymous ones. */
 export function methodIds(s: Scenario): string[] {
@@ -92,19 +100,22 @@ export function runNative(s: Scenario, p: Params, readyMs: number, runEndMs: num
   { samples: ThroughputSample<0>[]; gcEvents: TimelineEvent[]; collector: Collector } {
   const methods: MethodState[] = methodIds(s).map((id) => ({ id, tier: 'aot', invocations: 0, compiling: false, profiled: false }));
   const calls = callsPerRequestMap(s);
-  const capacityAt = (cpus: number) => capacityRps(methods, calls, cpus);
+  const requestUs = usPerRequest(methods, calls);   // the tiers never change
   const apc = activeProcessorCount(p);
   const gc = createGcLoop('native', p);
   const samples: ThroughputSample<0>[] = [];
+  const log = createMethodLog(methods, Math.floor(runEndMs / SIM_STEP_MS) + 1);
+  const perRequest = methods.map((m) => calls.get(m.id) ?? 1);
   for (let i = 0; i * SIM_STEP_MS <= runEndMs; i++) {
     const t = i * SIM_STEP_MS;
+    const methodsNow = log.record();
     if (t < readyMs) {
-      samples.push({ t, rps: 0, methods: methods.map((m) => ({ ...m })), compilingThreads: 0, ...gc.idle() });
+      samples.push({ t, rps: 0, get methods() { return methodsNow(); }, compilingThreads: 0, ...gc.idle() });
       continue;
     }
-    const { served, ...step } = gc.step(t, apc, capacityAt);
-    samples.push({ t, methods: methods.map((m) => ({ ...m })), compilingThreads: 0, ...step });
-    for (const m of methods) m.invocations += served * (calls.get(m.id) ?? 1) * (SIM_STEP_MS / 1000);
+    const { served, ...step } = gc.step(t, apc, requestUs);
+    samples.push({ t, get methods() { return methodsNow(); }, compilingThreads: 0, ...step });
+    for (let k = 0; k < methods.length; k++) methods[k].invocations += served * perRequest[k] * (SIM_STEP_MS / 1000);
   }
   return { samples, gcEvents: gc.events.filter((e) => e.t <= runEndMs), collector: gc.collector };
 }

@@ -228,14 +228,14 @@ function threadsFor(lane: LaneId, tl: Timeline, app: Thread[], busy: number, { g
   return [...app, ...stw, ...jit, ...conc];
 }
 
+/** The state of every lane at a story time; each lane's is computed when first read (it may have to run the lane). */
 export function stateAt(tl: Timeline, s: Scenario, storyMs: number): SimState {
   const ms = Math.min(STORY_TOTAL_MS, Math.max(0, storyMs));
   const { phase, simMs } = toSim(ms, tl);
   const rank = (e: TimelineEvent) => (e.phase === 'build' ? 0 : 1);
   const now = phase === 'build' ? 0 : 1;
 
-  const lanes = {} as SimState['lanes'];
-  for (const lane of tl.lanes) {
+  const laneState = (lane: LaneTimeline): LaneState => {
     const sampleMs = phase === 'build' ? 0 : simMs;   // samples are on the run clock
     const si = Math.max(0, countWhile(lane.samples, (x) => x.t <= sampleMs) - 1);
     const sample = lane.samples[si];
@@ -245,7 +245,7 @@ export function stateAt(tl: Timeline, s: Scenario, storyMs: number): SimState {
     const gcNow = gcAt(lane, tl, ms, simMs, running);
     // a shown pause holds the app side at its start: the same threads arrive at the safepoint and wait there
     const { app, flight } = appSide(lane, tl.params, ready, gcNow.since?.storyMs ?? ms, gcNow.since?.simMs ?? simMs);
-    lanes[lane.lane] = {
+    return {
       activeSegment: activeSegment(lane, phase, simMs),
       loadedClasses: lane.events.slice(0, reached)
         .filter((e) => e.kind === 'cl.load').map((e) => String(e.data.class)),
@@ -258,6 +258,11 @@ export function stateAt(tl: Timeline, s: Scenario, storyMs: number): SimState {
       memory: running ? memoryAt(lane, s, tl.params, simMs) : null,
       gc: gcNow.gc,
     };
+  };
+  const lanes = {} as SimState['lanes'];
+  for (const lane of tl.lanes) {
+    let state: LaneState | null = null;
+    Object.defineProperty(lanes, lane.lane, { enumerable: true, get: () => (state ??= laneState(lane)) });
   }
   return { storyMs: ms, phase, simMs, lanes };
 }

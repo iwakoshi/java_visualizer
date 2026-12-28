@@ -77,10 +77,10 @@ describe('ZGC allocation stall', { timeout: 120000 }, () => {
     const p: Params = { ...DEFAULT_PARAMS, gc: 'zgc', load: 1e7, ramGb: 1, cores: 4 };
     const loop = createGcLoop('traditional', p);
     const cpus = activeProcessorCount(p);
-    const capacityAt = (c: number) => c * 100000;   // a very cheap request: ~4x the allocation rate of the scenario
+    const requestUs = 10;   // a very cheap request: ~4x the allocation rate of the scenario
     const samples: { t: number; rps: number; gc: GcStep }[] = [];
     for (let t = 0; t <= C.RUN_END_MS; t += STEP) {
-      const { rps, gc } = loop.step(t, cpus, capacityAt);
+      const { rps, gc } = loop.step(t, cpus, requestUs);
       samples.push({ t, rps, gc });
     }
     const st = loop.events.filter((e) => e.kind === 'gc.stall');

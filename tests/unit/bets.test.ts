@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PARAMS } from '../../src/embed/params';
-import { brokenBet, costFactor, reachesC2, typesSeen } from '../../src/engine/bets';
+import { brokenBet, costFactor, costFactorsAt, reachesC2, typesSeen } from '../../src/engine/bets';
 import { COST_US, NO_INLINE_C2_FACTOR, THIRD_TYPE_FACTOR } from '../../src/engine/constants';
 import { simulate } from '../../src/engine/simulate';
 import type { LaneId, LaneSample, LaneTimeline, Params, Tier, Timeline } from '../../src/engine/types';
@@ -38,6 +38,13 @@ describe('rules of the bets', () => {
     expect(reachesC2({ tieredCompilation: true, tieredStopAtLevel: 1 })).toBe(false);
     expect(reachesC2({ tieredCompilation: false, tieredStopAtLevel: 1 })).toBe(true);
   });
+  it('costFactorsAt: the same function until another type arrives, so callers can keep what they computed with it', () => {
+    const at = costFactorsAt(SCENARIOS.orders, { ...DEFAULT_PARAMS, itemTypes: 3 });
+    expect(at(39950)).toBe(at(0));
+    expect(at(80000)).not.toBe(at(79950));
+    expect(at(120000)).toBe(at(80000));
+  });
+
   it('typesSeen: types arrive at 0, 40 and 80 s, up to itemTypes', () => {
     const seen = (itemTypes: 1 | 2 | 3) => [0, 39999, 40000, 79999, 80000].map((t) => typesSeen(c2, { itemTypes }, t));
     expect(seen(1)).toEqual([1, 1, 1, 1, 1]);

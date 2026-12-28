@@ -131,7 +131,8 @@ export interface LaneSample {
   cpuRps: number;                          // the CPU limit alone, pauses included; 0 before readyMs
   liveRps: number;                         // rps without the pause cut: what the app serves between pauses; 0 before readyMs
   cpuUs: number;                           // CPU µs per request with the current tiers; 0 before readyMs
-  methods: MethodState[]; compilingThreads: number; heap: HeapSample; gc: GcStep;
+  methods: MethodState[];                  // built when first read (methodLog.ts)
+  compilingThreads: number; heap: HeapSample; gc: GcStep;
 }
 export interface Timeline { scenarioId: string; params: Params; lanes: LaneTimeline[]; runEndMs: number; maxBuildMs: number }
 

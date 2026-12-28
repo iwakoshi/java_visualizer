@@ -37,11 +37,19 @@ export function costFactor(id: string, tier: Tier, facts: { id: string; c2: C2Fa
   return id === facts.c2.virtualCall || (id === facts.id && tier === 4) ? THIRD_TYPE_FACTOR : 1;
 }
 
-/** costFactor of the scenario's methods on a JVM lane, as a function of the run ms: the factor of each method at t. */
+/**
+ * costFactor of the scenario's methods on a JVM lane, as a function of the run ms: the factor of each method at t.
+ * Returns the same function until another type arrives: what a caller computed with it still holds.
+ */
 export function costFactorsAt(s: Scenario, p: Params): (t: number) => (m: MethodState) => number {
   const facts = s.hotMethods.flatMap(({ id, c2 }) => (c2 ? [{ id, c2 }] : []))[0] ?? null;
+  let lastSeen = -1;
+  let factorOf: (m: MethodState) => number = () => 1;
   return (t) => {
     const seen = facts ? typesSeen(facts.c2, p, t) : 0;
-    return (m) => costFactor(m.id, m.tier as Tier, facts, seen, p);   // no 'aot' tier on a JVM lane
+    if (seen === lastSeen) return factorOf;
+    lastSeen = seen;
+    factorOf = (m) => costFactor(m.id, m.tier as Tier, facts, seen, p);   // no 'aot' tier on a JVM lane
+    return factorOf;
   };
 }

@@ -3,7 +3,8 @@ import type { Collector, Compilation, EventKind, HotMethod, MethodState, Params,
 import { brokenBet, costFactorsAt, typesSeen } from './bets';
 import * as C from './constants';
 import { cacheAccepted, type JitLane } from './lanes';
-import { callsPerRequestMap, capacityRps, createGcLoop, methodIds, type ThroughputSample } from './throughput';
+import { createMethodLog } from './methodLog';
+import { callsPerRequestMap, createGcLoop, methodIds, usPerRequest, type ThroughputSample } from './throughput';
 
 type Compiler = 'c1' | 'c2';
 
@@ -48,6 +49,22 @@ export function runJit(
     ...Array.from({ length: c2 }, (_, index): CompilerThread => ({ compiler: 'c2', index, job: null })),
   ];
 
+  /** CPU µs per request, walked again only when a tier or the cost factors change. */
+  let requestUs = 0;
+  let costedWith: ReturnType<typeof factorsAt> | null = null;
+  const setTier = (m: SimMethod, tier: Tier) => {
+    m.tier = tier;
+    costedWith = null;
+  };
+  const requestUsAt = (t: number): number => {
+    const factorOf = factorsAt(t);
+    if (factorOf !== costedWith) {
+      requestUs = usPerRequest(methods, calls, factorOf);
+      costedWith = factorOf;
+    }
+    return requestUs;
+  };
+
   const events: TimelineEvent[] = [];
   const compilations: Compilation[] = [];
   const emit = (t: number, kind: EventKind, data: TimelineEvent['data']) =>
@@ -57,7 +74,7 @@ export function runJit(
     const { m, target, enqueuedAt, start, finishAt: t } = job;
     // a queued job never targets tier 0
     compilations.push({ method: m.id, tier: target as Compilation['tier'], compiler: th.compiler, thread: th.index, enqueuedAt, start, end: t });
-    m.tier = target;
+    setTier(m, target);
     m.compiling = false;
     if (target === 2 || target === 3) m.tierBase = m.invocations;
     if (target === 4 && m.hot?.c2) m.known = typesSeen(m.hot.c2, p, t);
@@ -96,16 +113,15 @@ export function runJit(
     return null;
   };
 
-  const snapshot = (): MethodState[] =>
-    methods.map(({ id, tier, invocations, compiling, profiled }) => ({ id, tier, invocations, compiling, profiled }));
-
   const gc = createGcLoop(lane, p);
   const samples: ThroughputSample[] = [];
+  const log = createMethodLog(methods, Math.floor(runEndMs / C.SIM_STEP_MS) + 1);
   const dtS = C.SIM_STEP_MS / 1000;
   for (let i = 0; i * C.SIM_STEP_MS <= runEndMs; i++) {
     const t = i * C.SIM_STEP_MS;
     if (t < readyMs) {
-      samples.push({ t, rps: 0, methods: snapshot(), compilingThreads: 0, ...gc.idle() });
+      const methodsNow = log.record();
+      samples.push({ t, rps: 0, get methods() { return methodsNow(); }, compilingThreads: 0, ...gc.idle() });
       continue;
     }
 
@@ -123,7 +139,7 @@ export function runJit(
       if (m.tier !== 4 || !m.hot?.c2) continue;
       const reason = brokenBet(m.known, typesSeen(m.hot.c2, p, t), p);
       if (reason) {
-        m.tier = 0;
+        setTier(m, 0);
         m.invocations = 0;
         m.tierBase = 0;
         m.profiled = false;   // the training profile no longer describes this method
@@ -137,9 +153,9 @@ export function runJit(
     // 4. compiler and concurrent GC threads compete with app threads for the CPUs; GC pauses and barriers cut capacity
     const busy = threads.filter((th) => th.job).length;
     const appCpus = Math.max(C.MIN_APP_CPUS, apc - busy * C.COMPILER_THREAD_CPU_SHARE);
-    const factorOf = factorsAt(t);
-    const { served, ...step } = gc.step(t, appCpus, (cpus) => capacityRps(methods, calls, cpus, factorOf));
-    samples.push({ t, methods: snapshot(), compilingThreads: busy, ...step });
+    const { served, ...step } = gc.step(t, appCpus, requestUsAt(t));
+    const methodsNow = log.record();
+    samples.push({ t, get methods() { return methodsNow(); }, compilingThreads: busy, ...step });
 
     // 5. serve traffic for this step; counters crossing a threshold enqueue a compilation
     const enqueuedAt = t + C.SIM_STEP_MS;

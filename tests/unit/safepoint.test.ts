@@ -30,7 +30,7 @@ describe('safepoint part of a pause', { timeout: 20000 }, () => {
   it('a stall emitted by the engine has no safepoint part (rule 8)', () => {
     const p: Params = { ...DEFAULT_PARAMS, gc: 'zgc', load: 1e7, ramGb: 1, cores: 4 };
     const loop = createGcLoop('traditional', p);
-    for (let t = 0; t <= RUN_END_MS; t += SIM_STEP_MS) loop.step(t, activeProcessorCount(p), (c) => c * 100000);
+    for (let t = 0; t <= RUN_END_MS; t += SIM_STEP_MS) loop.step(t, activeProcessorCount(p), 10);
     const stalls = loop.events.filter((e) => e.kind === 'gc.stall');
     expect(stalls.length).toBeGreaterThan(0);
     stalls.forEach((e) => expect(e.data).not.toHaveProperty('safepointMs'));

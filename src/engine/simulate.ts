@@ -1,5 +1,5 @@
 import { costFactorsAt } from './bets';
-import { buildLane } from './startup';
+import { buildLane, type LaneBuild } from './startup';
 import { runJit } from './jit';
 import { callsPerRequestMap, runNative } from './throughput';
 import * as C from './constants';
@@ -41,41 +41,58 @@ function warmupSegments(
   return out;
 }
 
+type LaneRun = Pick<LaneTimeline, 'segments' | 'events' | 'throughput' | 'samples' | 'collector' | 'compilations'>;
+
+function runLane(lane: LaneId, b: LaneBuild, s: Scenario, p: Params, runEndMs: number): LaneRun {
+  let samples: LaneSample[];
+  let events: TimelineEvent[];
+  let warm: Segment[];
+  let collector: Collector;
+  let compilations: Compilation[] = [];
+  if (lane === 'native') {
+    const nat = runNative(s, p, b.readyMs, runEndMs);
+    samples = nat.samples;
+    collector = nat.collector;
+    events = [...b.events, ...nat.gcEvents];
+    warm = [{ lane, phase: 'run', kind: 'jit.compiled', block: 'native-image', start: b.readyMs, end: runEndMs, label: 'aot' }];
+  } else {
+    const jit = runJit(lane, s, p, b.readyMs, runEndMs);
+    samples = jit.samples;
+    collector = jit.collector;
+    compilations = jit.compilations;
+    events = [...b.events, ...jit.events, ...jit.gcEvents];
+    warm = warmupSegments(lane, samples, b.readyMs, runEndMs, callsPerRequestMap(s), costFactorsAt(s, p));
+  }
+  const order = (e: TimelineEvent) => (e.phase === 'build' ? 0 : 1);
+  events = events.map((e, i) => ({ e, i })).sort((a, c) => order(a.e) - order(c.e) || a.e.t - c.e.t || a.i - c.i).map((x) => x.e);
+  return {
+    segments: [...b.buildSegments, ...b.runSegments, ...warm],
+    events,
+    throughput: samples.map(({ t, rps }) => ({ t, rps })),
+    samples,
+    collector,
+    compilations,
+  };
+}
+
+/**
+ * The timeline of every lane. A lane's run, the slow part, is computed when one of its fields is first read, and kept:
+ * the page opens showing one to three of the four lanes. Its build and readyMs are ready at once.
+ */
 export function simulate(s: Scenario, p: Params): Timeline {
   const runEndMs = C.RUN_END_MS;
-  const calls = callsPerRequestMap(s);
-  const factorsAt = costFactorsAt(s, p);
   const lanes: LaneTimeline[] = ALL_LANES.map((lane) => {
     const b = buildLane(lane, s, p);
-    let samples: LaneSample[];
-    let events: TimelineEvent[];
-    let warm: Segment[];
-    let collector: Collector;
-    let compilations: Compilation[] = [];
-    if (lane === 'native') {
-      const nat = runNative(s, p, b.readyMs, runEndMs);
-      samples = nat.samples;
-      collector = nat.collector;
-      events = [...b.events, ...nat.gcEvents];
-      warm = [{ lane, phase: 'run', kind: 'jit.compiled', block: 'native-image', start: b.readyMs, end: runEndMs, label: 'aot' }];
-    } else {
-      const jit = runJit(lane, s, p, b.readyMs, runEndMs);
-      samples = jit.samples;
-      collector = jit.collector;
-      compilations = jit.compilations;
-      events = [...b.events, ...jit.events, ...jit.gcEvents];
-      warm = warmupSegments(lane, samples, b.readyMs, runEndMs, calls, factorsAt);
-    }
-    const order = (e: TimelineEvent) => (e.phase === 'build' ? 0 : 1);
-    events = events.map((e, i) => ({ e, i })).sort((a, c) => order(a.e) - order(c.e) || a.e.t - c.e.t || a.i - c.i).map((x) => x.e);
+    let done: LaneRun | null = null;
+    const run = () => (done ??= runLane(lane, b, s, p, runEndMs));
     return {
       lane, buildEndMs: b.buildEndMs, readyMs: b.readyMs,
-      segments: [...b.buildSegments, ...b.runSegments, ...warm],
-      events,
-      throughput: samples.map(({ t, rps }) => ({ t, rps })),
-      samples,
-      collector,
-      compilations,
+      get segments() { return run().segments; },
+      get events() { return run().events; },
+      get throughput() { return run().throughput; },
+      get samples() { return run().samples; },
+      get collector() { return run().collector; },
+      get compilations() { return run().compilations; },
     };
   });
   return {
